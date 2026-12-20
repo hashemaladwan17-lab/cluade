@@ -16,6 +16,9 @@ local PILL = {
 	Call = { bg = C.Ivory, fg = C.NearBlack },
 	Bidding = { bg = C.Signal, fg = C.Ivory },
 	Intermission = { bg = C.Graphite, fg = C.Ivory },
+	Reveal = { bg = C.Champagne, fg = C.NearBlack },
+	Results = { bg = C.Champagne, fg = C.NearBlack },
+	Passed = { bg = C.Graphite, fg = C.Ivory },
 }
 
 function Displays.start()

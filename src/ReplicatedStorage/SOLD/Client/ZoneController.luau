@@ -122,6 +122,21 @@ local function fadeCard(card: Card, info: TweenInfo, visible: boolean)
 	TweenService:Create(card.band, info, { BackgroundTransparency = if visible then BAND_ALPHA else 1 }):Play()
 end
 
+-- The reveal shows another area than the one the player stands in: let it pin a preset.
+local override: string? = nil
+function ZoneController.setOverride(zoneId: string?)
+	override = zoneId
+	if zoneId then
+		for _, z in Zones.List do
+			if z.Id == zoneId then
+				applyPreset(z.Preset)
+			end
+		end
+	else
+		ZoneController.Current = nil -- the poll re-applies the player's real area
+	end
+end
+
 function ZoneController.start()
 	local player = Players.LocalPlayer
 	local card = buildCard(player:WaitForChild("PlayerGui"))
@@ -147,7 +162,7 @@ function ZoneController.start()
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp and hrp:IsA("BasePart") then
 				local z = findZone(hrp.Position)
-				if z and z.Id ~= ZoneController.Current then
+				if z and z.Id ~= ZoneController.Current and not override then
 					ZoneController.Current = z.Id
 					applyPreset(z.Preset)
 					local now = os.clock()

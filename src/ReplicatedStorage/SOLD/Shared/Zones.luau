@@ -79,7 +79,7 @@ local Zones: { Zone } = {
 	{ Id = "Lounge", Title = "The Lounge", Subtitle = "MEMBERS & BIDDERS", Min = Vector3.new(64, -5, -8), Max = Vector3.new(114, 40, 54), Preset = "Lounge" },
 	{ Id = "Showroom", Title = "Collectors' Gallery", Subtitle = "SHOWROOM", Min = Vector3.new(-114, -5, -8), Max = Vector3.new(-64, 40, 54), Preset = "Showroom" },
 	{ Id = "Gallery", Title = "Expeditions", Subtitle = "PREVIEW GATES", Min = Vector3.new(64, -5, -66), Max = Vector3.new(114, 40, -10), Preset = "Warehouse" },
-	{ Id = "Storage", Title = "Storage Units", Subtitle = "LOCATION A  ·  B-WING", Min = Vector3.new(114, -5, -90), Max = Vector3.new(250, 40, -10), Preset = "Storage" },
+	{ Id = "Storage", Title = "Storage Units", Subtitle = "LOCATION A  ·  B-WING", Min = Vector3.new(114, -5, -95), Max = Vector3.new(330, 40, -10), Preset = "Storage" },
 }
 
 return table.freeze({
