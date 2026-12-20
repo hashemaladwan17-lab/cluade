@@ -1,8 +1,8 @@
 -- Rebuilds SOLD! world sections in Edit mode (Studio command bar / MCP):
---   loadstring(game.ServerStorage.SOLD_WorldBuilder.Build.Source)()({ "Shell", "AuctionFloor" })
+--   loadstring(game.ServerStorage.SOLD_WorldBuilder.Build.Source)()({ "Units" })
 -- Pass nil to rebuild everything. Each section replaces its own model under workspace.SOLD_World.
 
-local ORDER = { "Lighting", "Shell", "AuctionFloor", "Lobby", "Lounge", "Showroom", "Gallery", "Storage", "Signage" }
+local ORDER = { "Lighting", "Ground", "Units", "Plaza", "Office", "Props" }
 
 return function(only: { string }?)
 	local WB = game:GetService("ServerStorage").SOLD_WorldBuilder

@@ -1,5 +1,5 @@
 --!strict
--- Bidding rules for one lot. Pure logic (no Instances), so it can be tested with fake bidders.
+-- Bidding rules for one auction. Pure logic (no Instances), so it can be tested with fake bidders.
 -- The server is the only caller; clients just ask "bid", the amount is always computed here.
 
 local Config = require(game:GetService("ReplicatedStorage").SOLD.Shared.Config)
@@ -14,6 +14,7 @@ export type State = {
 	EndsAt: number,
 	History: { Entry },
 	LastBidAt: { [number]: number },
+	AntiSnipe: number, -- seconds a late bid leaves on the clock (scaled by TimeScale in Studio)
 }
 
 local Bidding = {}
@@ -29,8 +30,17 @@ function Bidding.increment(amount: number): number
 	return 2500
 end
 
-function Bidding.new(opening: number, now: number, seconds: number): State
-	return { Opening = opening, Amount = opening, LeaderId = nil, LeaderName = nil, EndsAt = now + seconds, History = {}, LastBidAt = {} }
+function Bidding.new(opening: number, now: number, seconds: number, antiSnipe: number?): State
+	return {
+		Opening = opening,
+		Amount = opening,
+		LeaderId = nil,
+		LeaderName = nil,
+		EndsAt = now + seconds,
+		History = {},
+		LastBidAt = {},
+		AntiSnipe = antiSnipe or Config.AntiSnipe,
+	}
 end
 
 -- The price this bidder would pay if they bid now.
@@ -41,8 +51,9 @@ function Bidding.nextAmount(s: State): number
 	return s.Amount + Bidding.increment(s.Amount)
 end
 
--- Returns ok, reason ("closed" | "leading" | "cash" | "cooldown"), amount
-function Bidding.tryBid(s: State, b: Bidder, now: number): (boolean, string?, number?)
+-- Returns ok, reason ("closed" | "leading" | "cash" | "cooldown" | "low"), amount.
+-- jump: optional explicit amount (debug jump bids); must be at least nextAmount.
+function Bidding.tryBid(s: State, b: Bidder, now: number, jump: number?): (boolean, string?, number?)
 	if now >= s.EndsAt then
 		return false, "closed", nil
 	end
@@ -54,6 +65,12 @@ function Bidding.tryBid(s: State, b: Bidder, now: number): (boolean, string?, nu
 		return false, "cooldown", nil
 	end
 	local amount = Bidding.nextAmount(s)
+	if jump then
+		if jump < amount then
+			return false, "low", amount
+		end
+		amount = jump
+	end
 	if b.Cash < amount then
 		return false, "cash", amount
 	end
@@ -63,7 +80,7 @@ function Bidding.tryBid(s: State, b: Bidder, now: number): (boolean, string?, nu
 	s.LeaderName = b.Name
 	table.insert(s.History, { Id = b.Id, Name = b.Name, Amount = amount, At = now })
 	-- anti-snipe: a late bid always leaves time to answer it
-	s.EndsAt = math.max(s.EndsAt, now + Config.AntiSnipe)
+	s.EndsAt = math.max(s.EndsAt, now + s.AntiSnipe)
 	return true, nil, amount
 end
 
@@ -77,6 +94,19 @@ function Bidding.winner(s: State, canPay: (number, number) -> boolean): Entry?
 		end
 	end
 	return nil
+end
+
+-- A bidder left: forget their bids so the leader/price fall back to the best remaining bid.
+function Bidding.dropBidder(s: State, id: number)
+	for i = #s.History, 1, -1 do
+		if s.History[i].Id == id then
+			table.remove(s.History, i)
+		end
+	end
+	local last = s.History[#s.History]
+	s.Amount = if last then last.Amount else s.Opening
+	s.LeaderId = if last then last.Id else nil
+	s.LeaderName = if last then last.Name else nil
 end
 
 return Bidding

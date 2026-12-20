@@ -169,6 +169,7 @@ function Kit.text(parent: Instance, props: { [string]: any }): TextLabel
 	t.TextColor3 = props.color or Kit.C.Ivory
 	t.TextTransparency = props.transp or 0
 	t.RichText = props.rich == true
+	t.TextWrapped = props.wrap == true -- must precede TextScaled: writing TextWrapped=false clears it
 	if props.scaled then
 		t.TextScaled = true
 	else
@@ -176,7 +177,6 @@ function Kit.text(parent: Instance, props: { [string]: any }): TextLabel
 	end
 	t.TextXAlignment = props.align or Enum.TextXAlignment.Center
 	t.TextYAlignment = props.valign or Enum.TextYAlignment.Center
-	t.TextWrapped = props.wrap == true
 	t.ZIndex = props.z or 2
 	t.Parent = parent
 	return t
@@ -246,6 +246,110 @@ end
 
 function Kit.tag(inst: Instance, tag: string)
 	CollectionService:AddTag(inst, tag)
+end
+
+-- Deterministic randomness so rebuilds look the same.
+Kit.rng = Random.new(7)
+
+-- Cartoon tree standing on ground y = pos.Y. s = scale (1 = ~13 studs tall).
+function Kit.tree(parent: Instance, pos: Vector3, s: number?): Model
+	local k = s or 1
+	local m = Kit.model(parent, "Tree")
+	local r = Kit.rng
+	Kit.cylY(m, "Trunk", 7 * k, 1.4 * k, pos + Vector3.new(0, 3.5 * k, 0), Kit.C.Bark, Enum.Material.Wood)
+	local greens = { Kit.C.Leaf, Kit.C.LeafLight, Kit.C.GrassDark }
+	local base = greens[r:NextInteger(1, 3)]
+	Kit.ball(m, "Leaves", 8 * k, pos + Vector3.new(0, 8.5 * k, 0), base, Enum.Material.Grass, { decor = true, shadow = true })
+	for i = 1, 2 do
+		local a = r:NextNumber(0, math.pi * 2)
+		local off = Vector3.new(math.cos(a) * 2.6 * k, (5.5 + r:NextNumber(0, 2.5)) * k, math.sin(a) * 2.6 * k)
+		Kit.ball(m, "Leaves", (5 + r:NextNumber(0, 1.5)) * k, pos + off + Vector3.new(0, i * 1.2 * k, 0), greens[r:NextInteger(1, 3)], Enum.Material.Grass, { decor = true, shadow = true })
+	end
+	return m
+end
+
+function Kit.bush(parent: Instance, pos: Vector3, d: number?): BasePart
+	local dd = d or 3
+	local greens = { Kit.C.Leaf, Kit.C.LeafLight, Kit.C.GrassDark }
+	return Kit.ball(parent, "Bush", dd, pos + Vector3.new(0, dd * 0.35, 0), greens[Kit.rng:NextInteger(1, 3)], Enum.Material.Grass, { decor = true, shadow = true })
+end
+
+local FLOWERS = { "Tomato", "Sunflower", "Bubblegum", "Grape", "White", "Tangerine", "Lemon" }
+-- Raised flower bed centred at cf (on ground), w x d footprint.
+function Kit.flowerBed(parent: Instance, cf: CFrame, w: number, d: number, border: Color3?): Model
+	local m = Kit.model(parent, "FlowerBed")
+	Kit.box(m, "Border", Vector3.new(w, 1, d), cf * CFrame.new(0, 0.5, 0), border or Kit.C.White, Enum.Material.SmoothPlastic)
+	Kit.decor(m, "Soil", Vector3.new(w - 0.8, 0.1, d - 0.8), cf * CFrame.new(0, 1.0, 0), Color3.fromRGB(110, 76, 52), Enum.Material.Ground)
+	local r = Kit.rng
+	local iw, id = w - 0.8, d - 0.8
+	local nx, nz = math.max(1, math.floor(iw / 1.2)), math.max(1, math.floor(id / 1.2))
+	for ix = 1, nx do
+		for iz = 1, nz do
+			local x = -iw / 2 + (ix - 0.5) * iw / nx + r:NextNumber(-0.15, 0.15)
+			local z = -id / 2 + (iz - 0.5) * id / nz + r:NextNumber(-0.15, 0.15)
+			if (ix * 2 + iz) % 3 == 0 then
+				Kit.ball(m, "Leaf", 1.2, (cf * CFrame.new(x, 1.35, z)).Position, Kit.C.Leaf, Enum.Material.Grass, { decor = true })
+			else
+				Kit.ball(m, "Flower", 0.9, (cf * CFrame.new(x, 1.45, z)).Position, Kit.C[FLOWERS[r:NextInteger(1, #FLOWERS)]], Enum.Material.SmoothPlastic, { decor = true })
+			end
+		end
+	end
+	return m
+end
+
+-- Raised lawn island: concrete curb + grass top (top at 0.4).
+function Kit.lawn(parent: Instance, name: string, cx: number, cz: number, w: number, d: number): BasePart
+	Kit.box(parent, name .. "Curb", Vector3.new(w, 0.5, d), Vector3.new(cx, 0.1, cz), Kit.C.Sidewalk, Enum.Material.Concrete)
+	return Kit.box(parent, name, Vector3.new(w - 1.2, 0.5, d - 1.2), Vector3.new(cx, 0.15, cz), Kit.C.Grass, Enum.Material.Grass)
+end
+
+-- Park bench; cf = ground point, LookVector = the way a sitter faces.
+function Kit.bench(parent: Instance, cf: CFrame, color: Color3?): Model
+	local m = Kit.model(parent, "Bench")
+	local wood = color or Kit.C.Oak
+	Kit.box(m, "Seat", Vector3.new(6, 0.4, 1.8), cf * CFrame.new(0, 1.7, 0), wood, Enum.Material.Wood)
+	Kit.decor(m, "Back", Vector3.new(6, 1.5, 0.3), cf * CFrame.new(0, 2.9, 0.85) * CFrame.Angles(math.rad(-10), 0, 0), wood, Enum.Material.Wood, { shadow = true })
+	for s = -1, 1, 2 do
+		Kit.decor(m, "Leg", Vector3.new(0.3, 1.5, 1.6), cf * CFrame.new(s * 2.4, 0.75, 0), Kit.C.Navy, Enum.Material.Metal, { shadow = true })
+		Kit.decor(m, "Arm", Vector3.new(0.3, 2.6, 0.3), cf * CFrame.new(s * 2.4, 2.4, 0.8), Kit.C.Navy, Enum.Material.Metal)
+	end
+	return m
+end
+
+-- Street lamp on ground point pos.
+function Kit.lamp(parent: Instance, pos: Vector3, color: Color3?): Model
+	local m = Kit.model(parent, "LampPost")
+	local c = color or Kit.C.Navy
+	Kit.cylY(m, "Base", 1, 1.6, pos + Vector3.new(0, 0.5, 0), c, Enum.Material.Metal)
+	Kit.cylY(m, "Pole", 13, 0.6, pos + Vector3.new(0, 7, 0), c, Enum.Material.Metal)
+	Kit.cylY(m, "Hat", 0.6, 2.4, pos + Vector3.new(0, 14.9, 0), c, Enum.Material.Metal, { decor = true, shadow = true })
+	Kit.ball(m, "Globe", 1.8, pos + Vector3.new(0, 14, 0), Kit.C.Lemon, Enum.Material.Neon, { decor = true })
+	return m
+end
+
+-- Picnic table with a parasol; pos = ground point.
+function Kit.picnic(parent: Instance, pos: Vector3, canopy: Color3, rot: number?): Model
+	local m = Kit.model(parent, "Picnic")
+	local cf = CFrame.new(pos) * CFrame.Angles(0, rot or 0, 0)
+	Kit.box(m, "Top", Vector3.new(6, 0.3, 3), cf * CFrame.new(0, 2.6, 0), Kit.C.White, Enum.Material.SmoothPlastic)
+	for s = -1, 1, 2 do
+		Kit.box(m, "Seat", Vector3.new(6, 0.3, 1.1), cf * CFrame.new(0, 1.5, s * 2.4), Kit.C.White, Enum.Material.SmoothPlastic)
+		Kit.decor(m, "Leg", Vector3.new(0.3, 2.5, 5.2), cf * CFrame.new(s * 2.3, 1.25, 0), canopy, Enum.Material.SmoothPlastic, { shadow = true })
+	end
+	Kit.cylY(m, "Pole", 8, 0.3, cf * CFrame.new(0, 4.6, 0), Kit.C.White, Enum.Material.Metal, { decor = true })
+	Kit.cylY(m, "Canopy", 0.5, 10, cf * CFrame.new(0, 8.4, 0), canopy, Enum.Material.SmoothPlastic, { decor = true, shadow = true })
+	Kit.cylY(m, "Canopy2", 0.5, 6, cf * CFrame.new(0, 8.9, 0), canopy, Enum.Material.SmoothPlastic, { decor = true, shadow = true })
+	Kit.ball(m, "Finial", 0.8, (cf * CFrame.new(0, 9.4, 0)).Position, Kit.C.White, Enum.Material.SmoothPlastic, { decor = true })
+	return m
+end
+
+-- Square planter with a tree; pos = ground point.
+function Kit.planter(parent: Instance, pos: Vector3, size: number, color: Color3?): Model
+	local m = Kit.model(parent, "Planter")
+	Kit.box(m, "Box", Vector3.new(size, 1.6, size), pos + Vector3.new(0, 0.8, 0), color or Kit.C.White, Enum.Material.SmoothPlastic)
+	Kit.decor(m, "Grass", Vector3.new(size - 0.8, 0.1, size - 0.8), pos + Vector3.new(0, 1.6, 0), Kit.C.Grass, Enum.Material.Grass)
+	Kit.tree(m, pos + Vector3.new(0, 1.6, 0), 0.9)
+	return m
 end
 
 return Kit

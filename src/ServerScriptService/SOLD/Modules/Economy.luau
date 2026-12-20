@@ -1,43 +1,123 @@
 --!strict
--- Player money and stats. Session only for Stage 2: everyone starts with Config.StartingCash.
--- shortcut: no DataStore yet (the place is unpublished, so DataStores are unavailable); add saving before launch.
--- Public numbers live in attributes (Cash, Profit, LotsWon) plus leaderstats for the player list.
+-- Player money and stats. Public numbers live in player attributes (Cash, UnitsWon, BestFind)
+-- plus leaderstats (Cash, Units) for the player list.
+-- Saving: DataStore with pcall. When DataStores are unavailable (unpublished place / Studio without
+-- API access) a failed load marks the player session-only, and we never save over their real data.
 
 local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
 local Config = require(game:GetService("ReplicatedStorage").SOLD.Shared.Config)
 
-local Economy = {}
-local collections: { [number]: { { Id: string, Value: number, Lot: string } } } = {}
+local STORE_NAME = "SOLD_v2"
+local AUTOSAVE = 120
 
-local function stat(folder: Folder, name: string, value: number)
-	local v = Instance.new("IntValue")
-	v.Name = name
-	v.Value = value
-	v.Parent = folder
+type Profile = { Cash: number, UnitsWon: number, BestFind: number }
+
+local Economy = {}
+
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	end
+end
+
+local ready: { [Player]: boolean } = {} -- data loaded (or given up); bids wait for this
+local canSave: { [Player]: boolean } = {} -- only true when the load actually succeeded
+
+local function key(player: Player): string
+	return "p_" .. player.UserId
+end
+
+local function num(player: Player, name: string): number
+	return (player:GetAttribute(name) :: number?) or 0
 end
 
 local function sync(player: Player)
 	local ls = player:FindFirstChild("leaderstats")
-	if ls then
-		(ls :: any).Cash.Value = player:GetAttribute("Cash")
-		;(ls :: any).Profit.Value = player:GetAttribute("Profit")
+	if not ls then
+		return
+	end
+	local cash = ls:FindFirstChild("Cash") :: IntValue?
+	local units = ls:FindFirstChild("Units") :: IntValue?
+	if cash then
+		cash.Value = num(player, "Cash")
+	end
+	if units then
+		units.Value = num(player, "UnitsWon")
 	end
 end
 
+local function apply(player: Player, p: Profile)
+	player:SetAttribute("Cash", p.Cash)
+	player:SetAttribute("UnitsWon", p.UnitsWon)
+	player:SetAttribute("BestFind", p.BestFind)
+	sync(player)
+end
+
+local function save(player: Player)
+	if not (store and canSave[player]) then
+		return
+	end
+	local data: Profile = { Cash = num(player, "Cash"), UnitsWon = num(player, "UnitsWon"), BestFind = num(player, "BestFind") }
+	local s = store :: DataStore
+	local ok, err = pcall(function()
+		s:SetAsync(key(player), data, { player.UserId })
+	end)
+	if not ok then
+		warn("[SOLD] save failed for", player.Name, err)
+	end
+end
+
+local function load(player: Player)
+	if store then
+		local s = store :: DataStore
+		local ok, result = pcall(function()
+			return s:GetAsync(key(player))
+		end)
+		if ok then
+			canSave[player] = true
+			if type(result) == "table" and player.Parent then
+				local r = result :: any
+				apply(player, {
+					Cash = math.max(0, tonumber(r.Cash) or Config.StartingCash),
+					UnitsWon = math.max(0, tonumber(r.UnitsWon) or 0),
+					BestFind = math.max(0, tonumber(r.BestFind) or 0),
+				})
+			end
+		end
+		-- not ok: DataStores unavailable; silently session-only
+	end
+	ready[player] = true
+end
+
 function Economy.setup(player: Player)
-	player:SetAttribute("Cash", Config.StartingCash)
-	player:SetAttribute("Profit", 0)
-	player:SetAttribute("LotsWon", 0)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
-	stat(ls, "Cash", Config.StartingCash)
-	stat(ls, "Profit", 0)
+	for _, name in { "Cash", "Units" } do
+		local v = Instance.new("IntValue")
+		v.Name = name
+		v.Parent = ls
+	end
 	ls.Parent = player
-	collections[player.UserId] = {}
+	apply(player, { Cash = Config.StartingCash, UnitsWon = 0, BestFind = 0 })
+	task.spawn(load, player)
+end
+
+function Economy.isReady(player: Player): boolean
+	return ready[player] == true
 end
 
 function Economy.cash(player: Player): number
-	return (player:GetAttribute("Cash") :: number?) or 0
+	return num(player, "Cash")
+end
+
+function Economy.setCash(player: Player, amount: number)
+	player:SetAttribute("Cash", math.max(0, math.floor(amount)))
+	sync(player)
 end
 
 function Economy.charge(player: Player, amount: number): boolean
@@ -45,29 +125,21 @@ function Economy.charge(player: Player, amount: number): boolean
 	if amount < 0 or c < amount then
 		return false
 	end
-	player:SetAttribute("Cash", c - amount)
-	sync(player)
+	Economy.setCash(player, c - amount)
 	return true
 end
 
--- Settle a won lot: the Claims desk buys the contents at appraisal; items are logged to the collection.
-function Economy.settle(player: Player, paid: number, items: { { Id: string, Value: number } }, lotId: string)
-	local total = 0
-	local log = collections[player.UserId]
-	for _, it in items do
-		total += it.Value
-		if log then
-			table.insert(log, { Id = it.Id, Value = it.Value, Lot = lotId })
-		end
+-- Credit a found item's value; tracks BestFind.
+function Economy.credit(player: Player, value: number)
+	Economy.setCash(player, Economy.cash(player) + value)
+	if value > num(player, "BestFind") then
+		player:SetAttribute("BestFind", value)
 	end
-	player:SetAttribute("Cash", Economy.cash(player) + total)
-	player:SetAttribute("Profit", ((player:GetAttribute("Profit") :: number?) or 0) + (total - paid))
-	player:SetAttribute("LotsWon", ((player:GetAttribute("LotsWon") :: number?) or 0) + 1)
-	sync(player)
 end
 
-function Economy.collection(player: Player)
-	return collections[player.UserId] or {}
+function Economy.addUnit(player: Player)
+	player:SetAttribute("UnitsWon", num(player, "UnitsWon") + 1)
+	sync(player)
 end
 
 function Economy.start()
@@ -76,7 +148,31 @@ function Economy.start()
 	end
 	Players.PlayerAdded:Connect(Economy.setup)
 	Players.PlayerRemoving:Connect(function(p)
-		collections[p.UserId] = nil
+		save(p)
+		ready[p] = nil
+		canSave[p] = nil
+	end)
+	game:BindToClose(function()
+		local pending = 0
+		for _, p in Players:GetPlayers() do
+			pending += 1
+			task.spawn(function()
+				save(p)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE)
+			for _, p in Players:GetPlayers() do
+				task.spawn(save, p)
+			end
+		end
 	end)
 end
 

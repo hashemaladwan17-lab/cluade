@@ -30,6 +30,29 @@ local Palette = {
 	SoftLight = rgb(255, 228, 196),
 	CoolLight = rgb(206, 224, 255),
 	AmberLight = rgb(255, 170, 90),
+
+	-- v2 sunny facility
+	Tomato = rgb(238, 72, 58),
+	Sunflower = rgb(255, 200, 40),
+	Sky = rgb(58, 160, 238),
+	Mint = rgb(64, 204, 156),
+	Tangerine = rgb(255, 138, 36),
+	Grape = rgb(150, 96, 220),
+	Bubblegum = rgb(255, 120, 170),
+	Lemon = rgb(255, 236, 120),
+	Cream = rgb(250, 244, 230),
+	White = rgb(255, 255, 255),
+	Navy = rgb(30, 46, 84),
+	Asphalt = rgb(128, 132, 140),
+	Sidewalk = rgb(214, 210, 200),
+	Paver = rgb(232, 196, 160),
+	LaneYellow = rgb(255, 210, 50),
+	Grass = rgb(104, 196, 74),
+	GrassDark = rgb(80, 170, 60),
+	Leaf = rgb(70, 170, 70),
+	LeafLight = rgb(130, 210, 80),
+	Bark = rgb(130, 88, 56),
+	Water = rgb(90, 190, 240),
 }
 
 local Fonts = {
@@ -39,6 +62,7 @@ local Fonts = {
 	SansBold = Font.new(Font.fromEnum(Enum.Font.Montserrat).Family, Enum.FontWeight.Bold),
 	SansLight = Font.new(Font.fromEnum(Enum.Font.Montserrat).Family, Enum.FontWeight.Light),
 	Mono = Font.fromEnum(Enum.Font.RobotoMono),
+	Fun = Font.fromEnum(Enum.Font.FredokaOne),
 }
 
 return table.freeze({

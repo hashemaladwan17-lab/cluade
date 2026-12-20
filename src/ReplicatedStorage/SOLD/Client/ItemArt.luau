@@ -1,4 +1,5 @@
--- Procedural models for every catalog item, built locally for the reveal.
+-- Procedural models for every catalog item, built locally for the reveal (v1 antiques + v2
+-- bright storage-unit finds).
 -- Each builder gets a base CFrame (bottom centre, LookVector = the side facing the camera)
 -- and returns the model plus its rough height. A few parts each: readable silhouettes,
 -- real materials, no imported assets.
@@ -415,6 +416,371 @@ builders.Diamond = function(m, b)
 	l.Range = 6
 	l.Parent = gem
 	return 1.1
+end
+
+---------------------------------------------------------------- v2 storage-unit finds (bright, toy-like)
+-- a straight tube between two points given in the base's local space
+local function rod(m: Model, b: CFrame, a: Vector3, z: Vector3, thick: number, color: Color3, mat: Enum.Material): BasePart
+	local dir = z - a
+	local upv = if math.abs(dir.Unit.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
+	local cf = CFrame.lookAt((a + z) / 2, z, upv)
+	return P(m, V(thick, thick, dir.Magnitude), b * cf, color, mat)
+end
+
+builders.OldTV = function(m, b)
+	local wood, bezel = rgb(214, 128, 64), rgb(70, 66, 80)
+	P(m, V(2.8, 2.2, 2), b * CFrame.new(0, 1.3, 0), wood, M.Wood)
+	for _, x in { -1.1, 1.1 } do
+		P(m, V(0.2, 0.25, 0.2), b * CFrame.new(x, 0.12, -0.7), rgb(60, 50, 44), M.Wood)
+		P(m, V(0.2, 0.25, 0.2), b * CFrame.new(x, 0.12, 0.7), rgb(60, 50, 44), M.Wood)
+	end
+	P(m, V(1.9, 1.6, 0.1), b * CFrame.new(-0.3, 1.3, -1.0), bezel, M.SmoothPlastic)
+	P(m, V(1.6, 1.3, 0.08), b * CFrame.new(-0.3, 1.3, -1.06), rgb(110, 220, 235), M.SmoothPlastic, { refl = 0.25 })
+	for i, y in { 1.7, 1.2 } do
+		P(m, V(0.12, 0.3, 0.3), facing(b * CFrame.new(1.05, y, -1.04)), if i == 1 then C.Ivory else rgb(255, 196, 40), M.SmoothPlastic, CYL)
+	end
+	rod(m, b, V(0, 2.4, 0.2), V(-0.7, 3.5, 0.4), 0.06, rgb(200, 202, 210), M.Metal)
+	rod(m, b, V(0, 2.4, 0.2), V(0.7, 3.5, 0.4), 0.06, rgb(200, 202, 210), M.Metal)
+	P(m, V(0.5, 0.2, 0.4), b * CFrame.new(0, 2.5, 0.2), bezel, M.SmoothPlastic)
+	return 3.5
+end
+
+builders.Toolbox = function(m, b)
+	local red = rgb(232, 56, 48)
+	P(m, V(2.4, 0.9, 1.1), b * CFrame.new(0, 0.45, 0), red, M.Metal)
+	P(m, V(2.45, 0.2, 1.15), b * CFrame.new(0, 1.0, 0), rgb(250, 84, 70), M.Metal)
+	for _, x in { -0.5, 0.5 } do
+		P(m, V(0.12, 0.4, 0.12), b * CFrame.new(x, 1.3, 0), rgb(40, 40, 48), M.Plastic)
+	end
+	P(m, V(1.12, 0.14, 0.18), b * CFrame.new(0, 1.5, 0), rgb(40, 40, 48), M.Plastic)
+	for _, x in { -0.9, 0.9 } do
+		P(m, V(0.24, 0.24, 0.06), b * CFrame.new(x, 0.9, -0.58), rgb(220, 222, 228), M.Metal, { refl = 0.3 })
+	end
+	P(m, V(0.9, 0.12, 0.12), b * CFrame.new(0.4, 1.17, 0.2) * A(0, rad(20), 0), rgb(255, 200, 30), M.Plastic) -- screwdriver poking out
+	return 1.6
+end
+
+builders.Bicycle = function(m, b)
+	local teal, tyre, chrome = rgb(30, 200, 190), rgb(40, 40, 46), rgb(220, 222, 228)
+	for _, x in { -1.6, 1.6 } do
+		P(m, V(0.22, 2.3, 2.3), facing(b * CFrame.new(x, 1.15, 0)), tyre, M.Rubber, CYL)
+		P(m, V(0.24, 1.8, 1.8), facing(b * CFrame.new(x, 1.15, 0)), rgb(245, 245, 250), M.SmoothPlastic, CYL)
+		P(m, V(0.3, 0.3, 0.3), facing(b * CFrame.new(x, 1.15, 0)), chrome, M.Metal, CYL)
+	end
+	local hub, crank, seatT, head = V(-1.6, 1.15, 0), V(0, 1.1, 0), V(-0.55, 2.5, 0), V(1.15, 2.6, 0)
+	rod(m, b, crank, seatT, 0.16, teal, M.SmoothPlastic)
+	rod(m, b, seatT, head, 0.16, teal, M.SmoothPlastic)
+	rod(m, b, crank, head, 0.16, teal, M.SmoothPlastic)
+	rod(m, b, hub, seatT, 0.12, teal, M.SmoothPlastic)
+	rod(m, b, hub, crank, 0.12, teal, M.SmoothPlastic)
+	rod(m, b, head, V(1.6, 1.15, 0), 0.14, chrome, M.Metal)
+	rod(m, b, seatT, V(-0.65, 2.9, 0), 0.1, chrome, M.Metal)
+	P(m, V(0.9, 0.18, 0.4), b * CFrame.new(-0.7, 2.98, 0), rgb(255, 92, 140), M.Leather)
+	rod(m, b, head, V(1.05, 3.1, 0), 0.1, chrome, M.Metal)
+	P(m, V(0.12, 0.12, 1.3), b * CFrame.new(1.05, 3.1, 0), chrome, M.Metal)
+	P(m, V(0.4, 0.4, 0.4), facing(b * CFrame.new(0, 1.1, -0.12)), rgb(80, 80, 90), M.Metal, CYL)
+	return 3.2
+end
+
+builders.Guitar = function(m, b)
+	local body, dark = rgb(244, 150, 40), rgb(110, 60, 30)
+	local cf = b * CFrame.new(0, 0, 0.3) * A(rad(10), 0, 0)
+	P(m, V(0.4, 1.7, 1.7), facing(cf * CFrame.new(0, 0.95, 0)), body, M.Wood, CYL)
+	P(m, V(0.4, 1.3, 1.3), facing(cf * CFrame.new(0, 2.0, 0)), body, M.Wood, CYL)
+	P(m, V(0.04, 0.5, 0.5), facing(cf * CFrame.new(0, 1.6, -0.21)), rgb(40, 30, 26), M.SmoothPlastic, CYL)
+	P(m, V(0.6, 0.12, 0.06), cf * CFrame.new(0, 0.7, -0.22), dark, M.Wood)
+	P(m, V(0.26, 2.2, 0.14), cf * CFrame.new(0, 3.6, -0.06), dark, M.Wood)
+	P(m, V(0.4, 0.6, 0.16), cf * CFrame.new(0, 4.9, -0.06), rgb(60, 36, 24), M.Wood)
+	for _, x in { -0.06, 0.06 } do
+		P(m, V(0.02, 3.4, 0.02), cf * CFrame.new(x, 2.8, -0.16), rgb(230, 230, 230), M.Metal, { shadow = false })
+	end
+	return 5.2
+end
+
+builders.GameConsole = function(m, b)
+	P(m, V(1.8, 0.45, 1.3), b * CFrame.new(0, 0.22, 0.2), rgb(220, 222, 234), M.SmoothPlastic)
+	P(m, V(1.82, 0.08, 1.32), b * CFrame.new(0, 0.3, 0.2), rgb(130, 90, 255), M.SmoothPlastic)
+	P(m, V(0.5, 0.06, 0.1), b * CFrame.new(-0.4, 0.3, -0.46), rgb(60, 60, 70), M.SmoothPlastic)
+	-- controller in front
+	local pad = b * CFrame.new(0, 0.12, -0.9) * A(0, rad(-12), 0)
+	P(m, V(0.9, 0.22, 0.45), pad, rgb(70, 70, 86), M.SmoothPlastic)
+	for _, x in { -0.45, 0.45 } do
+		P(m, V(0.4, 0.4, 0.4), pad * CFrame.new(x, 0, 0.08), rgb(70, 70, 86), M.SmoothPlastic, BALL)
+	end
+	for i, c in { rgb(255, 70, 70), rgb(60, 160, 255), rgb(255, 210, 40), rgb(60, 210, 110) } do
+		local a = rad(i * 90)
+		P(m, V(0.1, 0.1, 0.1), pad * CFrame.new(0.4 + math.cos(a) * 0.1, 0.13, math.sin(a) * 0.1), c, M.SmoothPlastic, with(BALL, { shadow = false }))
+	end
+	P(m, V(0.2, 0.06, 0.2), pad * CFrame.new(-0.4, 0.12, 0), rgb(30, 30, 36), M.SmoothPlastic)
+	return 0.6
+end
+
+builders.RecordPlayer = function(m, b)
+	local teal = rgb(60, 190, 180)
+	P(m, V(2.2, 0.6, 1.8), b * CFrame.new(0, 0.3, 0), teal, M.Leather)
+	P(m, V(2.1, 0.05, 1.7), b * CFrame.new(0, 0.62, 0), rgb(245, 240, 228), M.SmoothPlastic)
+	P(m, V(0.06, 1.4, 1.4), up(b * CFrame.new(-0.25, 0.68, 0)), rgb(28, 28, 32), M.SmoothPlastic, with(CYL, { refl = 0.15 }))
+	P(m, V(0.08, 0.45, 0.45), up(b * CFrame.new(-0.25, 0.69, 0)), rgb(240, 70, 80), M.SmoothPlastic, CYL)
+	rod(m, b, V(0.85, 0.75, 0.6), V(0.1, 0.75, -0.2), 0.06, rgb(220, 222, 228), M.Metal)
+	P(m, V(0.2, 0.2, 0.2), b * CFrame.new(0.85, 0.72, 0.6), rgb(220, 222, 228), M.Metal, CYL)
+	P(m, V(2.2, 1.7, 0.1), b * CFrame.new(0, 1.35, 0.9) * A(rad(-15), 0, 0), teal, M.Leather) -- open lid
+	return 2.2
+end
+
+builders.Sneakers = function(m, b)
+	for i, x in { -0.45, 0.45 } do
+		local cf = b * CFrame.new(x, 0, 0) * A(0, rad(if i == 1 then 8 else -8), 0)
+		local col = if i == 1 then rgb(255, 80, 150) else rgb(60, 170, 255)
+		P(m, V(0.62, 0.18, 1.5), cf * CFrame.new(0, 0.09, 0), C.White, M.SmoothPlastic)
+		P(m, V(0.56, 0.5, 1.0), cf * CFrame.new(0, 0.43, 0.2), col, M.Fabric)
+		P(m, V(0.56, 0.32, 0.5), cf * CFrame.new(0, 0.34, -0.45), col, M.Fabric)
+		P(m, V(0.3, 0.06, 0.5), cf * CFrame.new(0, 0.62, -0.15) * A(rad(-20), 0, 0), C.White, M.Fabric)
+		P(m, V(0.58, 0.08, 0.2), cf * CFrame.new(0, 0.42, 0.55), rgb(255, 220, 40), M.SmoothPlastic)
+	end
+	return 0.8
+end
+
+builders.ComicBox = function(m, b)
+	local box = rgb(250, 248, 240)
+	P(m, V(1.4, 0.1, 2), b * CFrame.new(0, 0.05, 0), box, M.Cardboard)
+	for _, x in { -0.66, 0.66 } do
+		P(m, V(0.08, 1, 2), b * CFrame.new(x, 0.5, 0), box, M.Cardboard)
+	end
+	for _, z in { -0.96, 0.96 } do
+		P(m, V(1.4, 1, 0.08), b * CFrame.new(0, 0.5, z), box, M.Cardboard)
+	end
+	local cols = { rgb(255, 70, 60), rgb(60, 150, 255), rgb(255, 200, 40), rgb(70, 200, 110), rgb(180, 90, 255) }
+	for i = 1, 5 do
+		P(m, V(1.16, 1.35, 0.05), b * CFrame.new(0, 0.75, -0.7 + i * 0.28) * A(rad(-6 + i * 2), 0, 0), cols[i], M.SmoothPlastic)
+	end
+	-- the star issue, held up front
+	local cover = P(m, V(1.16, 1.5, 0.04), b * CFrame.new(0, 1.3, -1.1) * A(rad(12), 0, 0), C.White, M.SmoothPlastic)
+	canvas(cover, function(f)
+		grad(f, rgb(255, 230, 60), rgb(255, 160, 40), 90)
+		blob(f, rgb(240, 60, 60), 0.5, 0.15, 0.9, 0.18)
+		blob(f, rgb(60, 140, 255), 0.5, 0.62, 0.45, 0.5, true)
+		blob(f, C.White, 0.72, 0.4, 0.22, 0.12, true)
+	end)
+	return 2
+end
+
+builders.Trophy = function(m, b)
+	local gold = rgb(255, 196, 40)
+	P(m, V(1.1, 0.45, 1.1), b * CFrame.new(0, 0.22, 0), rgb(110, 70, 40), M.Wood)
+	P(m, V(0.9, 0.1, 0.06), b * CFrame.new(0, 0.25, -0.56), rgb(230, 230, 236), M.Metal)
+	P(m, V(0.2, 0.7, 0.7), up(b * CFrame.new(0, 0.55, 0)), gold, M.Metal, with(CYL, { refl = 0.3 }))
+	P(m, V(0.7, 0.22, 0.22), up(b * CFrame.new(0, 1.0, 0)), gold, M.Metal, with(CYL, { refl = 0.3 }))
+	P(m, V(1.0, 1.2, 1.2), up(b * CFrame.new(0, 1.8, 0)), gold, M.Metal, with(CYL, { refl = 0.3 }))
+	P(m, V(0.05, 1.1, 1.1), up(b * CFrame.new(0, 2.31, 0)), rgb(200, 140, 20), M.Metal, CYL)
+	for _, x in { -0.75, 0.75 } do
+		P(m, V(0.12, 0.6, 0.6), facing(b * CFrame.new(x, 1.9, 0)), gold, M.Metal, CYL)
+		P(m, V(0.14, 0.42, 0.42), facing(b * CFrame.new(x, 1.9, 0)), rgb(255, 230, 150), M.Metal, CYL)
+	end
+	return 2.45
+end
+
+builders.GardenGnome = function(m, b)
+	P(m, V(0.4, 0.3, 0.5), b * CFrame.new(-0.22, 0.15, -0.05), rgb(110, 70, 40), M.SmoothPlastic)
+	P(m, V(0.4, 0.3, 0.5), b * CFrame.new(0.22, 0.15, -0.05), rgb(110, 70, 40), M.SmoothPlastic)
+	P(m, V(1.0, 1.1, 1.1), up(b * CFrame.new(0, 0.85, 0)), rgb(60, 130, 255), M.SmoothPlastic, CYL)
+	P(m, V(0.9, 0.9, 0.9), b * CFrame.new(0, 1.75, 0), rgb(255, 210, 180), M.SmoothPlastic, BALL)
+	P(m, V(0.8, 0.8, 0.8), b * CFrame.new(0, 1.45, -0.25), C.White, M.SmoothPlastic, BALL)
+	P(m, V(0.24, 0.24, 0.24), b * CFrame.new(0, 1.8, -0.45), rgb(255, 150, 140), M.SmoothPlastic, BALL)
+	for i, s in { 1.0, 0.75, 0.5, 0.28 } do
+		P(m, V(0.32, s, s), up(b * CFrame.new(0, 2.05 + i * 0.3, 0.05 * i)), rgb(240, 50, 50), M.SmoothPlastic, CYL)
+	end
+	P(m, V(0.2, 0.2, 0.2), b * CFrame.new(0, 3.35, 0.25), rgb(240, 50, 50), M.SmoothPlastic, BALL)
+	return 3.4
+end
+
+builders.Lamp = function(m, b)
+	P(m, V(0.15, 1.1, 1.1), up(b * CFrame.new(0, 0.08, 0)), rgb(70, 190, 170), M.SmoothPlastic, CYL)
+	P(m, V(2.4, 0.12, 0.12), up(b * CFrame.new(0, 1.3, 0)), rgb(230, 230, 236), M.Metal, CYL)
+	P(m, V(1.1, 1.6, 1.6), up(b * CFrame.new(0, 2.9, 0)), rgb(255, 226, 120), M.Fabric, CYL)
+	P(m, V(0.12, 1.64, 1.64), up(b * CFrame.new(0, 2.4, 0)), rgb(255, 120, 90), M.Fabric, CYL)
+	P(m, V(0.4, 0.4, 0.4), b * CFrame.new(0, 2.6, 0), rgb(255, 250, 220), M.Neon, BALL)
+	return 3.5
+end
+
+builders.ArcadeCabinet = function(m, b)
+	local purple, dark = rgb(130, 70, 230), rgb(60, 30, 120)
+	for _, x in { -1.15, 1.15 } do
+		P(m, V(0.2, 6, 2.2), b * CFrame.new(x, 3, 0), purple, M.SmoothPlastic)
+	end
+	P(m, V(2.1, 6, 0.2), b * CFrame.new(0, 3, 1), dark, M.SmoothPlastic)
+	P(m, V(2.1, 3, 0.2), b * CFrame.new(0, 1.5, -1), purple, M.SmoothPlastic)
+	P(m, V(2.1, 0.3, 1), b * CFrame.new(0, 3.2, -0.9) * A(rad(-12), 0, 0), rgb(40, 40, 52), M.SmoothPlastic) -- control deck
+	P(m, V(0.1, 0.5, 0.1), b * CFrame.new(-0.5, 3.55, -0.95), rgb(30, 30, 30), M.Plastic)
+	P(m, V(0.3, 0.3, 0.3), b * CFrame.new(-0.5, 3.8, -0.95), rgb(255, 60, 60), M.SmoothPlastic, BALL)
+	for i, c in { rgb(255, 210, 40), rgb(60, 160, 255), rgb(60, 220, 120) } do
+		P(m, V(0.08, 0.22, 0.22), up(b * CFrame.new(0.1 + i * 0.28, 3.42, -0.95)), c, M.SmoothPlastic, CYL)
+	end
+	local screen = P(m, V(1.8, 1.5, 0.1), b * CFrame.new(0, 4.4, -0.55) * A(rad(-10), 0, 0), C.NearBlack, M.SmoothPlastic)
+	canvas(screen, function(f)
+		f.BackgroundColor3 = rgb(16, 18, 40)
+		blob(f, rgb(120, 255, 120), 0.3, 0.35, 0.14, 0.12)
+		blob(f, rgb(120, 255, 120), 0.55, 0.35, 0.14, 0.12)
+		blob(f, rgb(255, 90, 200), 0.75, 0.3, 0.12, 0.1)
+		blob(f, rgb(80, 200, 255), 0.5, 0.85, 0.2, 0.08)
+	end)
+	P(m, V(2.1, 0.9, 0.3), b * CFrame.new(0, 5.65, -0.95), rgb(255, 90, 190), M.Neon)
+	P(m, V(2.5, 0.2, 2.3), b * CFrame.new(0, 6.1, 0), purple, M.SmoothPlastic)
+	return 6.2
+end
+
+builders.Jukebox = function(m, b)
+	local red, chrome = rgb(240, 70, 60), rgb(225, 228, 234)
+	P(m, V(2.6, 3.6, 1.6), b * CFrame.new(0, 1.8, 0), red, M.SmoothPlastic, { refl = 0.1 })
+	P(m, V(1.6, 2.6, 2.6), facing(b * CFrame.new(0, 3.6, 0)) * A(0, 0, 0), red, M.SmoothPlastic, CYL)
+	P(m, V(0.1, 2.0, 2.0), facing(b * CFrame.new(0, 3.6, -0.82)), rgb(255, 230, 140), M.Neon, CYL)
+	P(m, V(0.1, 1.6, 1.6), facing(b * CFrame.new(0, 3.6, -0.86)), rgb(255, 120, 200), M.SmoothPlastic, CYL)
+	for i, c in { rgb(255, 220, 60), rgb(80, 220, 255), rgb(255, 120, 200) } do
+		P(m, V(0.18, 3.2, 0.1), b * CFrame.new(-1.0 + (i - 1) * 1.0, 1.8, -0.82), c, M.Neon)
+	end
+	P(m, V(1.8, 1.0, 0.08), b * CFrame.new(0, 0.9, -0.82), rgb(60, 40, 40), M.Fabric)
+	P(m, V(2.7, 0.15, 1.7), b * CFrame.new(0, 0.07, 0), chrome, M.Metal, { refl = 0.3 })
+	P(m, V(1.8, 0.4, 0.1), b * CFrame.new(0, 2.6, -0.84), chrome, M.Metal, { refl = 0.3 })
+	return 4.9
+end
+
+builders.GoldWatch = function(m, b)
+	local gold = rgb(255, 198, 60)
+	P(m, V(0.9, 0.12, 0.9), b * CFrame.new(0, 0.06, 0), rgb(40, 40, 80), M.Fabric) -- velvet pad
+	local cf = b * CFrame.new(0, 0.55, 0) * A(rad(-20), 0, 0)
+	P(m, V(0.45, 1.3, 0.1), cf, gold, M.Metal, { refl = 0.35 })
+	P(m, V(0.14, 0.72, 0.72), facing(cf * CFrame.new(0, 0, -0.04)), gold, M.Metal, with(CYL, { refl = 0.35 }))
+	P(m, V(0.04, 0.58, 0.58), facing(cf * CFrame.new(0, 0, -0.12)), C.White, M.SmoothPlastic, CYL)
+	P(m, V(0.03, 0.22, 0.02), cf * CFrame.new(0, 0.1, -0.15), rgb(30, 30, 40), M.Metal, { shadow = false })
+	P(m, V(0.03, 0.16, 0.02), cf * CFrame.new(0.06, 0, -0.15) * A(0, 0, rad(-80)), rgb(30, 30, 40), M.Metal, { shadow = false })
+	P(m, V(0.12, 0.12, 0.12), cf * CFrame.new(0.4, 0, 0), gold, M.Metal, CYL)
+	return 1.2
+end
+
+builders.CashStack = function(m, b)
+	local green, band = rgb(110, 200, 110), rgb(250, 250, 240)
+	local spots = { V(-0.4, 0, 0), V(0.4, 0, 0.05), V(0, 0, -0.3), V(-0.35, 0.3, -0.05), V(0.35, 0.3, -0.1), V(0, 0.6, 0) }
+	for i, o in spots do
+		local cf = b * CFrame.new(o + V(0, 0.15, 0)) * A(0, rad((i * 37) % 30 - 15), 0)
+		P(m, V(0.75, 0.3, 1.3), cf, green, M.SmoothPlastic)
+		P(m, V(0.77, 0.32, 0.22), cf, band, M.SmoothPlastic)
+	end
+	P(m, V(0.72, 0.03, 1.26), b * CFrame.new(0.2, 0.95, -0.2) * A(rad(10), rad(30), rad(8)), rgb(140, 220, 140), M.SmoothPlastic)
+	return 1
+end
+
+builders.GoldBars = function(m, b)
+	local gold = rgb(255, 200, 50)
+	local layers = { { -0.6, 0, 0.6 }, { -0.3, 0.3 }, { 0 } }
+	for row, xs in layers do
+		for _, x in xs do
+			P(m, V(0.55, 0.32, 1.2), b * CFrame.new(x, 0.16 + (row - 1) * 0.32, 0), gold, M.Metal, { refl = 0.4 })
+			P(m, V(0.4, 0.02, 0.7), b * CFrame.new(x, 0.33 + (row - 1) * 0.32, 0), rgb(255, 230, 140), M.Metal, { shadow = false })
+		end
+	end
+	return 1
+end
+
+builders.SignedBaseball = function(m, b)
+	P(m, V(1, 0.3, 1), b * CFrame.new(0, 0.15, 0), rgb(110, 70, 40), M.Wood)
+	P(m, V(0.4, 0.12, 0.4), up(b * CFrame.new(0, 0.36, 0)), rgb(255, 200, 40), M.Metal, CYL)
+	local ball = b * CFrame.new(0, 0.75, 0)
+	P(m, V(0.66, 0.66, 0.66), ball, rgb(252, 250, 244), M.SmoothPlastic, BALL)
+	for _, s in { -1, 1 } do
+		for i = -2, 2 do
+			P(m, V(0.06, 0.04, 0.06), ball * A(0, rad(s * 50), rad(i * 22)) * CFrame.new(0, 0.33, 0), rgb(230, 40, 40), M.SmoothPlastic, { shadow = false })
+		end
+	end
+	P(m, V(0.3, 0.03, 0.02), ball * CFrame.new(0, 0.05, -0.33) * A(0, 0, rad(15)), rgb(40, 60, 160), M.SmoothPlastic, { shadow = false })
+	P(m, V(1, 1, 1), b * CFrame.new(0, 0.8, 0), rgb(220, 240, 255), M.Glass, { transp = 0.8, shadow = false })
+	return 1.3
+end
+
+builders.RetroComputer = function(m, b)
+	local beige = rgb(236, 226, 196)
+	P(m, V(2.2, 0.5, 1.6), b * CFrame.new(0, 0.25, 0.2), beige, M.SmoothPlastic)
+	P(m, V(0.8, 0.06, 0.04), b * CFrame.new(0.5, 0.3, -0.62), rgb(60, 60, 70), M.SmoothPlastic)
+	P(m, V(1.7, 1.5, 1.4), b * CFrame.new(0, 1.25, 0.3), beige, M.SmoothPlastic)
+	P(m, V(1.3, 1.05, 0.06), b * CFrame.new(0, 1.3, -0.42), rgb(50, 54, 60), M.SmoothPlastic)
+	local screen = P(m, V(1.15, 0.9, 0.04), b * CFrame.new(0, 1.3, -0.46), rgb(20, 60, 30), M.SmoothPlastic)
+	canvas(screen, function(f)
+		f.BackgroundColor3 = rgb(18, 50, 28)
+		for i = 0, 3 do
+			blob(f, rgb(90, 255, 120), 0.12 + (i % 2) * 0.15, 0.18 + i * 0.18, 0.06, 0.08)
+			blob(f, rgb(90, 255, 120), 0.45, 0.18 + i * 0.18, 0.5 - i * 0.08, 0.06)
+		end
+	end)
+	P(m, V(2, 0.14, 0.7), b * CFrame.new(0, 0.07, -1.05) * A(rad(4), 0, 0), beige, M.SmoothPlastic)
+	for r = 0, 2 do
+		P(m, V(1.8, 0.05, 0.16), b * CFrame.new(0, 0.16, -1.25 + r * 0.2), rgb(150, 140, 120), M.SmoothPlastic, { shadow = false })
+	end
+	P(m, V(0.2, 0.06, 0.08), b * CFrame.new(0.8, 1.9, -0.36), rgb(255, 70, 70), M.Neon)
+	return 2
+end
+
+builders.Skateboard = function(m, b)
+	local cf = b * CFrame.new(0, 0.55, 0) * A(rad(-28), 0, 0)
+	local deck = rgb(255, 80, 160)
+	P(m, V(2.6, 0.12, 0.9), cf, deck, M.Wood)
+	for _, x in { -1.3, 1.3 } do
+		P(m, V(0.12, 0.9, 0.9), up(cf * CFrame.new(x, 0, 0)), deck, M.Wood, CYL)
+	end
+	P(m, V(2.2, 0.02, 0.3), cf * CFrame.new(0, 0.07, 0), rgb(255, 220, 60), M.SmoothPlastic, { shadow = false })
+	P(m, V(0.4, 0.02, 0.6), cf * CFrame.new(0, 0.07, 0), rgb(60, 190, 255), M.SmoothPlastic, { shadow = false })
+	for _, x in { -0.95, 0.95 } do
+		P(m, V(0.2, 0.14, 0.7), cf * CFrame.new(x, -0.13, 0), rgb(200, 204, 212), M.Metal)
+		for _, z in { -0.36, 0.36 } do
+			P(m, V(0.26, 0.3, 0.3), facing(cf * CFrame.new(x, -0.26, z)), rgb(255, 230, 60), M.SmoothPlastic, CYL)
+		end
+	end
+	return 1.3
+end
+
+builders.TeddyBear = function(m, b)
+	local fur, tan = rgb(196, 130, 70), rgb(240, 200, 150)
+	P(m, V(1.4, 1.4, 1.4), b * CFrame.new(0, 0.85, 0.05), fur, M.Fabric, BALL)
+	P(m, V(0.9, 0.9, 0.9), b * CFrame.new(0, 0.8, -0.4), tan, M.Fabric, BALL)
+	P(m, V(1.1, 1.1, 1.1), b * CFrame.new(0, 2.0, 0), fur, M.Fabric, BALL)
+	P(m, V(0.5, 0.5, 0.5), b * CFrame.new(0, 1.9, -0.45), tan, M.Fabric, BALL)
+	P(m, V(0.16, 0.16, 0.16), b * CFrame.new(0, 2.0, -0.7), rgb(40, 30, 30), M.SmoothPlastic, BALL)
+	for _, x in { -0.45, 0.45 } do
+		P(m, V(0.42, 0.42, 0.42), b * CFrame.new(x, 2.5, 0.05), fur, M.Fabric, BALL)
+		P(m, V(0.13, 0.13, 0.13), b * CFrame.new(x * 0.45, 2.2, -0.5), rgb(30, 30, 30), M.SmoothPlastic, BALL)
+		P(m, V(0.55, 0.55, 0.55), b * CFrame.new(x * 1.45, 1.1, -0.15), fur, M.Fabric, BALL)
+		P(m, V(0.6, 0.6, 0.6), b * CFrame.new(x * 1.1, 0.3, -0.35), fur, M.Fabric, BALL)
+	end
+	P(m, V(0.5, 0.3, 0.2), b * CFrame.new(0, 1.5, -0.5), rgb(240, 60, 90), M.Fabric) -- bow
+	return 2.8
+end
+
+builders.Vase = function(m, b)
+	local porcelain, blue = rgb(248, 248, 252), rgb(40, 90, 210)
+	P(m, V(0.2, 0.8, 0.8), up(b * CFrame.new(0, 0.1, 0)), blue, M.SmoothPlastic, CYL)
+	P(m, V(1.5, 1.5, 1.5), b * CFrame.new(0, 0.95, 0), porcelain, M.SmoothPlastic, with(BALL, { refl = 0.1 }))
+	P(m, V(0.22, 1.54, 1.54), up(b * CFrame.new(0, 0.95, 0)), blue, M.SmoothPlastic, CYL)
+	P(m, V(0.1, 1.4, 1.4), up(b * CFrame.new(0, 1.3, 0)), blue, M.SmoothPlastic, CYL)
+	P(m, V(0.8, 0.6, 0.6), up(b * CFrame.new(0, 1.95, 0)), porcelain, M.SmoothPlastic, CYL)
+	P(m, V(0.18, 0.85, 0.85), up(b * CFrame.new(0, 2.38, 0)), porcelain, M.SmoothPlastic, CYL)
+	P(m, V(0.06, 0.88, 0.88), up(b * CFrame.new(0, 2.46, 0)), blue, M.SmoothPlastic, CYL)
+	return 2.5
+end
+
+builders.Typewriter = function(m, b)
+	local mint, cream = rgb(110, 200, 180), rgb(250, 244, 226)
+	P(m, V(2, 0.5, 1.4), b * CFrame.new(0, 0.25, 0.1), mint, M.Metal)
+	P(m, V(2, 0.3, 0.8), b * CFrame.new(0, 0.55, 0.35), mint, M.Metal)
+	P(m, V(2.4, 0.35, 0.35), b * CFrame.new(0, 0.85, 0.5), rgb(40, 40, 46), M.Rubber, CYL)
+	for _, x in { -1.25, 1.25 } do
+		P(m, V(0.12, 0.45, 0.45), b * CFrame.new(x, 0.85, 0.5), cream, M.Metal, CYL)
+	end
+	P(m, V(1.4, 1.2, 0.03), b * CFrame.new(0, 1.45, 0.55) * A(rad(10), 0, 0), C.White, M.SmoothPlastic)
+	rod(m, b, V(-1.25, 0.95, 0.5), V(-1.55, 1.25, 0.2), 0.08, rgb(220, 222, 228), M.Metal)
+	for r = 0, 2 do
+		for k = 0, 5 do
+			P(m, V(0.08, 0.16, 0.16), up(b * CFrame.new(-0.75 + k * 0.3 + r * 0.08, 0.52 + r * 0.06, -0.45 + r * 0.2)), cream, M.SmoothPlastic, with(CYL, { shadow = false }))
+		end
+	end
+	P(m, V(1.2, 0.1, 0.14), b * CFrame.new(0, 0.48, -0.62), cream, M.SmoothPlastic, { shadow = false })
+	return 2.1
 end
 
 -- Build an item's art at `base`. Returns the model and its height.
