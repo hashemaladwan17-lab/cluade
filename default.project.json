@@ -1,0 +1,23 @@
+{
+  "name": "SOLD",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "SOLD": {
+        "Shared": { "$path": "src/ReplicatedStorage/SOLD/Shared" },
+        "Client": { "$path": "src/ReplicatedStorage/SOLD/Client" }
+      }
+    },
+    "ServerScriptService": {
+      "SOLD": { "$path": "src/ServerScriptService/SOLD" }
+    },
+    "ServerStorage": {
+      "SOLD_WorldBuilder": { "$path": "src/ServerStorage/SOLD_WorldBuilder" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "SOLD": { "$path": "src/StarterPlayer/StarterPlayerScripts/SOLD" }
+      }
+    }
+  }
+}
