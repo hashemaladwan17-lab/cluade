@@ -1,8 +1,10 @@
 --!strict
--- SOLD! v2 game server: one auction at a time at a random storage unit.
+-- SOLD! game server: one auction at a time at a random storage unit.
 -- Intermission -> Peek -> Bidding -> (PASSED | Opening) -> Closing, forever.
--- Contract: docs/V2_PLAN.md (remotes under ReplicatedStorage.SOLD.Remotes, state attributes on
--- ReplicatedStorage.SOLD.AuctionState). The server is authoritative for every number.
+-- v3: finds become collectibles in the winner's inventory (with a rolled mutation), shown on their
+-- showroom pedestals where they earn cash every second; cash buys gadgets and pedestals.
+-- Contract: docs/V2_PLAN.md + docs/V3_PROGRESSION.md (remotes under ReplicatedStorage.SOLD.Remotes,
+-- state attributes on ReplicatedStorage.SOLD.AuctionState). The server is authoritative for every number.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -14,10 +16,16 @@ local SOLD = ReplicatedStorage:WaitForChild("SOLD")
 local Shared = SOLD:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
+local Items = require(Shared:WaitForChild("Items"))
 
 local Modules = script.Parent:WaitForChild("Modules")
 local Bidding = require(Modules:WaitForChild("Bidding"))
-local Economy = require(Modules:WaitForChild("Economy"))
+local Profile = require(Modules:WaitForChild("Profile"))
+local Collection = require(Modules:WaitForChild("Collection"))
+local Showroom = require(Modules:WaitForChild("Showroom"))
+local Gadgets = require(Modules:WaitForChild("Gadgets"))
+local Monetization = require(Modules:WaitForChild("Monetization"))
+local Leaderboard = require(Modules:WaitForChild("Leaderboard"))
 local Loot = require(Modules:WaitForChild("Loot"))
 local Containers = require(Modules:WaitForChild("Containers"))
 local Rivals = require(Modules:WaitForChild("Rivals"))
@@ -45,6 +53,10 @@ local Notice = ensure(Remotes, "RemoteEvent", "Notice") :: RemoteEvent
 local Reveal = ensure(Remotes, "RemoteEvent", "Reveal") :: RemoteEvent
 local Opened = ensure(Remotes, "RemoteEvent", "Opened") :: RemoteEvent
 local Summary = ensure(Remotes, "RemoteEvent", "Summary") :: RemoteEvent
+local Action = ensure(Remotes, "RemoteFunction", "Action") :: RemoteFunction
+local ProfileRemote = ensure(Remotes, "RemoteEvent", "Profile") :: RemoteEvent
+local PeekInfo = ensure(Remotes, "RemoteEvent", "PeekInfo") :: RemoteEvent
+local Income = ensure(Remotes, "RemoteEvent", "Income") :: RemoteEvent
 local State = ensure(SOLD, "Folder", "AuctionState")
 
 local LootFolder = ensure(workspace, "Folder", "SOLD_Loot")
@@ -205,7 +217,8 @@ local rivals: { Rivals.Rival } = {}
 local winnerId = 0
 local winnerName = ""
 local paid = 0
-local found = 0
+local found = 0 -- total (mutated) value revealed in this unit
+local kept = 0 -- collectibles that reached the winner's inventory
 local best: Loot.Roll? = nil
 local skip = false -- debug: end the current phase now
 local lastRequest: { [Player]: number } = {}
@@ -271,20 +284,32 @@ local function allOpened(): boolean
 	return true
 end
 
--- Opens one container: animation, Reveal to all, credit to the winner when `credit`.
+-- Opens one container: animation, mutation roll, Reveal to all. When `credit`, the find goes to the
+-- winner's inventory as a collectible (or auto-sells when it's full). Rivals' finds go nowhere.
 local function openContainer(m: Model, credit: boolean)
-	local roll = rolls[m]
-	if not roll or m:GetAttribute("Opened") then
+	local base = rolls[m]
+	if not base or m:GetAttribute("Opened") then
 		return
 	end
 	Containers.open(m)
+	local p = if credit then playerById(winnerId) else nil
+	local mut, mult = Collection.rollMutation(rng, p ~= nil and Gadgets.lucky(p))
+	local roll: Loot.Roll = { ItemId = base.ItemId, Name = base.Name, Rarity = base.Rarity, Value = base.Value * mult }
 	found += roll.Value
 	if not best or roll.Value > (best :: Loot.Roll).Value then
 		best = roll
 	end
-	local p = playerById(winnerId)
-	if credit and p then
-		Economy.credit(p, roll.Value)
+	local uid = ""
+	local d = p and Profile.get(p)
+	if p and d then
+		local added = Collection.addFind(d, roll.ItemId, mut, roll.Value)
+		if added then
+			uid = added
+			kept += 1
+		else
+			notify(p, "Info", string.format("Inventory full! %s auto-sold for %s.", roll.Name, Format.money(roll.Value)))
+		end
+		Profile.changed(p)
 	end
 	Reveal:FireAllClients({
 		UnitId = m:GetAttribute("UnitId"),
@@ -293,6 +318,8 @@ local function openContainer(m: Model, credit: boolean)
 		Name = roll.Name,
 		Rarity = roll.Rarity,
 		Value = roll.Value,
+		Mutation = mut,
+		Uid = uid,
 		Winner = winnerName,
 		WinnerId = winnerId,
 		Total = found,
@@ -369,7 +396,7 @@ end
 local function intermission(u: Unit)
 	set("AuctionNo", ((State:GetAttribute("AuctionNo") :: number?) or 0) + 1)
 	resetState()
-	bid, rivals, winnerId, winnerName, paid, found, best = nil, {}, 0, "", 0, 0, nil
+	bid, rivals, winnerId, winnerName, paid, found, kept, best = nil, {}, 0, "", 0, 0, 0, nil
 	set("UnitId", u.Id)
 	setPhase("Intermission")
 	step("fill", function()
@@ -387,6 +414,9 @@ local function peek(u: Unit)
 	u.Barrier.CanCollide = true
 	moveDoor(u, true)
 	notify(nil, "Info", string.format("Doors are up at %s. Have a look inside!", u.Id))
+	step("flashlight", function()
+		Gadgets.flashlight({ Phase = "Peek", Containers = containers, Rolls = rolls }, rng)
+	end)
 	runTimer(Config.Phases.Peek)
 end
 
@@ -435,14 +465,14 @@ local function hammer(u: Unit): boolean
 			return true -- rivals / debug fakes always pay
 		end
 		local p = playerById(id)
-		return p ~= nil and Economy.cash(p) >= amount
+		return p ~= nil and Profile.cash(p) >= amount
 	end)
 	if w then
 		local p = playerById(w.Id)
-		if w.Id > 0 and not (p and Economy.charge(p, w.Amount)) then
+		if w.Id > 0 and not (p and Profile.charge(p, w.Amount)) then
 			w = nil
 		elseif p then
-			Economy.addUnit(p)
+			Profile.addUnit(p)
 		end
 	end
 	if not w then
@@ -492,6 +522,7 @@ local function opening(u: Unit)
 				UnitId = u.Id,
 				Paid = paid,
 				Found = found,
+				Kept = kept,
 				Profit = found - paid,
 				Best = if best then { ItemId = best.ItemId, Name = best.Name, Rarity = best.Rarity, Value = best.Value } else nil,
 			})
@@ -589,7 +620,7 @@ PlaceBid.OnServerEvent:Connect(function(player: Player)
 		notify(player, "Error", "No auction is taking bids right now.")
 		return
 	end
-	if not Economy.isReady(player) then
+	if not Profile.isReady(player) then
 		notify(player, "Error", "Still loading your wallet. Try again in a moment.")
 		return
 	end
@@ -598,7 +629,7 @@ PlaceBid.OnServerEvent:Connect(function(player: Player)
 		notify(player, "Error", string.format("Get closer to Unit %s to bid.", u.Id))
 		return
 	end
-	local ok, reason, amount = applyBid({ Id = player.UserId, Name = player.DisplayName, Cash = Economy.cash(player) })
+	local ok, reason, amount = applyBid({ Id = player.UserId, Name = player.DisplayName, Cash = Profile.cash(player) })
 	if ok or reason == "cooldown" then
 		return
 	end
@@ -619,7 +650,118 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 
-Economy.start()
+----------------------------------------------------------------------------------------------------
+-- v3 actions (inventory, shop, gadgets, Robux, Home)
+----------------------------------------------------------------------------------------------------
+
+local ACTION_INTERVAL = 0.12 -- seconds between accepted actions per player
+local lastAction: { [Player]: number } = {}
+
+local function auctionView(): Gadgets.Auction
+	return { Phase = phase(), Containers = containers, Rolls = rolls }
+end
+
+local function str(v: any): string?
+	return if type(v) == "string" and #v > 0 and #v <= 64 then v else nil
+end
+
+-- Every handler gets the loaded profile; a successful mutation of it must call Profile.changed.
+local ACTIONS: { [string]: (Player, Collection.Data, { [string]: any }) -> (boolean, string?) } = {
+	Display = function(player, d, args)
+		local uid, slot = str(args.Uid), tonumber(args.Slot)
+		if not (uid and slot) then
+			return false, "Bad request."
+		end
+		return Collection.display(d, uid, slot)
+	end,
+	Undisplay = function(player, d, args)
+		local uid = str(args.Uid)
+		if not uid then
+			return false, "Bad request."
+		end
+		return Collection.undisplay(d, uid)
+	end,
+	Sell = function(player, d, args)
+		local uid = str(args.Uid)
+		if not uid then
+			return false, "Bad request."
+		end
+		local ok, err, amount = Collection.sell(d, uid)
+		if ok then
+			notify(player, "Info", "Sold for " .. Format.money(amount or 0) .. ".")
+		end
+		return ok, err
+	end,
+	SellAllUndisplayed = function(player, d)
+		local n, total = Collection.sellAllUndisplayed(d)
+		if n == 0 then
+			return false, "Nothing to sell."
+		end
+		notify(player, "Info", string.format("Sold %d item%s for %s.", n, if n == 1 then "" else "s", Format.money(total)))
+		return true, nil
+	end,
+	Buy = function(player, d, args)
+		local id = str(args.Id)
+		if not id then
+			return false, "Bad request."
+		end
+		return Collection.buy(d, id)
+	end,
+}
+
+Action.OnServerInvoke = function(player: Player, action: any, args: any): { ok: boolean, err: string? }
+	local t = os.clock()
+	if t - (lastAction[player] or 0) < ACTION_INTERVAL then
+		return { ok = false, err = "Slow down!" }
+	end
+	lastAction[player] = t
+	if type(action) ~= "string" then
+		return { ok = false, err = "Bad request." }
+	end
+	args = if type(args) == "table" then args else {}
+	local d = Profile.get(player)
+	if not d then
+		return { ok = false, err = "Still loading your profile." }
+	end
+	local ok, err
+	if action == "Use" then
+		ok, err = Gadgets.use(player, tostring(args.Id), args.Container, auctionView())
+	elseif action == "Robux" then
+		ok, err = Monetization.request(player, tostring(args.Id))
+	elseif action == "Home" then
+		ok, err = Showroom.home(player)
+	else
+		local fn = ACTIONS[action]
+		if not fn then
+			return { ok = false, err = "Unknown action." }
+		end
+		local success, a, b = pcall(fn, player, d, args)
+		if not success then
+			warn("[SOLD] action", action, "failed:", a)
+			return { ok = false, err = "Something went wrong." }
+		end
+		ok, err = a, b
+		if ok then
+			Profile.changed(player)
+		end
+	end
+	return { ok = ok == true, err = err }
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastAction[player] = nil
+end)
+
+Profile.start(ProfileRemote)
+Showroom.start(Income)
+Gadgets.start(PeekInfo)
+Monetization.start(notify)
+Leaderboard.start()
+Profile.onLoaded(function(player)
+	if not Profile.canSave(player) and not IS_STUDIO then
+		notify(player, "Error", "Couldn't load your save. Progress this session won't be saved; rejoin to retry.")
+	end
+end)
 
 ----------------------------------------------------------------------------------------------------
 -- Studio debug hook
@@ -681,8 +823,8 @@ if IS_STUDIO then
 			if not p then
 				return { ok = false, reason = "no player" }
 			end
-			Economy.setCash(p, tonumber(args.Amount) or 0)
-			return { ok = true, cash = Economy.cash(p) }
+			Profile.setCash(p, tonumber(args.Amount) or 0)
+			return { ok = true, cash = Profile.cash(p) }
 		elseif cmd == "openAll" then
 			if phase() ~= "Opening" then
 				return { ok = false, reason = "phase" }
@@ -691,6 +833,55 @@ if IS_STUDIO then
 				openContainer(m, true)
 			end
 			return { ok = true, found = found }
+		elseif cmd == "give" then
+			-- give {UserId, ItemId, Mutation?, Value?}: adds a collectible (value = item midpoint x mutation)
+			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)
+			local d = p and Profile.get(p)
+			local def = Items.get(tostring(args.ItemId))
+			local mut = tostring(args.Mutation or "None")
+			if not (p and d and def and Items.Mutations[mut]) then
+				return { ok = false, reason = "need a loaded UserId, a valid ItemId and Mutation None|Gold|Diamond|Rainbow" }
+			end
+			local mult = 1
+			for _, m in Config.Progression.Mutations do
+				if m.Id == mut then
+					mult = m.Mult
+				end
+			end
+			local value = math.floor(tonumber(args.Value) or (def.Min + def.Max) / 2) * mult
+			local uid = Collection.addFind(d, def.Id, mut, value)
+			Profile.changed(p)
+			return { ok = true, uid = uid, value = value, autoSold = uid == nil }
+		elseif cmd == "profile" then
+			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)
+			local d = p and Profile.get(p)
+			if not d then
+				return { ok = false, reason = "no loaded player" }
+			end
+			return { ok = true, canSave = Profile.canSave(p :: Player), plot = Showroom.plotIndex(p :: Player), profile = d, snapshot = Collection.snapshot(d) }
+		elseif cmd == "grant" then
+			-- grant {UserId, Id}: a gadget (free), a product key, or a pass key
+			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)
+			local d = p and Profile.get(p)
+			local id = tostring(args.Id)
+			if not (p and d) then
+				return { ok = false, reason = "no loaded player" }
+			end
+			if Config.Passes[id] then
+				return { ok = Monetization.grantPass(p, id) }
+			elseif Config.Products[id] then
+				return { ok = Monetization.grantProduct(p, id, "debug-" .. os.clock()) }
+			elseif Config.Gadgets[id] then
+				local price = Collection.price(d, id) or 0
+				d.Cash += price -- free: refund the price up front, then buy through the normal rules
+				local ok, err = Collection.buy(d, id)
+				if not ok then
+					d.Cash -= price
+				end
+				Profile.changed(p)
+				return { ok = ok, reason = err }
+			end
+			return { ok = false, reason = "unknown id" }
 		end
 		return { ok = false, reason = "unknown command" }
 	end

@@ -8,6 +8,7 @@ local Config = require(Shared.Config)
 local Bidding = require(script.Parent.Bidding)
 local Loot = require(script.Parent.Loot)
 local Containers = require(script.Parent.Containers)
+local Collection = require(script.Parent.Collection)
 
 local function check(cond: any, msg: string)
 	if not cond then
@@ -186,6 +187,116 @@ do
 	end
 	local avg = evSum / units
 	check(avg > 1500 and avg < 4000, "typical unit expected value " .. math.floor(avg))
+end
+
+-- v3 progression ----------------------------------------------------------------------------------
+do
+	local P = Config.Progression
+	check(#Items.List == 44, "44 catalog items (Collection Book)")
+	for _, m in P.Mutations do
+		check(Items.Mutations[m.Id] ~= nil, "mutation look for " .. m.Id)
+	end
+
+	-- mutation odds: 7% / 2% / 0.5%, x1.5 with the Lucky Charm
+	local function freq(lucky: boolean): { [string]: number }
+		local rng, n, out = Random.new(11), 200000, { None = 0, Gold = 0, Diamond = 0, Rainbow = 0 }
+		for _ = 1, n do
+			local id, mult = Collection.rollMutation(rng, lucky)
+			out[id] += 1
+			for _, m in P.Mutations do
+				if m.Id == id then
+					check(mult == m.Mult, "mutation multiplier " .. id)
+				end
+			end
+		end
+		for k, v in out do
+			out[k] = v / n
+		end
+		return out
+	end
+	local f, l = freq(false), freq(true)
+	check(math.abs(f.Gold - 0.07) < 0.004 and math.abs(f.Diamond - 0.02) < 0.002 and math.abs(f.Rainbow - 0.005) < 0.001, "mutation odds")
+	check(math.abs(l.Gold - 0.105) < 0.005 and math.abs(l.Diamond - 0.03) < 0.002 and math.abs(l.Rainbow - 0.0075) < 0.0012, "lucky odds x1.5")
+
+	-- income formula
+	check(Collection.itemIncome(15) == 1 and Collection.itemIncome(250) == 2 and Collection.itemIncome(60000) == 600, "item income max(1, floor(v*1%))")
+	local d = Collection.default()
+	check(d.Cash == 2500 and Collection.slots(d) == 8, "fresh profile")
+	local a = Collection.addFind(d, "Diamond", "Gold", 100000) :: string
+	local b = Collection.addFind(d, "Toolbox", "None", 50) :: string
+	check(a and b and a ~= b, "finds get unique uids")
+	check(Collection.incomePerSec(d) == 0, "nothing displayed -> no income")
+	check(Collection.display(d, a, 1) and Collection.display(d, b, 2), "display two")
+	-- (1000 + 1) * (1 + 0.02 * 2 discovered) = 1041.04
+	check(Collection.incomePerSec(d) == 1041, "income with index bonus")
+	d.Passes.DoubleCash = true
+	check(Collection.incomePerSec(d) == 2082, "2x cash pass")
+	d.Passes.DoubleCash = false
+	check(Collection.display(d, b, 1) and d.Items[a].Slot == 0 and d.Items[b].Slot == 1, "display on a taken pedestal swaps the old one out")
+	check(not Collection.display(d, a, 9), "pedestal 9 locked at start")
+	check(not Collection.display(d, a, 1.5) and not Collection.display(d, "nope", 1), "bad slot / uid rejected")
+	check(Collection.netWorth(d) == 2500 + 100050, "net worth = cash + item values")
+	local ok, _, amount = Collection.sell(d, a)
+	check(ok and amount == 100000 and d.Cash == 102500 and d.Index.Diamond, "sell credits value, Collection Book keeps it")
+
+	-- pedestal price curve and caps
+	check(Collection.pedestalPrice(0) == 1500 and Collection.pedestalPrice(1) == 2175 and Collection.pedestalPrice(2) == 3153, "pedestal price 1500 * 1.45^n")
+	d.Cash = 10 ^ 9
+	for _ = 1, 8 do
+		check(Collection.buy(d, "ExtraPedestal"), "buy pedestal")
+	end
+	check(Collection.slots(d) == 16 and not Collection.buy(d, "ExtraPedestal"), "pedestal cap 16")
+	d.Passes.VIP = true
+	check(Collection.slots(d) == 20, "VIP +4 -> 20")
+	check(Collection.buy(d, "Flashlight") and not Collection.buy(d, "Flashlight"), "permanent gadget once")
+	Collection.buy(d, "Magnifier")
+	check(Collection.buy(d, "Magnifier") and d.Magnifier == 2, "consumables stack")
+	local poor = Collection.default()
+	check(not Collection.buy(poor, "LuckyCharm") and poor.Cash == 2500, "can't buy without cash")
+	check(not Collection.buy(poor, "Robux") and not Collection.buy(poor, "Nope"), "unknown shop id")
+
+	-- inventory cap: past 60 finds auto-sell
+	local full = Collection.default()
+	for _ = 1, P.InventoryCap do
+		Collection.addFind(full, "Letters", "None", 20)
+	end
+	check(Collection.count(full) == 60 and Collection.addFind(full, "Letters", "None", 20) == nil and full.Cash == 2520, "inventory cap auto-sells")
+	local n, total = Collection.sellAllUndisplayed(full)
+	check(n == 60 and total == 1200 and Collection.count(full) == 0, "sell all undisplayed")
+
+	-- receipt idempotency
+	local r = Collection.default()
+	check(Collection.grantProduct(r, "p1", "XRay5") and r.XRay == 5, "grant X-Rays")
+	check(not Collection.grantProduct(r, "p1", "XRay5") and r.XRay == 5, "same purchase id never grants twice")
+	check(Collection.grantProduct(r, "p2", "Cash25k") and r.Cash == 27500, "grant cash")
+	check(not Collection.grantProduct(r, "p3", "Bogus") and not r.Receipts.p3, "unknown product not recorded")
+
+	-- profile migration / normalisation
+	local m2 = Collection.normalize({ Cash = 9000, UnitsWon = 4, BestFind = 1234 })
+	check(m2.V == 3 and m2.Cash == 9000 and m2.UnitsWon == 4 and m2.BestFind == 1234 and Collection.count(m2) == 0, "v2 save migrates")
+	check(Collection.normalize(nil).Cash == 2500 and Collection.normalize("junk").Cash == 2500, "missing/junk -> fresh")
+	local weird = Collection.normalize({
+		V = 3,
+		Cash = -5,
+		Extra = 99,
+		Gadgets = { Flashlight = true, Magnifier = true, Hack = true },
+		Passes = { VIP = true, Fake = true },
+		Receipts = { x = true },
+		Items = {
+			a = { Id = "Diamond", Mut = "Gold", Value = 90000, Slot = 3 },
+			b = { Id = "Vase", Mut = "Sparkly", Value = 200, Slot = 3 },
+			c = { Id = "NotAnItem", Mut = "None", Value = 5, Slot = 0 },
+			d = { Id = "Lamp", Mut = "None", Value = 30, Slot = 99 },
+		},
+	})
+	check(weird.Cash == 0 and weird.Extra == 8 and Collection.slots(weird) == 20, "numbers clamped")
+	check(weird.Gadgets.Flashlight and not weird.Gadgets.Magnifier and not weird.Gadgets.Hack, "only known permanent gadgets")
+	check(weird.Passes.VIP and weird.Passes.Fake == nil and weird.Receipts.x, "passes/receipts kept")
+	check(weird.Items.c == nil and weird.Items.b.Mut == "None", "unknown items dropped, unknown mutation reset")
+	check(weird.Items.a.Slot == 3 and weird.Items.b.Slot == 0 and weird.Items.d.Slot == 0, "pedestal clash and out-of-range slots undisplayed")
+	check(weird.Index.Diamond and weird.Index.Vase and weird.Index.Lamp, "index rebuilt from items")
+	local snap = Collection.snapshot(weird)
+	check(snap.Receipts == nil and snap.Slots == 20 and snap.Discovered == 3, "snapshot shape")
 end
 
 return "ok"

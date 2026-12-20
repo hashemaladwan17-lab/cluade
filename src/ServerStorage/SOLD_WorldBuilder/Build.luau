@@ -2,7 +2,7 @@
 --   loadstring(game.ServerStorage.SOLD_WorldBuilder.Build.Source)()({ "Units" })
 -- Pass nil to rebuild everything. Each section replaces its own model under workspace.SOLD_World.
 
-local ORDER = { "Lighting", "Ground", "Units", "Plaza", "Office", "Props" }
+local ORDER = { "Lighting", "Ground", "Units", "Plaza", "Office", "Props", "Showrooms" }
 
 return function(only: { string }?)
 	local WB = game:GetService("ServerStorage").SOLD_WorldBuilder

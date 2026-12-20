@@ -1,6 +1,10 @@
 --!strict
--- v2 tuning. Server and client both read this; only the server acts on it
+-- v2/v3 tuning. Server and client both read this; only the server acts on it
 -- (clients use it for display: timers, ranges, thresholds).
+
+export type Gadget = { Price: number, Kind: string, Name: string, Desc: string }
+export type Product = { Id: number, Robux: number, Name: string, XRay: number, Cash: number }
+export type Pass = { Id: number, Robux: number, Name: string, Desc: string }
 
 return table.freeze({
 	StartingCash = 2500,
@@ -32,4 +36,52 @@ return table.freeze({
 		table.freeze({ Id = -2, Name = "Dotty", FracMin = 0.5, FracMax = 0.78, Interest = 0.8, Snipe = 0.45, ThinkMin = 1.2, ThinkMax = 3.4 }),
 		table.freeze({ Id = -3, Name = "The Collector", FracMin = 0.62, FracMax = 0.9, Interest = 0.6, Snipe = 0.3, ThinkMin = 1.5, ThinkMax = 4.0 }),
 	}),
+
+	-- v3 progression (docs/V3_PROGRESSION.md). The server applies these; clients show them.
+	Progression = table.freeze({
+		IncomeRate = 0.01, -- $/s per displayed collectible = max(1, floor(Value * IncomeRate)) * multiplier
+		IndexBonus = 0.02, -- +2% income per distinct item ever found (Collection Book)
+		DoubleCashMult = 2, -- DoubleCash game pass
+		-- Checked rarest first; Chance is per find. Value = base roll * Mult.
+		Mutations = table.freeze({
+			table.freeze({ Id = "Rainbow", Mult = 5, Chance = 0.005 }),
+			table.freeze({ Id = "Diamond", Mult = 3, Chance = 0.02 }),
+			table.freeze({ Id = "Gold", Mult = 2, Chance = 0.07 }),
+		}),
+		LuckyMult = 1.5, -- LuckyCharm scales every mutation chance
+		BaseSlots = 8, -- pedestals to start
+		MaxSlots = 16, -- cap from ExtraPedestal upgrades
+		VipSlots = 4, -- VIP pass adds these on top of the cap (20 pedestals per plot)
+		PedestalBase = 1500, -- ExtraPedestal price = floor(PedestalBase * PedestalGrowth ^ ownedExtra)
+		PedestalGrowth = 1.45,
+		InventoryCap = 60, -- displayed ones count; new finds past this auto-sell
+		FlashlightChance = 0.6, -- per Rare+ container at Peek start
+		MagnifierSpread = 0.25, -- value range +-25%
+		MagnifierRange = 30, -- studs from the player to the container
+		DisplayHeight = 2.5, -- showroom model height in studs
+	}),
+
+	-- Cash shop. Kind: "Permanent" (owned once), "Consumable" (count), "Upgrade" (ExtraPedestal, scaling price).
+	Gadgets = table.freeze({
+		Flashlight = table.freeze({ Price = 1500, Kind = "Permanent", Name = "Flashlight", Desc = "Rare+ containers glint when the doors go up (60% each)." }),
+		Magnifier = table.freeze({ Price = 300, Kind = "Consumable", Name = "Magnifier", Desc = "Use on a container: see its value range (+-25%)." }),
+		XRay = table.freeze({ Price = 4000, Kind = "Consumable", Name = "X-Ray", Desc = "See the rarity of every container in the unit." }),
+		LuckyCharm = table.freeze({ Price = 12000, Kind = "Permanent", Name = "Lucky Charm", Desc = "Mutation chances x1.5." }),
+		Crowbar = table.freeze({ Price = 2500, Kind = "Permanent", Name = "Crowbar", Desc = "Open containers instantly." }),
+		ExtraPedestal = table.freeze({ Price = 1500, Kind = "Upgrade", Name = "Extra Pedestal", Desc = "+1 pedestal in your showroom." }),
+	}) :: { [string]: Gadget },
+	GadgetOrder = table.freeze({ "Flashlight", "Magnifier", "XRay", "LuckyCharm", "Crowbar", "ExtraPedestal" }),
+
+	-- Robux. Id 0 = not created yet: in Studio a purchase request is granted directly for testing.
+	-- Robux is the display price; the real price is whatever is set on Roblox.
+	Products = table.freeze({
+		XRay1 = table.freeze({ Id = 0, Robux = 25, Name = "1 X-Ray", XRay = 1, Cash = 0 }),
+		XRay5 = table.freeze({ Id = 0, Robux = 99, Name = "5 X-Rays", XRay = 5, Cash = 0 }),
+		Cash25k = table.freeze({ Id = 0, Robux = 49, Name = "$25,000", XRay = 0, Cash = 25000 }),
+		Cash150k = table.freeze({ Id = 0, Robux = 199, Name = "$150,000", XRay = 0, Cash = 150000 }),
+	}) :: { [string]: Product },
+	Passes = table.freeze({
+		DoubleCash = table.freeze({ Id = 0, Robux = 249, Name = "2x Cash", Desc = "Double showroom income." }),
+		VIP = table.freeze({ Id = 0, Robux = 199, Name = "VIP", Desc = "+4 pedestals and a gold name tag." }),
+	}) :: { [string]: Pass },
 })

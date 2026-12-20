@@ -136,6 +136,13 @@ return function(Kit, root)
 			Kit.tree(outside, p, r:NextNumber(1, 1.6))
 		end
 	end
+	-- the showroom district (Showrooms section) sits south of the gate; cleared after placing so the rng sequence is unchanged
+	for _, t in outside:GetChildren() do
+		local trunk = t:FindFirstChild("Trunk")
+		if trunk and trunk.Position.Z > 155 and trunk.Position.Z < 252 and math.abs(trunk.Position.X) < 215 then
+			t:Destroy()
+		end
+	end
 	for i = 1, 14 do
 		local a = (i / 14) * math.pi * 2 + r:NextNumber(-0.15, 0.15)
 		local d = r:NextNumber(420, 560)

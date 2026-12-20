@@ -97,6 +97,49 @@ function Net.cash(): number
 	return if c and c:IsA("ValueBase") then (c :: any).Value else 0
 end
 
+---------------------------------------------------------------- v3 progression
+-- Latest `Profile` snapshot from the server (nil until the first one arrives).
+Net.profile = nil :: any
+local profileChanged = Instance.new("BindableEvent")
+Net.ProfileChanged = profileChanged.Event
+local listening = false
+
+-- Calls fn(profile) now (if known) and on every new snapshot.
+function Net.onProfile(fn: (any) -> ()): RBXScriptConnection
+	if not listening then
+		listening = true
+		task.spawn(function()
+			Net.remote("Profile").OnClientEvent:Connect(function(p: any)
+				if type(p) == "table" then
+					Net.profile = p
+					profileChanged:Fire(p)
+				end
+			end)
+		end)
+	end
+	if Net.profile then
+		task.spawn(fn, Net.profile)
+	end
+	return profileChanged.Event:Connect(fn)
+end
+
+local action: RemoteFunction? = nil
+-- Action remote: never throws; a missing/failed server answer becomes { ok = false }.
+function Net.action(name: string, args: { [string]: any }?): { ok: boolean, err: string? }
+	if not action then
+		action = Net.remotes():WaitForChild("Action") :: RemoteFunction
+	end
+	local ok, res = pcall(function()
+		return (action :: RemoteFunction):InvokeServer(name, args or {})
+	end)
+	if not ok then
+		return { ok = false, err = "Server didn't answer, try again" }
+	elseif type(res) ~= "table" then
+		return { ok = false, err = nil }
+	end
+	return { ok = res.ok == true, err = if type(res.err) == "string" then res.err else nil }
+end
+
 Net.BidRange = 45 -- studs from the active unit's Front (mirrors the server)
 
 return Net

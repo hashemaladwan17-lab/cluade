@@ -104,7 +104,16 @@ local Containers: { [string]: ContainerKind } = {
 }
 local ContainerOrder = { "Box", "Tote", "Crate", "Sheet", "Trunk", "Safe" }
 
+-- Mutation looks (odds live in Config.Progression.Mutations). Shared so UI and showrooms agree.
+local Mutations: { [string]: { Label: string, Color: Color3 } } = {
+	None = { Label = "", Color = rgb(255, 255, 255) },
+	Gold = { Label = "GOLD", Color = rgb(255, 200, 50) },
+	Diamond = { Label = "DIAMOND", Color = rgb(120, 230, 255) },
+	Rainbow = { Label = "RAINBOW", Color = rgb(255, 90, 200) },
+}
+
 local Items = {}
+Items.Mutations = Mutations
 Items.Rarity = Rarity
 Items.RarityOrder = RarityOrder
 Items.List = list

@@ -57,6 +57,12 @@ local Sfx: { [string]: Sound } = {
 	CashRegister = { Id = id("101396758527961"), Volume = 0.6, Fallback = id("9113728042"), Len = 4.11 }, -- "cha-ching" (community); fallback PSE register drawer 2.11 s
 	ProfitSting = { Id = id("9046893107"), Volume = 0.7, Len = 4.34 }, -- APM "Cheerful Chore - Sting 1"
 	LossSting = { Id = builtin("bass"), Volume = 0.4, Pitch = 0.7, Len = 1.01 },
+
+	-- v3 shop / showroom (ids reused from the verified ones above)
+	Buy = { Id = id("9113728042"), Volume = 0.6, Len = 2.11 }, -- PSE register drawer
+	Sell = { Id = builtin("swoosh"), Volume = 0.5, Pitch = 1.3, Len = 0.43 }, -- cash-up register plays from the HUD
+	Display = { Id = id("9126073011"), Volume = 0.6, Pitch = 1.2, Len = 2.5 }, -- PSE sparkle chime
+	Gadget = { Id = id("9126073001"), Volume = 0.55, Pitch = 0.85, Len = 1.16 }, -- PSE sparkle ding, lower
 }
 
 -- Background music: light, sunny, low volume, crossfaded playlist.

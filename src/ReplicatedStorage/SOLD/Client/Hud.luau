@@ -67,12 +67,14 @@ end
 local cashLabel: TextLabel
 local cashHolder: Frame
 local shownCash = -1
+local incomeLabel: TextLabel
+local lastIncome = 0 -- last Income tick amount; cash rises of about this size are quiet
 
 local function floatDelta(delta: number)
 	local good = delta >= 0
 	local t = label({
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -16, 0, 64),
+		Position = UDim2.new(1, -16, 0, 90),
 		Size = UDim2.fromOffset(200, 34),
 		Text = Format.signed(delta),
 		FontFace = F.Head,
@@ -82,7 +84,7 @@ local function floatDelta(delta: number)
 		Parent = gui,
 	}, { Ui.textStroke(C.White, 3) })
 	Ui.pop(t, 0.4)
-	Ui.tween(t, 1.6, { Position = UDim2.new(1, -16, 0, 110), TextTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Ui.tween(t, 1.6, { Position = UDim2.new(1, -16, 0, 136), TextTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	local s = t:FindFirstChildOfClass("UIStroke")
 	if s then
 		Ui.tween(s, 1.6, { Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -99,6 +101,16 @@ local function buildCash()
 	label({ Size = UDim2.fromScale(1, 1), Text = "$", FontFace = F.Head, TextSize = 28, TextColor3 = C.White, Parent = coin })
 	cashLabel = label({ Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -66, 1, 0), Text = "$0", FontFace = F.Head, TextSize = 30, TextColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Right, Parent = body })
 	cashHolder = holder
+	-- showroom income pill under the chip
+	local inc = new("Frame", { Name = "Income", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 62), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.Cash, Visible = false, Parent = gui }, { Ui.corner(), Ui.pad(10, 0, 10, 0) })
+	incomeLabel = label({ Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = "+$0/s", FontFace = F.Head, TextSize = 18, TextColor3 = C.White, Parent = inc })
+	local function paintIncome()
+		local v = tonumber(me:GetAttribute("IncomePerSec")) or 0
+		incomeLabel.Text = "+" .. Format.money(v) .. "/s"
+		inc.Visible = v > 0
+	end
+	me:GetAttributeChangedSignal("IncomePerSec"):Connect(paintIncome)
+	paintIncome()
 
 	-- music toggle: round button left of the cash chip (M key / D-pad up)
 	local btn, lbl = Ui.button({ Name = "MusicToggle", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -232, 0, 10), Size = UDim2.fromOffset(58, 58), Radius = 29, Parent = gui }, C.Pink, "♪", 30)
@@ -132,6 +144,12 @@ local function updateCash()
 	if cash ~= shownCash then
 		local from = shownCash
 		shownCash = cash
+		-- showroom income ticks: quiet (the Income remote shows its own small "+$")
+		local perSec = math.max(lastIncome, tonumber(me:GetAttribute("IncomePerSec")) or 0)
+		if cash > from and perSec > 0 and cash - from <= perSec * 1.05 + 1 then
+			Ui.tickNumber(cashLabel, from, cash, 0.5, Format.money)
+			return
+		end
 		Ui.tickNumber(cashLabel, from, cash, 0.9, Format.money)
 		Ui.pop(cashHolder, 1.12, 0.4)
 		floatDelta(cash - from)
@@ -139,6 +157,34 @@ local function updateCash()
 			Audio.play("CashRegister")
 		end
 	end
+end
+
+-- Small "+$X" that floats up off the income pill every Income tick.
+local function incomeTick(amount: number)
+	lastIncome = amount
+	if amount <= 0 then
+		return
+	end
+	local t = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -24, 0, 62),
+		Size = UDim2.fromOffset(160, 26),
+		Text = "+" .. Format.money(amount),
+		FontFace = F.Head,
+		TextSize = 22,
+		TextColor3 = C.Cash,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Parent = gui,
+	}, { Ui.textStroke(C.White, 2) })
+	Ui.tween(t, 1, { Position = UDim2.new(1, -24, 0, 34), TextTransparency = 1 })
+	local s = t:FindFirstChildOfClass("UIStroke")
+	if s then
+		Ui.tween(s, 1, { Transparency = 1 })
+	end
+	Ui.pop(incomeLabel, 1.15, 0.25)
+	task.delay(1.05, function()
+		t:Destroy()
+	end)
 end
 
 ---------------------------------------------------------------- toasts (right) + feed (left)
@@ -224,10 +270,10 @@ local function esc(s: string): string
 end
 
 local function buildStacks()
-	toastStack = new("Frame", { Name = "Toasts", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 120), Size = UDim2.fromOffset(330, 440), Parent = gui }, {
+	toastStack = new("Frame", { Name = "Toasts", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 130), Size = UDim2.fromOffset(330, 430), Parent = gui }, {
 		Ui.list(Enum.FillDirection.Vertical, 10, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Top),
 	})
-	feedStack = new("Frame", { Name = "Feed", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -150), Size = UDim2.fromOffset(340, 270), Parent = gui }, {
+	feedStack = new("Frame", { Name = "Feed", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 100, 1, -150), Size = UDim2.fromOffset(340, 270), Parent = gui }, {
 		Ui.list(Enum.FillDirection.Vertical, 6, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Bottom),
 	})
 end
@@ -426,7 +472,9 @@ local function summary(data: { [string]: any })
 	local head = new("Frame", { BackgroundColor3 = accent, Size = UDim2.new(1, 0, 0, 96), Parent = body }, { Ui.corner(28) })
 	new("Frame", { BackgroundColor3 = accent, Position = UDim2.new(0, 0, 1, -28), Size = UDim2.new(1, 0, 0, 28), Parent = head })
 	label({ Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 48), Text = if profit >= 0 then "NICE HAUL!" else "TOUGH BREAK", FontFace = F.Head, TextSize = 44, TextColor3 = C.White, Parent = head }, { Ui.textStroke(Ui.darken(accent, 0.35), 3) })
-	label({ Position = UDim2.fromOffset(0, 58), Size = UDim2.new(1, 0, 0, 26), Text = "Unit " .. tostring(data.UnitId or "?"), FontFace = F.Heavy, TextSize = 22, TextColor3 = C.White, Parent = head })
+	local kept = tonumber(data.Kept)
+	local sub = "Unit " .. tostring(data.UnitId or "?") .. (if kept then string.format(" · %d to your inventory", kept) else "")
+	label({ Position = UDim2.fromOffset(0, 58), Size = UDim2.new(1, 0, 0, 26), Text = sub, FontFace = F.Heavy, TextSize = 22, TextColor3 = C.White, Parent = head })
 
 	local rows = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(28, 112), Size = UDim2.new(1, -56, 0, 210), Parent = body }, { Ui.list(Enum.FillDirection.Vertical, 8, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Top) })
 	local function row(order: number, name: string, color: Color3): TextLabel
@@ -648,12 +696,15 @@ function Hud.start()
 			return
 		end
 		local acc = Ui.rarity(d.Rarity)
+		local mut = Ui.mutation(d.Mutation)
 		local value = tonumber(d.Value) or 0
+		local tag = if mut then mut.Label .. " " .. acc.Label else acc.Label
 		if d.WinnerId == me.UserId then
-			toast(string.format("%s  ·  +%s", acc.Label, Format.money(value)), acc.Color, tostring(d.Name or "Something!"), 3.5)
+			toast(string.format("%s  ·  %s  to your Bag", tag, Format.money(value)), if mut then mut.Color else acc.Color, tostring(d.Name or "Something!"), 3.5)
 		else
-			local hex = acc.Color:ToHex()
-			feed(string.format('<b>%s</b> found <font color="#%s"><b>%s</b></font> · %s', esc(tostring(d.Winner or "?")), hex, esc(tostring(d.Name or "?")), Format.money(value)), acc.Color)
+			local hex = (if mut then mut.Color else acc.Color):ToHex()
+			local name = (if mut then mut.Label .. " " else "") .. tostring(d.Name or "?")
+			feed(string.format('<b>%s</b> found <font color="#%s"><b>%s</b></font> · %s', esc(tostring(d.Winner or "?")), hex, esc(name), Format.money(value)), acc.Color)
 		end
 		if dockShown and Net.phase() == "Opening" then
 			local total = tonumber(d.Total) or 0
@@ -661,6 +712,14 @@ function Hud.start()
 			dock.amount:SetAttribute("Haul", total)
 			tickDock(from, total, 0.8)
 		end
+	end)
+
+	task.spawn(function()
+		Net.remote("Income").OnClientEvent:Connect(function(d: any)
+			if type(d) == "table" then
+				incomeTick(tonumber(d.Amount) or 0)
+			end
+		end)
 	end)
 
 	Net.remote("Summary").OnClientEvent:Connect(function(d: any)

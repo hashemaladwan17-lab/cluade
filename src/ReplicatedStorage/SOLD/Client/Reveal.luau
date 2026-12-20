@@ -87,8 +87,17 @@ local function billboard(parent: BasePart, height: number, data: { [string]: any
 		Parent = parent,
 	})
 	local root = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = bb })
-	local chip = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(150, 32), BackgroundColor3 = acc.Color, Parent = root }, { Ui.corner() })
-	new("TextLabel", { Size = UDim2.fromScale(1, 1), Text = acc.Label, FontFace = F.Head, TextSize = 20, TextColor3 = C.White, Parent = chip })
+	local chips = new("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Parent = root }, { Ui.list(Enum.FillDirection.Horizontal, 6, Enum.HorizontalAlignment.Center) })
+	local mut = Ui.mutation(data.Mutation)
+	local function chip(order: number, a: Ui.Accent, w: number)
+		local f = new("Frame", { LayoutOrder = order, Size = UDim2.fromOffset(w, 32), BackgroundColor3 = a.Color, Parent = chips }, { Ui.corner() })
+		new("TextLabel", { Size = UDim2.fromScale(1, 1), Text = a.Label, FontFace = F.Head, TextSize = 20, TextColor3 = C.White, Parent = f }, { Ui.textStroke(Ui.darken(a.Color, 0.4), 1.5) })
+		return f
+	end
+	if mut then
+		Ui.stroke(C.White, 0, 3).Parent = chip(1, mut, 120)
+	end
+	chip(2, acc, 150)
 	new("TextLabel", {
 		Position = UDim2.fromOffset(0, 34),
 		Size = UDim2.new(1, 0, 0, 50),
@@ -157,6 +166,9 @@ local function play(data: { [string]: any })
 		return
 	end
 	model.WorldPivot = base
+	local mutation = tostring(data.Mutation or "None")
+	Ui.mutate(model, mutation)
+	local mutAcc = Ui.mutation(mutation)
 	local h = math.max(height or 1, 0.3)
 	local scale = math.clamp(2.6 / h, 0.55, 2.2)
 	pcall(function()
@@ -167,9 +179,9 @@ local function play(data: { [string]: any })
 
 	local hl = new("Highlight", {
 		Adornee = model,
-		FillColor = acc.Color,
-		FillTransparency = if tier >= 3 then 0.6 else 0.85,
-		OutlineColor = Ui.lighten(acc.Color, 0.3),
+		FillColor = if mutAcc then mutAcc.Color else acc.Color,
+		FillTransparency = if tier >= 3 or mutAcc then 0.6 else 0.85,
+		OutlineColor = Ui.lighten(if mutAcc then mutAcc.Color else acc.Color, 0.3),
 		OutlineTransparency = 0,
 		DepthMode = Enum.HighlightDepthMode.Occluded,
 		Parent = folder,
@@ -179,9 +191,9 @@ local function play(data: { [string]: any })
 	local bb = billboard(anchor, h, data, acc)
 
 	local emitter: ParticleEmitter? = nil
-	if tier >= 3 then
-		emitter = sparkles(anchor, acc.Color, if tier >= 5 then 25 else 0)
-		emitter:Emit(if tier >= 5 then 80 elseif tier >= 4 then 50 else 30)
+	if tier >= 3 or mutAcc then
+		emitter = sparkles(anchor, if mutAcc then mutAcc.Color else acc.Color, if tier >= 5 or mutAcc then 25 else 0)
+		emitter:Emit(if tier >= 5 then 80 elseif tier >= 4 or mutAcc then 50 else 30)
 	end
 	if tier >= 4 then
 		new("PointLight", { Color = acc.Color, Brightness = 3, Range = 16, Parent = anchor })
@@ -214,7 +226,7 @@ local function play(data: { [string]: any })
 			Audio.play("Cheer")
 		end
 	end)
-	if tier >= 3 then
+	if tier >= 3 or mutAcc then
 		Audio.duck(HOLD + 1)
 	end
 
@@ -251,6 +263,11 @@ local function play(data: { [string]: any })
 		local fade = math.clamp((t - HOLD) / 0.6, 0, 1)
 		local cf = base * CFrame.new(0, up + bob - fade * 0.8, 0) * CFrame.Angles(0, t * spinSpeed, 0)
 		model:PivotTo(cf)
+		if mutation == "Rainbow" and fade == 0 then
+			for i, p in parts do
+				(p[1] :: BasePart).Color = Ui.rainbow(t, i * 0.07)
+			end
+		end
 		anchor.CFrame = base * CFrame.new(0, up, 0)
 		if fade > 0 then
 			for _, p in parts do

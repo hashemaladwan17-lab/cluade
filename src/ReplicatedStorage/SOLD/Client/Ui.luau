@@ -51,8 +51,45 @@ local Rarity: { [string]: Accent } = {
 }
 local RarityOrder = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
 
+-- Collectible mutations (v3). "None" has no chip.
+local Mutation: { [string]: Accent } = {
+	Gold = { Label = "GOLD", Color = rgb(255, 196, 20) },
+	Diamond = { Label = "DIAMOND", Color = rgb(90, 220, 255) },
+	Rainbow = { Label = "RAINBOW", Color = rgb(255, 92, 170) },
+}
+
 local Ui = {}
-Ui.C, Ui.F, Ui.Phase, Ui.Rarity, Ui.RarityOrder = C, F, Phase, Rarity, RarityOrder
+Ui.C, Ui.F, Ui.Phase, Ui.Rarity, Ui.RarityOrder, Ui.Mutation = C, F, Phase, Rarity, RarityOrder, Mutation
+
+function Ui.mutation(name: string?): Accent?
+	return Mutation[name or ""]
+end
+
+-- Rainbow colour cycling with time; `offset` staggers parts.
+function Ui.rainbow(t: number, offset: number?): Color3
+	return Color3.fromHSV((t * 0.25 + (offset or 0)) % 1, 0.75, 1)
+end
+
+-- Give an ItemArt model its mutation look (Rainbow parts are tagged for animation by the caller).
+function Ui.mutate(model: Instance, mut: string?)
+	if mut ~= "Gold" and mut ~= "Diamond" and mut ~= "Rainbow" then
+		return
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			if mut == "Gold" then
+				d.Color = Mutation.Gold.Color:Lerp(d.Color, 0.15)
+				d.Material = Enum.Material.Metal
+			elseif mut == "Diamond" then
+				d.Color = Mutation.Diamond.Color:Lerp(d.Color, 0.1)
+				d.Material = Enum.Material.Glass
+				d.Reflectance = 0.25
+			else
+				d.Material = Enum.Material.SmoothPlastic
+			end
+		end
+	end
+end
 
 function Ui.phase(name: string?): Accent
 	return Phase[name or ""] or { Label = "SOLD!", Color = C.Sky }

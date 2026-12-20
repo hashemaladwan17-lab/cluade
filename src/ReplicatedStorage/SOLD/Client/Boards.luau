@@ -23,10 +23,13 @@ type Find = { Name: string, Winner: string, Value: number, Rarity: string }
 local topFinds: { Find } = {}
 
 type AuctionView = { phaseChip: Frame, phase: TextLabel, unit: TextLabel, timer: TextLabel, bid: TextLabel, finds: Frame }
-type LeaderView = { rows: Frame }
+type LeaderView = { rows: Frame, made: { { [string]: any } }? }
+type GlobalEntry = { Name: string, Worth: number, UserId: number? }
 
 local auctionViews: { [BasePart]: AuctionView } = {}
 local leaderViews: { [BasePart]: LeaderView } = {}
+local globalViews: { [BasePart]: LeaderView } = {}
+local globalTop: { GlobalEntry } = {}
 local guis: { [BasePart]: SurfaceGui } = {}
 
 local function surface(part: BasePart, pg: PlayerGui): SurfaceGui
@@ -127,32 +130,122 @@ local function stat(p: Player, name: string): number
 		return a
 	end
 	local ls = p:FindFirstChild("leaderstats")
-	local v = ls and ls:FindFirstChild(if name == "UnitsWon" then "Units" else name)
+	local v = ls and ls:FindFirstChild(if name == "UnitsWon" then "Units" elseif name == "NetWorth" then "Worth" else name)
 	return if v and v:IsA("ValueBase") then tonumber((v :: any).Value) or 0 else 0
 end
 
 local MEDALS = { Color3.fromRGB(255, 196, 0), Color3.fromRGB(170, 180, 200), Color3.fromRGB(220, 140, 80) }
 
-local function paintLeader(v: LeaderView)
+-- Rows are built once per row count and then only their texts change: these big SurfaceGuis can take
+-- seconds to re-rasterize, so destroying and rebuilding rows every refresh left the boards blank.
+local function rowsFor(v: LeaderView, count: number, make: (i: number) -> { [string]: any }): { { [string]: any } }
+	local made = v.made
+	if made and #made == count then
+		return made
+	end
 	for _, c in v.rows:GetChildren() do
 		if c:IsA("Frame") then
 			c:Destroy()
 		end
 	end
+	local out = {}
+	for i = 1, count do
+		out[i] = make(i)
+	end
+	v.made = out
+	return out
+end
+
+local function paintLeader(v: LeaderView)
 	local list = Players:GetPlayers()
 	table.sort(list, function(a, b)
-		return stat(a, "Cash") > stat(b, "Cash")
+		return stat(a, "NetWorth") > stat(b, "NetWorth")
 	end)
 	local rowH = math.max(44, math.floor((v.rows.AbsoluteSize.Y - 8 * 8) / 8))
-	for i = 1, math.min(#list, 8) do
-		local p = list[i]
-		local isMe = p == Players.LocalPlayer
-		local row = new("Frame", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, if rowH > 0 then math.min(rowH, 64) else 56), BackgroundColor3 = if isMe then Ui.lighten(C.Mint, 0.75) else C.White, Parent = v.rows }, { Ui.corner(16) })
+	local made = rowsFor(v, math.min(#list, 8), function(i)
+		local row = new("Frame", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, if rowH > 0 then math.min(rowH, 64) else 56), BackgroundColor3 = C.White, Parent = v.rows }, { Ui.corner(16) })
 		local badge = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(42, 42), BackgroundColor3 = MEDALS[i] or C.Line, Parent = row }, { Ui.corner() })
 		new("TextLabel", { Size = UDim2.fromScale(1, 1), Text = tostring(i), FontFace = F.Head, TextSize = 26, TextColor3 = if i <= 3 then C.White else C.Ink, Parent = badge })
-		new("TextLabel", { Position = UDim2.fromOffset(60, 0), Size = UDim2.new(0.55, -60, 1, 0), Text = p.DisplayName, FontFace = F.Heavy, TextSize = 26, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row })
-		new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0.45, 0, 0.62, 0), Text = Format.money(stat(p, "Cash")), FontFace = F.Head, TextSize = 28, TextColor3 = C.Cash, TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
-		new("TextLabel", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -2), Size = UDim2.new(0.45, 0, 0.38, 0), Text = string.format("%d units", stat(p, "UnitsWon")), TextSize = 17, TextColor3 = C.Sub, TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
+		return {
+			row = row,
+			name = new("TextLabel", { Position = UDim2.fromOffset(60, 0), Size = UDim2.new(0.55, -60, 1, 0), Text = "", FontFace = F.Heavy, TextSize = 26, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }),
+			worth = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0.45, 0, 0.62, 0), Text = "", FontFace = F.Head, TextSize = 28, TextColor3 = C.Cash, TextXAlignment = Enum.TextXAlignment.Right, Parent = row }),
+			sub = new("TextLabel", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -2), Size = UDim2.new(0.45, 0, 0.38, 0), Text = "", TextSize = 17, TextColor3 = C.Sub, TextXAlignment = Enum.TextXAlignment.Right, Parent = row }),
+		}
+	end)
+	for i, m in made do
+		local p = list[i]
+		m.row.BackgroundColor3 = if p == Players.LocalPlayer then Ui.lighten(C.Mint, 0.75) else C.White
+		m.name.Text = p.DisplayName
+		m.worth.Text = Format.money(stat(p, "NetWorth"))
+		m.sub.Text = string.format("+%s/s · %d units", Format.money(stat(p, "IncomePerSec")), stat(p, "UnitsWon"))
+	end
+end
+
+---------------------------------------------------------------- global board (WORLD'S RICHEST)
+local function buildGlobal(part: BasePart, pg: PlayerGui)
+	local g = surface(part, pg)
+	header(g, "🌍 WORLD'S RICHEST", C.Sun)
+	local rows = new("Frame", { Position = UDim2.fromOffset(24, 134), Size = UDim2.new(1, -48, 1, -158), BackgroundTransparency = 1, Parent = g }, { Ui.list(Enum.FillDirection.Vertical, 8, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Top) })
+	globalViews[part] = { rows = rows }
+end
+
+local function paintGlobal(v: LeaderView)
+	local loading = v.made ~= nil and v.made[1] ~= nil and v.made[1].loading == true
+	if #globalTop == 0 then
+		if not loading then
+			v.made = nil
+			rowsFor(v, 1, function()
+				local row = new("Frame", { Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1, Parent = v.rows })
+				new("TextLabel", { Size = UDim2.fromScale(1, 1), Text = "Loading the world's richest…", TextSize = 30, TextColor3 = C.Sub, Parent = row })
+				return { loading = true }
+			end)
+		end
+		return
+	end
+	if loading then
+		v.made = nil
+	end
+	local count = math.min(#globalTop, 10)
+	local rowH = math.clamp(math.floor((v.rows.AbsoluteSize.Y - 8 * (count - 1)) / math.max(count, 1)), 40, 64)
+	local meId = Players.LocalPlayer.UserId
+	local made = rowsFor(v, count, function(i)
+		local row = new("Frame", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, rowH), BackgroundColor3 = C.White, Parent = v.rows }, { Ui.corner(16) })
+		local badge = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(rowH - 12, rowH - 12), BackgroundColor3 = MEDALS[i] or C.Line, Parent = row }, { Ui.corner() })
+		new("TextLabel", { Size = UDim2.fromScale(1, 1), Text = tostring(i), FontFace = F.Head, TextSize = 26, TextColor3 = if i <= 3 then C.White else C.Ink, Parent = badge })
+		return {
+			row = row,
+			name = new("TextLabel", { Position = UDim2.fromOffset(rowH + 8, 0), Size = UDim2.new(0.6, -rowH - 8, 1, 0), Text = "", FontFace = F.Heavy, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }),
+			worth = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0.4, 0, 1, 0), Text = "", FontFace = F.Head, TextSize = 30, TextColor3 = C.Cash, TextXAlignment = Enum.TextXAlignment.Right, Parent = row }),
+		}
+	end)
+	for i, m in made do
+		local e = globalTop[i]
+		m.row.BackgroundColor3 = if e.UserId == meId then Ui.lighten(C.Sun, 0.75) else C.White
+		m.name.Text = e.Name
+		m.worth.Text = Format.money(e.Worth)
+	end
+end
+
+local function readGlobal(sv: StringValue)
+	local ok, data = pcall(function()
+		return game:GetService("HttpService"):JSONDecode(sv.Value)
+	end)
+	if not ok or type(data) ~= "table" then
+		return
+	end
+	local out: { GlobalEntry } = {}
+	for _, e in data do
+		if type(e) == "table" then
+			table.insert(out, { Name = tostring(e.Name or "?"), Worth = tonumber(e.Worth) or 0, UserId = tonumber(e.UserId) })
+		end
+	end
+	table.sort(out, function(a: GlobalEntry, b: GlobalEntry)
+		return a.Worth > b.Worth
+	end)
+	globalTop = out
+	for _, v in globalViews do
+		paintGlobal(v)
 	end
 end
 
@@ -173,6 +266,7 @@ local function track(tag: string, build: (BasePart, PlayerGui) -> (), pg: Player
 			guis[inst] = nil
 			auctionViews[inst] = nil
 			leaderViews[inst] = nil
+			globalViews[inst] = nil
 		end
 	end)
 end
@@ -181,6 +275,19 @@ function Boards.start()
 	local pg = Net.me():WaitForChild("PlayerGui") :: PlayerGui
 	track("SOLD_AuctionBoard", buildAuction, pg)
 	track("SOLD_Leaderboard", buildLeader, pg)
+	track("SOLD_GlobalBoard", function(part, g)
+		buildGlobal(part, g)
+		task.defer(paintGlobal, globalViews[part])
+	end, pg)
+	task.spawn(function()
+		local sv = SOLD:WaitForChild("GlobalTop")
+		if sv:IsA("StringValue") then
+			readGlobal(sv)
+			sv.Changed:Connect(function()
+				readGlobal(sv)
+			end)
+		end
+	end)
 
 	task.spawn(function()
 		local n = 0
