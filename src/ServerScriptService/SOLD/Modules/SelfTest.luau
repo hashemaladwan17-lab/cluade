@@ -117,7 +117,7 @@ do
 	end
 end
 
--- Container placement in a dummy 16 x 12 x 20 interior ----------------------------------------------
+-- Container placement in dummy interiors, one per unit size ----------------------------------------
 local function corners(sl: Containers.Slot): { { number } }
 	local c, s = math.cos(sl.Yaw), math.sin(sl.Yaw)
 	local out = {}
@@ -152,12 +152,23 @@ local function overlap(a: Containers.Slot, b: Containers.Slot): boolean
 	return true
 end
 
-do
-	local interior = Vector3.new(16, 12, 20)
+local INTERIORS = { Small = Vector3.new(12, 10, 14), Medium = Vector3.new(16, 12, 20), Large = Vector3.new(24, 14, 28) }
+for _, sizeName in Config.SizeOrder do
+	local sz = Config.Sizes[sizeName]
+	check(sz ~= nil and INTERIORS[sizeName] ~= nil and sz.Weight > 0 and sz.Containers.Min <= sz.Containers.Max, "size config " .. sizeName)
+	for k in sz.KindMult do
+		check(Items.Containers[k] ~= nil, "size kind mult " .. k)
+	end
+	local interior = INTERIORS[sizeName]
 	local evSum, units = 0, 0
 	for seed = 1, 300 do
-		local slots = Containers.plan(interior, Random.new(seed))
-		check(#slots >= Config.Containers.Min and #slots <= Config.Containers.Max, "5-9 containers (seed " .. seed .. ")")
+		local slots = Containers.plan(interior, Random.new(seed), sizeName)
+		check(#slots >= sz.Containers.Min and #slots <= sz.Containers.Max, string.format("%s: %d containers (seed %d)", sizeName, #slots, seed))
+		local safes = 0
+		for _, a in slots do
+			safes += if a.Kind == "Safe" then 1 else 0
+		end
+		check(safes <= sz.MaxSafes, sizeName .. " safe cap")
 		local kinds = {}
 		local topsOn: { [number]: boolean } = {}
 		for i, a in slots do
@@ -186,13 +197,15 @@ do
 		units += 1
 	end
 	local avg = evSum / units
-	check(avg > 1500 and avg < 4000, "typical unit expected value " .. math.floor(avg))
+	if sizeName == "Medium" then
+		check(avg > 1500 and avg < 4000, "typical unit expected value " .. math.floor(avg))
+	end
 end
 
 -- v3 progression ----------------------------------------------------------------------------------
 do
 	local P = Config.Progression
-	check(#Items.List == 44, "44 catalog items (Collection Book)")
+	check(#Items.List == 116, "116 catalog items (Collection Book)")
 	for _, m in P.Mutations do
 		check(Items.Mutations[m.Id] ~= nil, "mutation look for " .. m.Id)
 	end
@@ -227,10 +240,10 @@ do
 	check(a and b and a ~= b, "finds get unique uids")
 	check(Collection.incomePerSec(d) == 0, "nothing displayed -> no income")
 	check(Collection.display(d, a, 1) and Collection.display(d, b, 2), "display two")
-	-- (1000 + 1) * (1 + 0.02 * 2 discovered) = 1041.04
-	check(Collection.incomePerSec(d) == 1041, "income with index bonus")
+	-- (1000 + 1) * (1 + 0.01 * 2 discovered) = 1021.02
+	check(Collection.incomePerSec(d) == 1021, "income with index bonus")
 	d.Passes.DoubleCash = true
-	check(Collection.incomePerSec(d) == 2082, "2x cash pass")
+	check(Collection.incomePerSec(d) == 2042, "2x cash pass")
 	d.Passes.DoubleCash = false
 	check(Collection.display(d, b, 1) and d.Items[a].Slot == 0 and d.Items[b].Slot == 1, "display on a taken pedestal swaps the old one out")
 	check(not Collection.display(d, a, 9), "pedestal 9 locked at start")
@@ -273,7 +286,7 @@ do
 
 	-- profile migration / normalisation
 	local m2 = Collection.normalize({ Cash = 9000, UnitsWon = 4, BestFind = 1234 })
-	check(m2.V == 3 and m2.Cash == 9000 and m2.UnitsWon == 4 and m2.BestFind == 1234 and Collection.count(m2) == 0, "v2 save migrates")
+	check(m2.V == 4 and m2.Cash == 9000 and m2.UnitsWon == 4 and m2.BestFind == 1234 and Collection.count(m2) == 0, "v2 save migrates")
 	check(Collection.normalize(nil).Cash == 2500 and Collection.normalize("junk").Cash == 2500, "missing/junk -> fresh")
 	local weird = Collection.normalize({
 		V = 3,
@@ -297,6 +310,116 @@ do
 	check(weird.Index.Diamond and weird.Index.Vase and weird.Index.Lamp, "index rebuilt from items")
 	local snap = Collection.snapshot(weird)
 	check(snap.Receipts == nil and snap.Slots == 20 and snap.Discovered == 3, "snapshot shape")
+end
+
+-- v4: catalog sets, vault, retention -----------------------------------------------------------------
+do
+	local R = Config.Retention
+	check(#Items.SetOrder == 13, "13 book sets")
+	for _, set in Items.SetOrder do
+		check(Items.Sets[set] ~= nil and #Collection.setItems(set) > 0, "set non-empty: " .. set)
+	end
+	for _, it in Items.List do
+		check(Items.Sets[it.Set] ~= nil, "item set valid: " .. it.Id)
+	end
+	local sum = 0
+	for rarity, pct in Config.Vault.Odds do
+		check(Items.Rarity[rarity] ~= nil and #Items.ofRarity(rarity) > 0, "vault rarity " .. rarity)
+		sum += pct
+	end
+	check(math.abs(sum - 100) < 1e-6 and Config.Vault.Rolls == 6, "vault odds sum to 100")
+	local rng, secrets = Random.new(99), 0
+	for _ = 1, 5000 do
+		local r = Loot.rollOdds(Config.Vault.Odds, rng)
+		local it = Items.get(r.ItemId) :: any
+		check(it and (Config.Vault.Odds :: any)[r.Rarity] and r.Value >= it.Min and r.Value <= it.Max, "vault roll valid")
+		secrets += if r.Rarity == "Secret" then 1 else 0
+	end
+	check(secrets < 40, "secrets stay rare in the vault")
+
+	local function reward(r: any)
+		for k, v in r do
+			check((k == "Cash" or k == "Magnifier" or k == "XRay" or k == "VaultKey") and type(v) == "number" and v > 0, "reward key " .. tostring(k))
+		end
+	end
+	check(#R.Daily == 7 and R.Daily[7].VaultKey == 1, "7 daily rewards, day 7 key")
+	for _, r in R.Daily do
+		reward(r)
+	end
+	local last = 0
+	for _, g in R.Gifts do
+		check(g.Minutes > last, "gifts ascending")
+		last = g.Minutes
+		reward(g.Reward)
+	end
+	for code, r in Config.Codes do
+		check(code == code:upper(), "codes upper case")
+		reward(r)
+	end
+	for _, p in Config.Products do
+		check(type(p.VaultKey) == "number", "product VaultKey field")
+	end
+
+	-- daily streak
+	local d = Collection.default()
+	check(Collection.dailyPending(d, 100) == 1, "new profile: day 1")
+	check(Collection.claimDaily(d, 100) and d.Cash == 3500 and d.Daily.Day == 1, "claim day 1")
+	check(not Collection.claimDaily(d, 100), "once per day")
+	check(Collection.dailyPending(d, 101) == 2 and Collection.claimDaily(d, 101) and d.Magnifier == 2, "day 2 next day")
+	check(Collection.dailyPending(d, 103) == 1, "missed a day -> day 1")
+	d.Daily = { Day = 6, Last = 200 }
+	check(Collection.claimDaily(d, 201) and d.VaultKeys == 1 and d.Daily.Day == 7, "day 7 vault key")
+	check(Collection.dailyPending(d, 202) == 1, "day 7 wraps to 1")
+
+	-- gifts
+	local g = Collection.default()
+	g.Session.Start = 1000
+	check(not Collection.claimGift(g, 1, 1000 + 299), "gift 1 not ready")
+	check(Collection.claimGift(g, 1, 1000 + 300) and g.Cash == 3250, "gift 1 at 5 min")
+	check(not Collection.claimGift(g, 1, 99999) and not Collection.claimGift(g, 9, 99999), "gift once / bad tier")
+	check(Collection.claimGift(g, 4, 1000 + 3600) and g.VaultKeys == 1, "60 min gift key")
+	check(Collection.snapshot(g).GiftsClaimed["4"] == true, "snapshot gifts by string tier")
+
+	-- codes
+	local c = Collection.default()
+	check(Collection.redeem(c, " sold ") and c.Cash == 7500, "code case-insensitive")
+	check(not Collection.redeem(c, "SOLD") and not Collection.redeem(c, "nope"), "code once / unknown")
+
+	-- offline earnings
+	local o = Collection.default()
+	local uid = Collection.addFind(o, "Diamond", "None", 100000) :: string
+	Collection.display(o, uid, 1)
+	local ips = Collection.incomePerSec(o)
+	check(select(2, Collection.offline(o, 5000)) == 0, "never saved -> no offline")
+	o.LastSeen = 1000
+	check(select(2, Collection.offline(o, 1030)) == 0, "under a minute -> nothing")
+	local away, amount = Collection.offline(o, 1000 + 10 * 3600)
+	check(away == 3 * 3600 and amount == math.floor(ips * away * 0.5), "offline capped at 3 h, half rate")
+
+	-- set completion: once, with cash + key, and +5% income
+	local s = Collection.default()
+	local ids = Collection.setItems("Music")
+	for i = 1, #ids - 1 do
+		Collection.addFind(s, ids[i], "None", 100)
+	end
+	check(#Collection.completeSets(s) == 0, "incomplete set")
+	local cash = s.Cash
+	Collection.addFind(s, ids[#ids], "None", 100)
+	local done = Collection.completeSets(s)
+	check(#done == 1 and done[1] == "Music" and s.SetsDone.Music, "set completes")
+	check(s.Cash == cash + 2500 * #ids and s.VaultKeys == 1, "set reward")
+	check(#Collection.completeSets(s) == 0, "set rewarded once")
+	check(math.abs(Collection.multiplier(s) - (1 + 0.01 * #ids + 0.05)) < 1e-9, "set bonus in multiplier")
+	s.Session.Friend = 0.2
+	check(math.abs(Collection.snapshot(s).IncomeMult - (1 + 0.01 * #ids + 0.05 + 0.2)) < 1e-9, "friend boost in multiplier")
+
+	-- products and v3 -> v4 migration
+	local k = Collection.default()
+	check(Collection.grantProduct(k, "k1", "VaultKey3") and k.VaultKeys == 3, "vault key product")
+	local v3 = Collection.normalize({ V = 3, Cash = 100, Index = { Toolbox = true } })
+	check(v3.V == 4 and v3.VaultKeys == 0 and v3.LastSeen == 0 and v3.Daily.Day == 0 and next(v3.Codes) == nil and v3.Index.Toolbox, "v3 profile migrates")
+	local v4 = Collection.normalize({ V = 4, VaultKeys = 2, LastSeen = 50, Daily = { Day = 3, Last = 9 }, Codes = { SOLD = true }, SetsDone = { Music = true, Bogus = true } })
+	check(v4.VaultKeys == 2 and v4.LastSeen == 50 and v4.Daily.Day == 3 and v4.Codes.SOLD and v4.SetsDone.Music and not v4.SetsDone.Bogus, "v4 fields load")
 end
 
 return "ok"

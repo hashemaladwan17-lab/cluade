@@ -116,20 +116,7 @@ function Inventory.register(Menus: any)
 			end
 
 			local function freeSlot(): number?
-				local slots = tonumber(profile and profile.Slots) or 8
-				local used: { [number]: boolean } = {}
-				for _, it: Entry in (profile and profile.Items or {}) :: any do
-					local s = tonumber(it.Slot) or 0
-					if s > 0 then
-						used[s] = true
-					end
-				end
-				for s = 1, slots do
-					if not used[s] then
-						return s
-					end
-				end
-				return nil
+				return Menus.freeSlot(profile)
 			end
 
 			local paintSell = confirmable(sellBtn, sellLbl, C.Sun, function()

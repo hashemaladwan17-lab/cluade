@@ -76,6 +76,16 @@ function Net.unitPart(unitId: string?, child: string): BasePart?
 	return if p and p:IsA("BasePart") then p else nil
 end
 
+-- "Small" / "Medium" / "Large" for the current auction (v4), or nil when the server doesn't say.
+function Net.unitSize(): string?
+	local s = Net.get("UnitSize")
+	if type(s) ~= "string" then
+		local u = Net.unit(Net.get("UnitId"))
+		s = u and u:GetAttribute("Size")
+	end
+	return if type(s) == "string" and s ~= "" then s else nil
+end
+
 function Net.me(): Player
 	return Players.LocalPlayer
 end

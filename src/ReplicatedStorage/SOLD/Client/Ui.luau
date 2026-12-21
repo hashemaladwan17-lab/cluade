@@ -48,8 +48,17 @@ local Rarity: { [string]: Accent } = {
 	Rare = { Label = "RARE", Color = rgb(40, 150, 255) },
 	Epic = { Label = "EPIC", Color = rgb(170, 80, 255) },
 	Legendary = { Label = "LEGENDARY", Color = rgb(255, 176, 0) },
+	Mythic = { Label = "MYTHIC", Color = rgb(255, 48, 88) },
+	Secret = { Label = "SECRET", Color = rgb(22, 18, 34) }, -- near-black; pair with white text/strokes
 }
-local RarityOrder = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
+local RarityOrder = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Secret = 7 }
+
+-- Unit sizes (v4): chip colours on the pill and the plaza board.
+local Size: { [string]: Accent } = {
+	Small = { Label = "SMALL", Color = rgb(56, 168, 255) },
+	Medium = { Label = "MEDIUM", Color = rgb(150, 100, 255) },
+	Large = { Label = "LARGE", Color = rgb(255, 176, 0) },
+}
 
 -- Collectible mutations (v3). "None" has no chip.
 local Mutation: { [string]: Accent } = {
@@ -59,7 +68,7 @@ local Mutation: { [string]: Accent } = {
 }
 
 local Ui = {}
-Ui.C, Ui.F, Ui.Phase, Ui.Rarity, Ui.RarityOrder, Ui.Mutation = C, F, Phase, Rarity, RarityOrder, Mutation
+Ui.C, Ui.F, Ui.Phase, Ui.Rarity, Ui.RarityOrder, Ui.Mutation, Ui.Size = C, F, Phase, Rarity, RarityOrder, Mutation, Size
 
 function Ui.mutation(name: string?): Accent?
 	return Mutation[name or ""]

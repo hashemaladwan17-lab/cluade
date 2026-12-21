@@ -17,7 +17,7 @@ return function(Kit, root)
 		{ -157, -140 }, { -157, -112 }, { 157, -140 }, { 157, -112 },
 		{ -157, 40 }, { -157, 100 }, { -157, 130 }, { 157, 40 }, { 157, 100 }, { 157, 130 },
 		-- lawns
-		{ -86, 40 }, { -66, 56 }, { -42, 38 }, { -28, 58 }, { 86, 40 }, { 66, 56 }, { 42, 38 }, { 28, 58 },
+		{ -86, 40 }, { -66, 56 }, { -42, 38 }, { -28, 58 }, { 86, 40 }, { 86, 60 }, -- east lawn holds the Mega Vault
 		{ -146, 36 }, { -136, 66 }, { -146, 82 }, { 146, 36 }, { 136, 66 }, { 146, 82 },
 		{ -144, 104 }, { -120, 112 }, { -134, 138 }, { -110, 142 },
 	}
@@ -37,19 +37,19 @@ return function(Kit, root)
 	-- flower beds + benches on the lawns --------------------------------------
 	local beds = Kit.folder(model, "Beds")
 	local borders = { C.White, C.Tomato, C.Sky, C.Sunflower }
-	for i, p in { { -76, 48 }, { -54, 44 }, { 54, 44 }, { 76, 48 }, { -36, 50 }, { 36, 50 } } do
+	for i, p in { { -76, 48 }, { -54, 44 }, { 84, 50 }, { -36, 50 } } do
 		Kit.flowerBed(beds, CFrame.new(p[1], L, p[2]), 10, 4, borders[(i % #borders) + 1])
 	end
+	Kit.bench(beds, CFrame.lookAt(Vector3.new(-58, L, 63), Vector3.new(-58, L, 80)))
+	Kit.bench(beds, CFrame.lookAt(Vector3.new(-76, L, 63), Vector3.new(-76, L, 80)))
 	for _, s in { -1, 1 } do
-		Kit.bench(beds, CFrame.lookAt(Vector3.new(s * 58, L, 63), Vector3.new(s * 58, L, 80)))
-		Kit.bench(beds, CFrame.lookAt(Vector3.new(s * 76, L, 63), Vector3.new(s * 76, L, 80)))
 		Kit.flowerBed(beds, CFrame.new(s * 141, L, 50), 4, 14, C.White)
 	end
 
 	-- lamps along the lanes (no lights: daytime) -----------------------------
 	local lamps = Kit.folder(model, "Lamps")
 	for _, p in {
-		{ -102, -78 }, { -102, -30 }, { -102, 18 }, { 102, -78 }, { 102, -30 }, { 102, 18 },
+		{ -116, -78 }, { -116, -30 }, { -116, 18 }, { 116, -78 }, { 116, -30 }, { 116, 18 },
 		{ -90, -100 }, { 90, -100 }, { -16, 92 }, { 16, 92 }, { -16, 124 }, { 16, 124 },
 	} do
 		Kit.lamp(lamps, Vector3.new(p[1], 0, p[2]))

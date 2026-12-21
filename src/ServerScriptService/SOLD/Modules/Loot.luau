@@ -25,18 +25,17 @@ local function weighted(rng: Random, keys: { string }, weightOf: (string) -> num
 	return keys[#keys]
 end
 
--- At most one Safe per unit keeps them special.
-function Loot.pickKind(rng: Random, allowSafe: boolean): string
+-- Safes are capped per unit (the size's MaxSafes) to keep them special; mult = the size's KindMult.
+function Loot.pickKind(rng: Random, allowSafe: boolean, mult: { [string]: number }?): string
 	return weighted(rng, Items.ContainerOrder, function(k)
 		if k == "Safe" and not allowSafe then
 			return 0
 		end
-		return Items.Containers[k].Weight
+		return Items.Containers[k].Weight * (if mult and mult[k] then mult[k] else 1)
 	end)
 end
 
-function Loot.rollRarity(kind: string, rng: Random): string
-	local odds = Items.Containers[kind].Odds
+local function rollRarityFrom(odds: { [string]: number }, rng: Random): string
 	return weighted(rng, Items.RarityOrder, function(r)
 		if #Items.ofRarity(r) == 0 then
 			return 0
@@ -45,13 +44,22 @@ function Loot.rollRarity(kind: string, rng: Random): string
 	end)
 end
 
-function Loot.roll(kind: string, rng: Random): Roll
-	local rarity = Loot.rollRarity(kind, rng)
+function Loot.rollRarity(kind: string, rng: Random): string
+	return rollRarityFrom(Items.Containers[kind].Odds, rng)
+end
+
+-- One item rolled with explicit rarity odds (percent), e.g. Config.Vault.Odds.
+function Loot.rollOdds(odds: { [string]: number }, rng: Random): Roll
+	local rarity = rollRarityFrom(odds, rng)
 	local pool = Items.ofRarity(rarity)
 	local it = pool[rng:NextInteger(1, #pool)]
 	-- round to $5 but stay inside the item's band
 	local value = math.clamp(math.floor(rng:NextInteger(it.Min, it.Max) / 5 + 0.5) * 5, it.Min, it.Max)
 	return { ItemId = it.Id, Name = it.Name, Rarity = rarity, Value = value }
+end
+
+function Loot.roll(kind: string, rng: Random): Roll
+	return Loot.rollOdds(Items.Containers[kind].Odds, rng)
 end
 
 function Loot.expected(kinds: { string }): number

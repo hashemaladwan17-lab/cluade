@@ -50,9 +50,12 @@ end
 
 -- Decide count, kinds and positions. Grid cells with jitter guarantee no overlaps; the middle column
 -- stays free as an aisle (except the back row) so the winner can reach every prompt.
-function Containers.plan(interior: Vector3, rng: Random): { Slot }
+-- size: a Config.Sizes key (count range, kind weights, safe cap); nil = Medium.
+function Containers.plan(interior: Vector3, rng: Random, size: string?): { Slot }
+	local sz = Config.Sizes[size or "Medium"] or Config.Sizes.Medium
 	local usableW = interior.X - 2 * MARGIN
-	local usableD = interior.Z - FRONT_CLEAR - MARGIN
+	-- small units are shallow: a shorter walk-in strip still leaves two rows of cells
+	local usableD = interior.Z - math.min(FRONT_CLEAR, interior.Z * 0.28) - MARGIN
 	local cols = math.max(1, math.floor(usableW / CELL))
 	local rows = math.max(1, math.floor(usableD / CELL))
 	local cw, cd = usableW / cols, usableD / rows
@@ -78,13 +81,13 @@ function Containers.plan(interior: Vector3, rng: Random): { Slot }
 		end
 	end
 
-	local count = rng:NextInteger(Config.Containers.Min, Config.Containers.Max)
+	local count = rng:NextInteger(sz.Containers.Min, sz.Containers.Max)
 	local kinds: { string } = {}
-	local hasSafe = false
+	local safes = 0
 	for i = 1, count do
 		-- beyond the grid's capacity, only stackable kinds
-		local k = if i > #cells then (if rng:NextNumber() < 0.6 then "Box" else "Tote") else Loot.pickKind(rng, not hasSafe)
-		hasSafe = hasSafe or k == "Safe"
+		local k = if i > #cells then (if rng:NextNumber() < 0.6 then "Box" else "Tote") else Loot.pickKind(rng, safes < sz.MaxSafes, sz.KindMult)
+		safes += if k == "Safe" then 1 else 0
 		table.insert(kinds, k)
 	end
 	-- tall things to the back looks natural and keeps sight lines from the door

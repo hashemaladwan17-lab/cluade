@@ -5,6 +5,7 @@
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local SOLD = ReplicatedStorage:WaitForChild("SOLD")
@@ -42,16 +43,21 @@ local function gamepadish(): boolean
 end
 
 ---------------------------------------------------------------- status pill (top centre)
-local pill: { holder: Frame, badge: Frame, phase: TextLabel, unit: TextLabel, timer: TextLabel }
+local pill: { holder: Frame, badge: Frame, phase: TextLabel, unit: TextLabel, timer: TextLabel, size: Frame, sizeLabel: TextLabel }
+local sizePulse: Tween? = nil
 
 local function buildPill()
 	local holder, body = Ui.card({ Name = "StatusPill", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(440, 62), Parent = gui }, 31)
 	Ui.stroke(C.Line, 0, 3).Parent = body
 	local badge = new("Frame", { Name = "Badge", BackgroundColor3 = C.Sky, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(0, 140, 1, -12), Parent = body }, { Ui.corner() })
 	local phase = label({ Size = UDim2.fromScale(1, 1), Text = "NEXT UP", FontFace = F.Head, TextSize = 24, TextColor3 = C.White, Parent = badge })
-	local unit = label({ Position = UDim2.fromOffset(156, 0), Size = UDim2.new(1, -270, 1, 0), Text = "Unit —", FontFace = F.Heavy, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, Parent = body })
+	local mid = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(156, 0), Size = UDim2.new(1, -266, 1, 0), Parent = body }, { Ui.list(Enum.FillDirection.Horizontal, 6, Enum.HorizontalAlignment.Left) })
+	local unit = label({ Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = "Unit —", FontFace = F.Heavy, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 1, Parent = mid })
+	-- v4 unit size chip (Large = gold + pulse)
+	local size = new("Frame", { Name = "Size", LayoutOrder = 2, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.Sky, Visible = false, Parent = mid }, { Ui.corner(), Ui.pad(8, 0, 8, 0) })
+	local sizeLabel = label({ Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.Head, TextSize = 15, TextColor3 = C.White, Parent = size })
 	local timer = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 0), Size = UDim2.new(0, 100, 1, 0), Text = "00:00", FontFace = F.Head, TextSize = 32, TextXAlignment = Enum.TextXAlignment.Right, Parent = body })
-	pill = { holder = holder, badge = badge, phase = phase, unit = unit, timer = timer }
+	pill = { holder = holder, badge = badge, phase = phase, unit = unit, timer = timer, size = size, sizeLabel = sizeLabel }
 end
 
 local function paintPill()
@@ -60,6 +66,24 @@ local function paintPill()
 	Ui.tween(pill.badge, 0.3, { BackgroundColor3 = acc.Color })
 	local id = Net.get("UnitId")
 	pill.unit.Text = if id then "Unit " .. tostring(id) else "Unit —"
+	local sz = if id then Net.unitSize() else nil
+	local sacc = sz and Ui.Size[sz]
+	pill.size.Visible = sacc ~= nil
+	if sizePulse then
+		sizePulse:Cancel()
+		sizePulse = nil
+		Ui.scaler(pill.size).Scale = 1
+	end
+	if sacc then
+		pill.size.BackgroundColor3 = sacc.Color
+		pill.sizeLabel.Text = sacc.Label
+		if sz == "Large" then
+			local sc = Ui.scaler(pill.size)
+			sc.Scale = 1
+			sizePulse = TweenService:Create(sc, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.15 })
+			;(sizePulse :: Tween):Play()
+		end
+	end
 	Ui.pop(pill.holder, 0.85)
 end
 
@@ -668,7 +692,7 @@ function Hud.start()
 	Net.watch({ "Phase" }, onPhase)
 	Net.watch({ "HighBid", "HighBidderId", "NextBid", "Opening" }, onBidChange)
 	Net.watch({ "Going" }, onGoing)
-	Net.watch({ "UnitId" }, paintPill)
+	Net.watch({ "UnitId", "UnitSize" }, paintPill)
 	onPhase()
 
 	placeBid = Net.remote("PlaceBid")

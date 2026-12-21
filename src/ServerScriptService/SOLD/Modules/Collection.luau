@@ -8,6 +8,14 @@ local Items = require(Shared.Items)
 local Config = require(Shared.Config)
 
 local P = Config.Progression
+local R = Config.Retention
+
+-- Book sets: set id -> its item ids
+local SET_ITEMS: { [string]: { string } } = {}
+for _, it in Items.List do
+	SET_ITEMS[it.Set] = SET_ITEMS[it.Set] or {}
+	table.insert(SET_ITEMS[it.Set], it.Id)
+end
 
 export type Item = { Id: string, Mut: string, Value: number, Slot: number }
 export type Data = {
@@ -24,6 +32,14 @@ export type Data = {
 	Extra: number,
 	Passes: { [string]: boolean },
 	Receipts: { [string]: boolean },
+	-- v4
+	VaultKeys: number,
+	LastSeen: number, -- os.time of the last save
+	Daily: { Day: number, Last: number }, -- last claimed streak day (1..7) and its UTC day number
+	Codes: { [string]: boolean },
+	SetsDone: { [string]: boolean },
+	-- this server's session only; Profile.save strips it
+	Session: { Start: number, Gifts: { [number]: boolean }, Friend: number, LastVault: number },
 }
 
 local Collection = {}
@@ -38,7 +54,7 @@ end
 
 function Collection.default(): Data
 	return {
-		V = 3,
+		V = 4,
 		Cash = Config.StartingCash,
 		UnitsWon = 0,
 		BestFind = 0,
@@ -51,6 +67,12 @@ function Collection.default(): Data
 		Extra = 0,
 		Passes = { DoubleCash = false, VIP = false },
 		Receipts = {},
+		VaultKeys = 0,
+		LastSeen = 0,
+		Daily = { Day = 0, Last = 0 },
+		Codes = {},
+		SetsDone = {},
+		Session = { Start = os.time(), Gifts = {}, Friend = 0, LastVault = 0 },
 	}
 end
 
@@ -72,6 +94,25 @@ function Collection.normalize(raw: any): Data
 	d.Magnifier = int(raw.Magnifier, 0)
 	d.XRay = int(raw.XRay, 0)
 	d.Extra = math.min(int(raw.Extra, 0), P.MaxSlots - P.BaseSlots)
+	d.VaultKeys = int(raw.VaultKeys, 0)
+	d.LastSeen = int(raw.LastSeen, 0)
+	if type(raw.Daily) == "table" then
+		d.Daily = { Day = math.min(int(raw.Daily.Day, 0), #R.Daily), Last = int(raw.Daily.Last, 0) }
+	end
+	if type(raw.Codes) == "table" then
+		for code, v in raw.Codes do
+			if type(code) == "string" and v then
+				d.Codes[code] = true
+			end
+		end
+	end
+	if type(raw.SetsDone) == "table" then
+		for set, v in raw.SetsDone do
+			if v and type(set) == "string" and Items.Sets[set] then
+				d.SetsDone[set] = true
+			end
+		end
+	end
 	if type(raw.Gadgets) == "table" then
 		for id, owned in raw.Gadgets do
 			local g = Config.Gadgets[id]
@@ -166,8 +207,17 @@ function Collection.discovered(d: Data): number
 	return n
 end
 
+function Collection.setCount(d: Data): number
+	local n = 0
+	for _ in d.SetsDone do
+		n += 1
+	end
+	return n
+end
+
 function Collection.multiplier(d: Data): number
-	return (1 + P.IndexBonus * Collection.discovered(d)) * (if d.Passes.DoubleCash then P.DoubleCashMult else 1)
+	local add = P.IndexBonus * Collection.discovered(d) + P.SetBonus * Collection.setCount(d) + d.Session.Friend
+	return (1 + add) * (if d.Passes.DoubleCash then P.DoubleCashMult else 1)
 end
 
 function Collection.incomePerSec(d: Data): number
@@ -279,6 +329,109 @@ function Collection.sellAllUndisplayed(d: Data): (number, number)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- v4 rewards and retention
+----------------------------------------------------------------------------------------------------
+
+-- Adds a reward bundle {Cash, Magnifier, XRay, VaultKey} to the profile.
+function Collection.grant(d: Data, r: Config.Reward)
+	d.Cash += r.Cash or 0
+	d.Magnifier += r.Magnifier or 0
+	d.XRay += r.XRay or 0
+	d.VaultKeys += r.VaultKey or 0
+end
+
+function Collection.setItems(set: string): { string }
+	return SET_ITEMS[set] or {}
+end
+
+-- Marks and rewards every set whose items are all in the Index (once per profile). Returns the new ones.
+function Collection.completeSets(d: Data): { string }
+	local done = {}
+	for _, set in Items.SetOrder do
+		local ids = SET_ITEMS[set]
+		if d.SetsDone[set] or not ids then
+			continue
+		end
+		local all = true
+		for _, id in ids do
+			all = all and d.Index[id] == true
+		end
+		if all then
+			d.SetsDone[set] = true
+			Collection.grant(d, { Cash = R.SetReward.Cash * #ids, VaultKey = R.SetReward.VaultKey })
+			table.insert(done, set)
+		end
+	end
+	return done
+end
+
+-- UTC day number
+function Collection.today(t: number?): number
+	return (t or os.time()) // 86400
+end
+
+-- The streak day claimable today (1..7), or nil when already claimed today.
+function Collection.dailyPending(d: Data, today: number): number?
+	if today <= d.Daily.Last then
+		return nil
+	end
+	return if today == d.Daily.Last + 1 then d.Daily.Day % #R.Daily + 1 else 1
+end
+
+function Collection.claimDaily(d: Data, today: number): (boolean, string?, number?)
+	local day = Collection.dailyPending(d, today)
+	if not day then
+		return false, "Come back tomorrow!", nil
+	end
+	Collection.grant(d, R.Daily[day])
+	d.Daily = { Day = day, Last = today }
+	return true, nil, day
+end
+
+function Collection.claimGift(d: Data, tier: number, t: number): (boolean, string?)
+	local g = R.Gifts[tier]
+	if not g then
+		return false, "Bad request."
+	end
+	if d.Session.Gifts[tier] then
+		return false, "Already claimed."
+	end
+	if t - d.Session.Start < g.Minutes * 60 then
+		return false, "Not ready yet!"
+	end
+	d.Session.Gifts[tier] = true
+	Collection.grant(d, g.Reward)
+	return true, nil
+end
+
+-- Codes are case-insensitive; spaces ignored. Returns the normalized code on success.
+function Collection.redeem(d: Data, raw: string): (boolean, string?, string?)
+	local code = raw:upper():gsub("%s", "")
+	local r = Config.Codes[code]
+	if not r then
+		return false, "That code doesn't exist.", nil
+	end
+	if d.Codes[code] then
+		return false, "Already redeemed.", nil
+	end
+	d.Codes[code] = true
+	Collection.grant(d, r)
+	return true, nil, code
+end
+
+-- Offline earnings since LastSeen: (seconds away counted, cash). LastSeen 0 = never saved, nothing.
+function Collection.offline(d: Data, t: number): (number, number)
+	if d.LastSeen <= 0 then
+		return 0, 0
+	end
+	local away = math.min(t - d.LastSeen, R.OfflineMax)
+	if away < R.OfflineMin then
+		return 0, 0
+	end
+	return away, math.floor(Collection.incomePerSec(d) * away * R.OfflineRate)
+end
+
+----------------------------------------------------------------------------------------------------
 -- Shop and Robux
 ----------------------------------------------------------------------------------------------------
 
@@ -325,11 +478,17 @@ function Collection.grantProduct(d: Data, purchaseId: string, key: string): bool
 	d.Receipts[purchaseId] = true
 	d.XRay += p.XRay
 	d.Cash += p.Cash
+	d.VaultKeys += p.VaultKey
 	return true
 end
 
 -- What the owner's client gets: the profile minus internals, plus derived numbers.
 function Collection.snapshot(d: Data): { [string]: any }
+	local pending = Collection.dailyPending(d, Collection.today())
+	local gifts = {} -- string keys: sparse number keys don't survive a remote
+	for tier in d.Session.Gifts do
+		gifts[tostring(tier)] = true
+	end
 	local items = {}
 	for uid, it in d.Items do
 		items[uid] = table.clone(it)
@@ -352,6 +511,14 @@ function Collection.snapshot(d: Data): { [string]: any }
 		NetWorth = Collection.netWorth(d),
 		Discovered = Collection.discovered(d),
 		ExtraPedestalPrice = Collection.pedestalPrice(d.Extra),
+		VaultKeys = d.VaultKeys,
+		Daily = { Day = pending or d.Daily.Day, Claimable = pending ~= nil },
+		GiftsClaimed = gifts,
+		SessionStart = d.Session.Start,
+		SetsDone = table.clone(d.SetsDone),
+		SetCount = Collection.setCount(d),
+		FriendBoost = d.Session.Friend,
+		IncomeMult = Collection.multiplier(d),
 	}
 end
 

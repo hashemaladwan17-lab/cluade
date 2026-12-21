@@ -3,7 +3,10 @@
 -- (clients use it for display: timers, ranges, thresholds).
 
 export type Gadget = { Price: number, Kind: string, Name: string, Desc: string }
-export type Product = { Id: number, Robux: number, Name: string, XRay: number, Cash: number }
+export type Product = { Id: number, Robux: number, Name: string, XRay: number, Cash: number, VaultKey: number }
+-- Reward bundles (daily, gifts, codes, sets): any of these keys.
+export type Reward = { Cash: number?, Magnifier: number?, XRay: number?, VaultKey: number? }
+export type Size = { Label: string, Containers: { Min: number, Max: number }, KindMult: { [string]: number }, MaxSafes: number, Weight: number }
 export type Pass = { Id: number, Robux: number, Name: string, Desc: string }
 
 return table.freeze({
@@ -26,6 +29,13 @@ return table.freeze({
 
 	Containers = table.freeze({ Min = 5, Max = 9, PromptDistance = 10 }),
 	OpeningFrac = table.freeze({ Min = 0.2, Max = 0.3 }), -- opening bid as a fraction of expected value
+	-- v4 unit sizes (SOLD_Unit attribute Size; missing = Medium). KindMult scales Items.Containers weights.
+	Sizes = table.freeze({
+		Small = table.freeze({ Label = "SMALL", Containers = table.freeze({ Min = 3, Max = 5 }), KindMult = table.freeze({ Safe = 0, Trunk = 0.5, Sheet = 0.7 }), MaxSafes = 0, Weight = 40 }),
+		Medium = table.freeze({ Label = "MEDIUM", Containers = table.freeze({ Min = 5, Max = 9 }), KindMult = table.freeze({}), MaxSafes = 1, Weight = 40 }),
+		Large = table.freeze({ Label = "LARGE", Containers = table.freeze({ Min = 9, Max = 14 }), KindMult = table.freeze({ Box = 0.6, Sheet = 1.5, Trunk = 2, Safe = 3 }), MaxSafes = 2, Weight = 20 }),
+	}) :: { [string]: Size },
+	SizeOrder = table.freeze({ "Small", "Medium", "Large" }),
 	RecentUnits = 4, -- don't repeat any of the last N units (when there are enough units)
 
 	-- NPC rivals. Ids are negative (HighBidderId < 0 means NPC).
@@ -40,7 +50,8 @@ return table.freeze({
 	-- v3 progression (docs/V3_PROGRESSION.md). The server applies these; clients show them.
 	Progression = table.freeze({
 		IncomeRate = 0.01, -- $/s per displayed collectible = max(1, floor(Value * IncomeRate)) * multiplier
-		IndexBonus = 0.02, -- +2% income per distinct item ever found (Collection Book)
+		IndexBonus = 0.01, -- +1% income per distinct item ever found (Collection Book)
+		SetBonus = 0.05, -- +5% income per completed book set
 		DoubleCashMult = 2, -- DoubleCash game pass
 		-- Checked rarest first; Chance is per find. Value = base roll * Mult.
 		Mutations = table.freeze({
@@ -75,13 +86,57 @@ return table.freeze({
 	-- Robux. Id 0 = not created yet: in Studio a purchase request is granted directly for testing.
 	-- Robux is the display price; the real price is whatever is set on Roblox.
 	Products = table.freeze({
-		XRay1 = table.freeze({ Id = 3749117161, Robux = 25, Name = "1 X-Ray", XRay = 1, Cash = 0 }),
-		XRay5 = table.freeze({ Id = 3749117321, Robux = 99, Name = "5 X-Rays", XRay = 5, Cash = 0 }),
-		Cash25k = table.freeze({ Id = 3749117329, Robux = 49, Name = "$25,000", XRay = 0, Cash = 25000 }),
-		Cash150k = table.freeze({ Id = 3749117344, Robux = 199, Name = "$150,000", XRay = 0, Cash = 150000 }),
+		VaultKey1 = table.freeze({ Id = 3749123285, Robux = 99, Name = "1 Vault Key", XRay = 0, Cash = 0, VaultKey = 1 }),
+		VaultKey3 = table.freeze({ Id = 3749123290, Robux = 249, Name = "3 Vault Keys", XRay = 0, Cash = 0, VaultKey = 3 }),
+		XRay1 = table.freeze({ Id = 3749117161, Robux = 25, Name = "1 X-Ray", XRay = 1, Cash = 0, VaultKey = 0 }),
+		XRay5 = table.freeze({ Id = 3749117321, Robux = 99, Name = "5 X-Rays", XRay = 5, Cash = 0, VaultKey = 0 }),
+		Cash25k = table.freeze({ Id = 3749117329, Robux = 49, Name = "$25,000", XRay = 0, Cash = 25000, VaultKey = 0 }),
+		Cash150k = table.freeze({ Id = 3749117344, Robux = 199, Name = "$150,000", XRay = 0, Cash = 150000, VaultKey = 0 }),
 	}) :: { [string]: Product },
 	Passes = table.freeze({
 		DoubleCash = table.freeze({ Id = 2130449804, Robux = 249, Name = "2x Cash", Desc = "Double showroom income." }),
 		VIP = table.freeze({ Id = 2132591110, Robux = 199, Name = "VIP", Desc = "+4 pedestals and a gold name tag." }),
 	}) :: { [string]: Pass },
+
+	-- v4 Mega Vault: 1 Vault Key = Rolls items rolled with Odds (percent, sums to 100). Shown to players before buying.
+	Vault = table.freeze({
+		Rolls = 6,
+		Cooldown = 6, -- seconds between opens per player
+		Odds = table.freeze({ Uncommon = 10, Rare = 45, Epic = 32.5, Legendary = 10.3, Mythic = 2, Secret = 0.2 }),
+	}),
+
+	-- v4 retention (docs/V4_PLAN.md section 4)
+	Retention = table.freeze({
+		OfflineMax = 3 * 3600, -- seconds of offline earnings at most
+		OfflineMin = 60,
+		OfflineRate = 0.5, -- fraction of IncomePerSec earned while away
+		-- 7-day streak (UTC days); missing a day restarts at day 1, day 7 wraps to 1
+		Daily = table.freeze({
+			table.freeze({ Cash = 1000 }),
+			table.freeze({ Magnifier = 2 }),
+			table.freeze({ Cash = 5000 }),
+			table.freeze({ XRay = 1 }),
+			table.freeze({ Cash = 15000 }),
+			table.freeze({ Magnifier = 3, XRay = 1 }),
+			table.freeze({ VaultKey = 1 }),
+		}) :: { Reward },
+		-- per-session playtime gifts (minutes since join)
+		Gifts = table.freeze({
+			table.freeze({ Minutes = 5, Reward = table.freeze({ Cash = 750 }) }),
+			table.freeze({ Minutes = 15, Reward = table.freeze({ Magnifier = 1 }) }),
+			table.freeze({ Minutes = 30, Reward = table.freeze({ XRay = 1 }) }),
+			table.freeze({ Minutes = 60, Reward = table.freeze({ VaultKey = 1 }) }),
+		}) :: { { Minutes: number, Reward: Reward } },
+		FriendBoost = 0.1, -- income per friend in the server
+		FriendBoostMax = 0.4,
+		-- set completion, once per set: Cash * items in the set, plus VaultKey keys
+		SetReward = table.freeze({ Cash = 2500, VaultKey = 1 }), -- Cash is per item in the set
+	}),
+
+	-- Codes: case-insensitive, once per profile. Keys must be UPPER CASE.
+	Codes = table.freeze({
+		SOLD = table.freeze({ Cash = 5000 }),
+		VAULT = table.freeze({ VaultKey = 1 }),
+		XRAY = table.freeze({ XRay = 2 }),
+	}) :: { [string]: Reward },
 })

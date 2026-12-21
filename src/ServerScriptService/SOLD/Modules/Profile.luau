@@ -1,5 +1,5 @@
 --!strict
--- Player profiles: load/save (DataStore SOLD_v3, key p_<userId>), live state, and the public mirror
+-- Player profiles (V = 4, migrated in place): load/save (DataStore SOLD_v3, key p_<userId>), live state, and the public mirror
 -- (player attributes, leaderstats, the owner's `Profile` snapshot remote).
 --
 -- Saving rules:
@@ -183,6 +183,8 @@ local function save(player: Player, release: boolean): boolean
 				return nil -- another server took the profile over; don't clobber it
 			end
 			local out: any = table.clone(d)
+			out.Session = nil -- per-server session state is never saved
+			out.LastSeen = os.time() -- offline earnings are counted from here
 			out.Lock = if release then nil else { Job = JOB, Time = os.time() }
 			return out
 		end)

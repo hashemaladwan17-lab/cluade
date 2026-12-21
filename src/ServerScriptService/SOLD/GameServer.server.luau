@@ -1,12 +1,14 @@
 --!strict
 -- SOLD! game server: one auction at a time at a random storage unit.
 -- Intermission -> Peek -> Bidding -> (PASSED | Opening) -> Closing, forever.
+-- v4 (docs/V4_PLAN.md): unit sizes, the Mega Vault, book sets, retention (daily, gifts, offline, friends, codes).
 -- v3: finds become collectibles in the winner's inventory (with a rolled mutation), shown on their
 -- showroom pedestals where they earn cash every second; cash buys gadgets and pedestals.
 -- Contract: docs/V2_PLAN.md + docs/V3_PROGRESSION.md (remotes under ReplicatedStorage.SOLD.Remotes,
 -- state attributes on ReplicatedStorage.SOLD.AuctionState). The server is authoritative for every number.
 
 local CollectionService = game:GetService("CollectionService")
+local MessagingService = game:GetService("MessagingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -57,6 +59,9 @@ local Action = ensure(Remotes, "RemoteFunction", "Action") :: RemoteFunction
 local ProfileRemote = ensure(Remotes, "RemoteEvent", "Profile") :: RemoteEvent
 local PeekInfo = ensure(Remotes, "RemoteEvent", "PeekInfo") :: RemoteEvent
 local Income = ensure(Remotes, "RemoteEvent", "Income") :: RemoteEvent
+local VaultRemote = ensure(Remotes, "RemoteEvent", "Vault") :: RemoteEvent
+local Announce = ensure(Remotes, "RemoteEvent", "Announce") :: RemoteEvent
+local Welcome = ensure(Remotes, "RemoteEvent", "Welcome") :: RemoteEvent
 local State = ensure(SOLD, "Folder", "AuctionState")
 
 local LootFolder = ensure(workspace, "Folder", "SOLD_Loot")
@@ -71,6 +76,7 @@ end
 
 local function resetState()
 	set("UnitId", "")
+	set("UnitSize", "")
 	set("Opening", 0)
 	set("HighBid", 0)
 	set("HighBidder", "")
@@ -130,8 +136,10 @@ type Unit = {
 	Barrier: BasePart,
 	Interior: BasePart,
 	Front: BasePart,
+	Size: string, -- a Config.Sizes key
 }
 
+local rng = Random.new()
 local doorClosed: { [BasePart]: CFrame } = {} -- first-seen (closed) door CFrame
 local recent: { string } = {}
 
@@ -144,6 +152,7 @@ local function readUnit(inst: Instance): Unit?
 		return nil
 	end
 	local id = inst:GetAttribute("UnitId")
+	local size = inst:GetAttribute("Size")
 	doorClosed[door] = doorClosed[door] or door.CFrame
 	return {
 		Model = inst,
@@ -152,6 +161,7 @@ local function readUnit(inst: Instance): Unit?
 		Barrier = barrier,
 		Interior = interior,
 		Front = front,
+		Size = if type(size) == "string" and Config.Sizes[size] then size else "Medium",
 	}
 end
 
@@ -185,7 +195,28 @@ local function pickUnit(): Unit?
 		end
 	end
 	local pool = if #fresh > 0 then fresh else all
-	local u = pool[math.random(1, #pool)]
+	-- size first (by Weight, among sizes in the pool), then a unit of that size
+	local bySize: { [string]: { Unit } } = {}
+	local total = 0
+	for _, cand in pool do
+		if not bySize[cand.Size] then
+			bySize[cand.Size] = {}
+			total += Config.Sizes[cand.Size].Weight
+		end
+		table.insert(bySize[cand.Size], cand)
+	end
+	local r = rng:NextNumber() * total
+	local sized = pool
+	for _, name in Config.SizeOrder do
+		if bySize[name] then
+			sized = bySize[name]
+			r -= Config.Sizes[name].Weight
+			if r < 0 then
+				break
+			end
+		end
+	end
+	local u = sized[rng:NextInteger(1, #sized)]
 	table.insert(recent, u.Id)
 	if #recent > 10 then
 		table.remove(recent, 1)
@@ -206,7 +237,6 @@ end
 -- Current auction
 ----------------------------------------------------------------------------------------------------
 
-local rng = Random.new()
 local unit: Unit? = nil
 local containers: { Model } = {}
 local rolls: { [Model]: Loot.Roll } = {} -- secret until opened
@@ -284,6 +314,44 @@ local function allOpened(): boolean
 	return true
 end
 
+-- Big-find announcements: Legendary+ to this server, Mythic+ to every server (MessagingService).
+local ANNOUNCE_TOPIC = "SOLD_Announce"
+local function announceFind(p: Player, roll: Loot.Roll, mut: string)
+	local r = Items.Rarity[roll.Rarity]
+	if not r or r.Order < Items.Rarity.Legendary.Order then
+		return
+	end
+	local payload = { Kind = "Find", Name = p.DisplayName, ItemId = roll.ItemId, ItemName = roll.Name, Rarity = roll.Rarity, Value = roll.Value, Mutation = mut, Global = false }
+	Announce:FireAllClients(payload)
+	if r.Order >= Items.Rarity.Mythic.Order then
+		task.spawn(pcall, function()
+			MessagingService:PublishAsync(ANNOUNCE_TOPIC, { Job = game.JobId, Name = p.DisplayName, ItemId = roll.ItemId, Value = roll.Value, Mutation = mut })
+		end)
+	end
+end
+
+-- Rewards any book set this profile just completed (notice + server announcement).
+local function checkSets(p: Player, d: Collection.Data)
+	for _, set in Collection.completeSets(d) do
+		local label = Items.Sets[set].Label
+		notify(p, "Won", string.format("SET COMPLETE: %s! +%d%% income and a Vault Key!", label, math.floor(Config.Progression.SetBonus * 100 + 0.5)))
+		Announce:FireAllClients({ Kind = "Set", Name = p.DisplayName, Set = set, SetName = label, Global = false })
+	end
+end
+
+-- A find for a player: into the Bag (auto-sells when full), announcements, set rewards.
+-- Returns the new uid, or "" when it auto-sold.
+local function creditFind(p: Player, d: Collection.Data, roll: Loot.Roll, mut: string): string
+	local uid = Collection.addFind(d, roll.ItemId, mut, roll.Value)
+	if not uid then
+		notify(p, "Info", string.format("Inventory full! %s auto-sold for %s.", roll.Name, Format.money(roll.Value)))
+	end
+	announceFind(p, roll, mut)
+	checkSets(p, d)
+	Profile.changed(p)
+	return uid or ""
+end
+
 -- Opens one container: animation, mutation roll, Reveal to all. When `credit`, the find goes to the
 -- winner's inventory as a collectible (or auto-sells when it's full). Rivals' finds go nowhere.
 local function openContainer(m: Model, credit: boolean)
@@ -302,14 +370,8 @@ local function openContainer(m: Model, credit: boolean)
 	local uid = ""
 	local d = p and Profile.get(p)
 	if p and d then
-		local added = Collection.addFind(d, roll.ItemId, mut, roll.Value)
-		if added then
-			uid = added
-			kept += 1
-		else
-			notify(p, "Info", string.format("Inventory full! %s auto-sold for %s.", roll.Name, Format.money(roll.Value)))
-		end
-		Profile.changed(p)
+		uid = creditFind(p, d, roll, mut)
+		kept += if uid ~= "" then 1 else 0
 	end
 	Reveal:FireAllClients({
 		UnitId = m:GetAttribute("UnitId"),
@@ -363,7 +425,7 @@ local function fillUnit(u: Unit)
 	clearContainers()
 	local kinds: { string } = {}
 	actual = 0
-	for i, slot in Containers.plan(u.Interior.Size, rng) do
+	for i, slot in Containers.plan(u.Interior.Size, rng, u.Size) do
 		local m = Containers.build(slot, u.Interior, u.Id, i, rng, LootFolder)
 		local roll = Loot.roll(slot.Kind, rng)
 		rolls[m] = roll
@@ -398,6 +460,7 @@ local function intermission(u: Unit)
 	resetState()
 	bid, rivals, winnerId, winnerName, paid, found, kept, best = nil, {}, 0, "", 0, 0, 0, nil
 	set("UnitId", u.Id)
+	set("UnitSize", u.Size)
 	setPhase("Intermission")
 	step("fill", function()
 		fillUnit(u)
@@ -405,7 +468,11 @@ local function intermission(u: Unit)
 	local opening = Loot.openingBid(expected, rng)
 	set("Opening", opening)
 	set("NextBid", opening)
-	notify(nil, "Info", string.format("Next auction: Unit %s. Head over for a peek!", u.Id))
+	if u.Size == "Large" then
+		notify(nil, "Info", string.format("BIG ONE! A LARGE unit is up next at %s!", u.Id))
+	else
+		notify(nil, "Info", string.format("Next auction: Unit %s. Head over for a peek!", u.Id))
+	end
 	runTimer(Config.Phases.Intermission)
 end
 
@@ -707,6 +774,62 @@ local ACTIONS: { [string]: (Player, Collection.Data, { [string]: any }) -> (bool
 		end
 		return Collection.buy(d, id)
 	end,
+	-- v4
+	OpenVault = function(player, d)
+		local t = os.clock()
+		if t - d.Session.LastVault < Config.Vault.Cooldown then
+			return false, "The vault is still opening!"
+		end
+		if d.VaultKeys < 1 then
+			return false, "You need a Vault Key."
+		end
+		d.Session.LastVault = t
+		d.VaultKeys -= 1
+		local lucky = Gadgets.lucky(player)
+		local out = {}
+		for _ = 1, Config.Vault.Rolls do
+			local base = Loot.rollOdds(Config.Vault.Odds, rng)
+			local mut, mult = Collection.rollMutation(rng, lucky)
+			local roll: Loot.Roll = { ItemId = base.ItemId, Name = base.Name, Rarity = base.Rarity, Value = base.Value * mult }
+			local uid = creditFind(player, d, roll, mut)
+			table.insert(out, { Uid = uid, ItemId = roll.ItemId, Name = roll.Name, Rarity = roll.Rarity, Value = roll.Value, Mutation = mut })
+		end
+		VaultRemote:FireClient(player, { Rolls = out })
+		for _, vault in CollectionService:GetTagged("SOLD_Vault") do
+			vault:SetAttribute("OpenedBy", player.DisplayName)
+			vault:SetAttribute("OpenedAt", os.time())
+		end
+		return true, nil
+	end,
+	ClaimDaily = function(player, d)
+		local ok, err, day = Collection.claimDaily(d, Collection.today())
+		if ok then
+			notify(player, "Info", string.format("Day %d reward claimed! Come back tomorrow.", day or 0))
+		end
+		return ok, err
+	end,
+	ClaimGift = function(player, d, args)
+		local tier = tonumber(args.Tier)
+		if not tier or tier ~= math.floor(tier) then
+			return false, "Bad request."
+		end
+		local ok, err = Collection.claimGift(d, tier, os.time())
+		if ok then
+			notify(player, "Info", "Gift claimed!")
+		end
+		return ok, err
+	end,
+	Redeem = function(player, d, args)
+		local code = str(args.Code)
+		if not code then
+			return false, "Type a code first."
+		end
+		local ok, err, name = Collection.redeem(d, code)
+		if ok then
+			notify(player, "Info", string.format("Code %s redeemed!", name or ""))
+		end
+		return ok, err
+	end,
 }
 
 Action.OnServerInvoke = function(player: Player, action: any, args: any): { ok: boolean, err: string? }
@@ -757,7 +880,108 @@ Showroom.start(Income)
 Gadgets.start(PeekInfo)
 Monetization.start(notify)
 Leaderboard.start()
+-- Offline earnings since the last save; d.LastSeen moves to now so it is never paid twice.
+local function welcomeBack(player: Player, d: Collection.Data)
+	local away, amount = Collection.offline(d, os.time())
+	d.LastSeen = os.time()
+	if amount > 0 then
+		d.Cash += amount
+		Welcome:FireClient(player, { Away = away, Amount = amount })
+	end
+end
+
+-- Friends boost: +FriendBoost income per friend in the server (cached IsFriendsWith per pair).
+local friendCache: { [Player]: { [number]: boolean } } = {}
+local function isFriend(a: Player, b: Player): boolean
+	local cache = friendCache[a]
+	if not cache then
+		cache = {}
+		friendCache[a] = cache
+	end
+	if cache[b.UserId] == nil then
+		local ok, yes = pcall(function()
+			return a:IsFriendsWith(b.UserId)
+		end)
+		cache[b.UserId] = ok and yes == true
+	end
+	return cache[b.UserId]
+end
+
+local function refreshFriends(leaving: Player?)
+	local R = Config.Retention
+	for _, p in Players:GetPlayers() do
+		if p == leaving then
+			continue
+		end
+		local n = 0
+		for _, o in Players:GetPlayers() do
+			if o ~= p and o ~= leaving and isFriend(p, o) then
+				n += 1
+			end
+		end
+		local boost = math.min(n * R.FriendBoost, R.FriendBoostMax)
+		if p.Parent and p:GetAttribute("FriendBoost") ~= boost then
+			p:SetAttribute("FriendBoost", boost)
+			local d = Profile.get(p)
+			if d then
+				d.Session.Friend = boost
+				Profile.changed(p)
+			end
+		end
+	end
+end
+for _, p in Players:GetPlayers() do
+	p:SetAttribute("FriendBoost", 0)
+end
+task.spawn(refreshFriends)
+Players.PlayerAdded:Connect(function(p)
+	p:SetAttribute("FriendBoost", 0)
+	refreshFriends()
+end)
+Players.PlayerRemoving:Connect(function(p)
+	friendCache[p] = nil
+	refreshFriends(p)
+end)
+
+-- Mythic/Secret finds from other servers
+task.spawn(function()
+	local ok, err = pcall(function()
+		MessagingService:SubscribeAsync(ANNOUNCE_TOPIC, function(msg)
+			local m = msg.Data
+			if type(m) ~= "table" or m.Job == game.JobId then
+				return
+			end
+			local def = Items.get(tostring(m.ItemId))
+			if not def or Items.Rarity[def.Rarity].Order < Items.Rarity.Mythic.Order then
+				return
+			end
+			local mut = if type(m.Mutation) == "string" and Items.Mutations[m.Mutation] then m.Mutation else "None"
+			Announce:FireAllClients({
+				Kind = "Find",
+				Name = string.sub(tostring(m.Name), 1, 40),
+				ItemId = def.Id,
+				ItemName = def.Name,
+				Rarity = def.Rarity,
+				Value = math.max(0, math.floor(tonumber(m.Value) or 0)),
+				Mutation = mut,
+				Global = true,
+			})
+		end)
+	end)
+	if not ok then
+		warn("[SOLD] cross-server announcements off:", err)
+	end
+end)
+
 Profile.onLoaded(function(player)
+	local d = Profile.get(player)
+	if d then
+		d.Session.Friend = (player:GetAttribute("FriendBoost") :: number?) or 0
+		checkSets(player, d) -- older saves may already hold a full set
+		welcomeBack(player, d)
+		Profile.changed(player)
+	end
+
 	if not Profile.canSave(player) and not IS_STUDIO then
 		notify(player, "Error", "Couldn't load your save. Progress this session won't be saved; rejoin to retry.")
 	end
@@ -849,9 +1073,8 @@ if IS_STUDIO then
 				end
 			end
 			local value = math.floor(tonumber(args.Value) or (def.Min + def.Max) / 2) * mult
-			local uid = Collection.addFind(d, def.Id, mut, value)
-			Profile.changed(p)
-			return { ok = true, uid = uid, value = value, autoSold = uid == nil }
+			local uid = creditFind(p :: Player, d :: Collection.Data, { ItemId = def.Id, Name = def.Name, Rarity = def.Rarity, Value = value }, mut)
+			return { ok = true, uid = uid, value = value, autoSold = uid == "" }
 		elseif cmd == "profile" then
 			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)
 			local d = p and Profile.get(p)
@@ -882,6 +1105,35 @@ if IS_STUDIO then
 				return { ok = ok, reason = err }
 			end
 			return { ok = false, reason = "unknown id" }
+		elseif cmd == "keys" or cmd == "away" or cmd == "daily" or cmd == "session" or cmd == "secret" then
+			-- v4: keys {UserId, Count} | away {UserId, Seconds} | daily {UserId, Day} | session {UserId, Minutes} | secret {UserId}
+			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)
+			local d = p and Profile.get(p)
+			if not (p and d) then
+				return { ok = false, reason = "no loaded player" }
+			end
+			local res: { [string]: any } = { ok = true }
+			if cmd == "keys" then
+				d.VaultKeys = math.max(0, math.floor(tonumber(args.Count) or 0))
+			elseif cmd == "away" then
+				d.LastSeen = os.time() - math.max(0, tonumber(args.Seconds) or 0)
+				local before = d.Cash
+				welcomeBack(p, d)
+				res.amount = d.Cash - before
+			elseif cmd == "daily" then
+				local day = math.clamp(math.floor(tonumber(args.Day) or 1), 1, #Config.Retention.Daily)
+				d.Daily = { Day = day - 1, Last = Collection.today() - 1 } -- makes `day` claimable now
+			elseif cmd == "session" then
+				d.Session.Start -= math.floor((tonumber(args.Minutes) or 0) * 60)
+			else
+				local pool = Items.ofRarity("Secret")
+				local def = pool[rng:NextInteger(1, #pool)]
+				local roll: Loot.Roll = { ItemId = def.Id, Name = def.Name, Rarity = def.Rarity, Value = def.Min }
+				res.uid = creditFind(p, d, roll, "None")
+				res.itemId = def.Id
+			end
+			Profile.changed(p)
+			return res
 		end
 		return { ok = false, reason = "unknown command" }
 	end

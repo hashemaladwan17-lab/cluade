@@ -41,8 +41,8 @@ return function(Kit, root)
 		end
 	end
 	dashes("X", -112, -124, 124, C.LaneYellow) -- lane A
-	dashes("Z", -112, -98, 70, C.LaneYellow) -- lane B
-	dashes("Z", 112, -98, 70, C.LaneYellow) -- lane C
+	dashes("Z", -116, -98, 70, C.LaneYellow) -- lane B (between B aprons at x -124 and the Large D block back at -108.6)
+	dashes("Z", 116, -98, 70, C.LaneYellow) -- lane C
 	dashes("X", 80, -120, -16, C.LaneYellow) -- cross lane west
 	dashes("X", 80, 16, 120, C.LaneYellow) -- cross lane east
 	-- zebra crossings into the plaza / entrance

@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Client = ReplicatedStorage:WaitForChild("SOLD"):WaitForChild("Client")
 
 -- Audio first so the others can play sounds straight away.
-for _, name in { "Audio", "Hud", "Marker", "Reveal", "Prompts", "Boards", "Menus", "Gadgets", "Showroom" } do
+for _, name in { "Audio", "Hud", "Marker", "Reveal", "Prompts", "Boards", "Menus", "Gadgets", "Showroom", "Retention" } do
 	task.spawn(function()
 		local ok, err = pcall(function()
 			require(Client:WaitForChild(name) :: ModuleScript).start()

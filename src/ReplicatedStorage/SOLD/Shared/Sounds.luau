@@ -51,6 +51,9 @@ local Sfx: { [string]: Sound } = {
 	RevealRare = { Id = id("9126073011"), Volume = 0.75, Len = 2.5 }, -- PSE sparkle chime
 	RevealEpic = { Id = id("1840076509"), Volume = 0.8, Len = 2.25 }, -- APM "Through the Roof (sting)"
 	RevealLegendary = { Id = id("1839881844"), Volume = 0.9, Len = 5.42 }, -- APM "Spinning Around (b)" fanfare
+	RevealMythic = { Id = id("1839881844"), Volume = 1, Pitch = 0.9, Len = 5.42 }, -- APM fanfare, lower and bigger
+	RevealSecret = { Id = id("1840076509"), Volume = 1, Pitch = 0.6, Len = 2.25 }, -- APM sting slowed right down: eerie
+	Boom = { Id = builtin("bass"), Volume = 0.9, Pitch = 0.45, Len = 1.01 }, -- low hit under Mythic/Secret
 	Cheer = { Id = id("9112766176"), Volume = 0.55, MaxDuration = 5, Len = 41.49 }, -- PSE crowd cheer + applause (trimmed)
 
 	-- money
@@ -62,6 +65,10 @@ local Sfx: { [string]: Sound } = {
 	Buy = { Id = id("9113728042"), Volume = 0.6, Len = 2.11 }, -- PSE register drawer
 	Sell = { Id = builtin("swoosh"), Volume = 0.5, Pitch = 1.3, Len = 0.43 }, -- cash-up register plays from the HUD
 	Display = { Id = id("9126073011"), Volume = 0.6, Pitch = 1.2, Len = 2.5 }, -- PSE sparkle chime
+	-- v4 vault / retention (ids reused from the verified ones above)
+	VaultDoor = { Id = id("9125689476"), Volume = 0.9, Pitch = 0.6, Len = 2.85 }, -- PSE metal rattle, slowed: heavy door
+	CardFlip = { Id = builtin("swoosh"), Volume = 0.5, Pitch = 1.6, Len = 0.43 },
+	Reward = { Id = id("9046893107"), Volume = 0.7, Len = 4.34 }, -- APM "Cheerful Chore - Sting 1"
 	Gadget = { Id = id("9126073001"), Volume = 0.55, Pitch = 0.85, Len = 1.16 }, -- PSE sparkle ding, lower
 }
 

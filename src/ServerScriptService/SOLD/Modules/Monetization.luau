@@ -6,6 +6,7 @@
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local RunService = game:GetService("RunService")
 local Config = require(game:GetService("ReplicatedStorage").SOLD.Shared.Config)
 
@@ -115,6 +116,10 @@ function Monetization.request(player: Player, key: string): (boolean, string?)
 	if pass and d.Passes[key] then
 		return false, "You already own that."
 	end
+	-- Vault Keys buy random items: never sold where that's restricted (unknown yet = restricted)
+	if product and product.VaultKey > 0 and player:GetAttribute("PaidRandomRestricted") ~= false then
+		return false, "Vault Keys can't be bought in your region."
+	end
 	local id = (product or pass).Id
 	if id == 0 then
 		if not IS_STUDIO then
@@ -159,6 +164,13 @@ function Monetization.start(notifyFn: (Player, string, string) -> ())
 		vipTag(player)
 	end)
 	local function watch(player: Player)
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return PolicyService:GetPolicyInfoForPlayerAsync(player)
+			end)
+			-- fail closed: if the policy can't be read, keys stay unpurchasable this session
+			player:SetAttribute("PaidRandomRestricted", not ok or (info :: any).ArePaidRandomItemsRestricted == true)
+		end)
 		player.CharacterAdded:Connect(function()
 			task.wait(0.5) -- Head is created with the character, but give the rig a beat to assemble
 			vipTag(player)

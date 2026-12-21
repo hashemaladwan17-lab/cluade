@@ -22,7 +22,7 @@ local PPS = 40 -- pixels per stud
 type Find = { Name: string, Winner: string, Value: number, Rarity: string }
 local topFinds: { Find } = {}
 
-type AuctionView = { phaseChip: Frame, phase: TextLabel, unit: TextLabel, timer: TextLabel, bid: TextLabel, finds: Frame }
+type AuctionView = { phaseChip: Frame, phase: TextLabel, unit: TextLabel, timer: TextLabel, bid: TextLabel, finds: Frame, size: Frame, sizeLabel: TextLabel, sizeShown: string? }
 type LeaderView = { rows: Frame, made: { { [string]: any } }? }
 type GlobalEntry = { Name: string, Worth: number, UserId: number? }
 
@@ -64,12 +64,14 @@ local function buildAuction(part: BasePart, pg: PlayerGui)
 	local phase = new("TextLabel", { Size = UDim2.fromScale(1, 1), Text = "NEXT UP", FontFace = F.Head, TextSize = 34, TextColor3 = C.White, Parent = phaseChip })
 	local timer = new("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 14), Size = UDim2.fromOffset(200, 64), Text = "00:00", FontFace = F.Head, TextSize = 60, TextXAlignment = Enum.TextXAlignment.Right, Parent = left })
 	local unit = new("TextLabel", { Position = UDim2.fromOffset(20, 90), Size = UDim2.new(1, -40, 0, 90), Text = "UNIT —", FontFace = F.Head, TextSize = 84, TextXAlignment = Enum.TextXAlignment.Left, Parent = left })
-	local bid = new("TextLabel", { Position = UDim2.fromOffset(20, 186), Size = UDim2.new(1, -40, 1, -200), Text = "", FontFace = F.Heavy, TextSize = 34, TextColor3 = C.Sub, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = left })
+	local size = new("Frame", { Position = UDim2.fromOffset(20, 182), Size = UDim2.fromOffset(0, 48), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.Sky, Visible = false, Parent = left }, { Ui.corner(), Ui.pad(18, 0, 18, 0) })
+	local sizeLabel = new("TextLabel", { Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.Head, TextSize = 34, TextColor3 = C.White, Parent = size })
+	local bid = new("TextLabel", { Position = UDim2.fromOffset(20, 240), Size = UDim2.new(1, -40, 1, -250), Text = "", FontFace = F.Heavy, TextSize = 34, TextColor3 = C.Sub, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = left })
 
 	local right = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 134), Size = UDim2.new(0.5, -36, 1, -158), BackgroundColor3 = C.White, Parent = g }, { Ui.corner(28) })
 	new("TextLabel", { Position = UDim2.fromOffset(20, 12), Size = UDim2.new(1, -40, 0, 50), Text = "TOP FINDS TODAY", FontFace = F.Head, TextSize = 40, TextColor3 = C.Sun, TextXAlignment = Enum.TextXAlignment.Left, Parent = right }, { Ui.textStroke(Ui.darken(C.Sun, 0.4), 2) })
 	local finds = new("Frame", { Position = UDim2.fromOffset(20, 70), Size = UDim2.new(1, -40, 1, -84), BackgroundTransparency = 1, Parent = right }, { Ui.list(Enum.FillDirection.Vertical, 8, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Top) })
-	auctionViews[part] = { phaseChip = phaseChip, phase = phase, unit = unit, timer = timer, bid = bid, finds = finds }
+	auctionViews[part] = { phaseChip = phaseChip, phase = phase, unit = unit, timer = timer, bid = bid, finds = finds, size = size, sizeLabel = sizeLabel }
 end
 
 local function paintFinds(v: AuctionView)
@@ -100,6 +102,17 @@ local function paintAuction(v: AuctionView)
 	v.phase.Text = acc.Label
 	v.unit.Text = "UNIT " .. tostring(Net.get("UnitId") or "—")
 	v.timer.Text = Format.clock(Net.timeLeft())
+	-- size chip: only touch it when it changes (SurfaceGui redraws are slow)
+	local sz = if Net.get("UnitId") then Net.unitSize() else nil
+	if sz ~= v.sizeShown then
+		v.sizeShown = sz
+		local sacc = sz and Ui.Size[sz]
+		v.size.Visible = sacc ~= nil
+		if sacc then
+			v.size.BackgroundColor3 = sacc.Color
+			v.sizeLabel.Text = if sz == "Large" then "LARGE UNIT!" else sacc.Label .. " UNIT"
+		end
+	end
 	local high = Net.get("HighBid") or 0
 	if phase == "Opening" or (phase == "Closing" and Net.get("Winner")) then
 		v.bid.Text = string.format("SOLD to %s for %s", tostring(Net.get("Winner") or "?"), Format.money(Net.get("Paid") or 0))

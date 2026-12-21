@@ -40,7 +40,7 @@ local function artFor(itemId: string): string
 	return itemId
 end
 
-local REVEAL_SFX = { Common = "RevealCommon", Uncommon = "RevealUncommon", Rare = "RevealRare", Epic = "RevealEpic", Legendary = "RevealLegendary" }
+local REVEAL_SFX = { Common = "RevealCommon", Uncommon = "RevealUncommon", Rare = "RevealRare", Epic = "RevealEpic", Legendary = "RevealLegendary", Mythic = "RevealMythic", Secret = "RevealSecret" }
 local OPEN_SFX = { Box = "BoxOpen", Tote = "BoxOpen", Sheet = "BoxOpen", Crate = "CrateOpen", Trunk = "CrateOpen", Safe = "CrateOpen" }
 
 local live: { () -> () } = {} -- cleanup fns, oldest first
@@ -209,7 +209,7 @@ local function play(data: { [string]: any })
 			CanTouch = false,
 			CastShadow = false,
 			Material = Enum.Material.Neon,
-			Color = acc.Color,
+			Color = if rarity == "Secret" then C.White else acc.Color,
 			Transparency = 0.55,
 			Size = Vector3.new(40, 3, 3),
 			CFrame = CFrame.new(pos + Vector3.new(0, 20, 0)) * CFrame.Angles(0, 0, math.rad(90)),
@@ -224,6 +224,9 @@ local function play(data: { [string]: any })
 		Audio.playAt(REVEAL_SFX[rarity] or "RevealCommon", pos, { volume = 1.2 })
 		if tier >= 5 then
 			Audio.play("Cheer")
+		end
+		if tier >= 6 then
+			Audio.play("Boom")
 		end
 	end)
 	if tier >= 3 or mutAcc then
