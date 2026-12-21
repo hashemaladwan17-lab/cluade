@@ -274,6 +274,7 @@ end
 ---------------------------------------------------------------- the reveal
 local revealGui: ScreenGui? = nil
 local revealing = false
+local pendingRolls: { any }? = nil -- a reveal that arrived mid-reveal; shown next so no key is spent unseen
 
 local function screenShake(target: GuiObject, power: number, time: number)
 	local base = target.Position
@@ -402,6 +403,7 @@ end
 
 local function playReveal(rolls: { any })
 	if revealing then
+		pendingRolls = rolls
 		return
 	end
 	revealing = true
@@ -497,6 +499,11 @@ local function playReveal(rolls: { any })
 		task.delay(0.27, function()
 			root:Destroy()
 			revealing = false
+			local nextRolls = pendingRolls
+			pendingRolls = nil
+			if nextRolls then
+				task.spawn(playReveal, nextRolls)
+			end
 		end)
 	end
 	done.Activated:Connect(function()
