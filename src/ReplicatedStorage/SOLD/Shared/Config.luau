@@ -122,8 +122,8 @@ return table.freeze({
 	-- Every item is worth Mult x, and with chance Lucky it is rolled twice keeping the better one.
 	-- Only players with that rank can bid (rivals always can).
 	Stakes = table.freeze({
-		Gold = table.freeze({ Label = "GOLD", Rank = 4, Chance = 0.35, Mult = 3, Lucky = 0.35 }),
-		Diamond = table.freeze({ Label = "DIAMOND", Rank = 7, Chance = 0.25, Mult = 10, Lucky = 0.6 }),
+		Gold = table.freeze({ Label = "GOLD", Rank = 4, Chance = 0.35, Mult = 5, Lucky = 0.35 }),
+		Diamond = table.freeze({ Label = "DIAMOND", Rank = 7, Chance = 0.25, Mult = 25, Lucky = 0.6 }),
 	}),
 	StakesOrder = table.freeze({ "Diamond", "Gold" }), -- checked first to last
 

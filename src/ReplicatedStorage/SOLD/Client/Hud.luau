@@ -48,7 +48,7 @@ local pill: { holder: Frame, badge: Frame, phase: TextLabel, unit: TextLabel, ti
 local sizePulse: Tween? = nil
 
 local function buildPill()
-	local holder, body = Ui.card({ Name = "StatusPill", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(440, 62), Parent = gui }, 31)
+	local holder, body = Ui.card({ Name = "StatusPill", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(470, 62), Parent = gui }, 31)
 	Ui.stroke(C.Line, 0, 3).Parent = body
 	local badge = new("Frame", { Name = "Badge", BackgroundColor3 = C.Sky, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(0, 140, 1, -12), Parent = body }, { Ui.corner() })
 	local phase = label({ Size = UDim2.fromScale(1, 1), Text = "NEXT UP", FontFace = F.Head, TextSize = 24, TextColor3 = C.White, Parent = badge })
@@ -79,7 +79,7 @@ local function paintPill()
 	local st = if id and type(stakes) == "string" then (Config :: any).Stakes[stakes] else nil
 	if sacc then
 		pill.size.BackgroundColor3 = if st then (if stakes == "Diamond" then Color3.fromRGB(40, 190, 235) else Color3.fromRGB(235, 165, 20)) else sacc.Color
-		pill.sizeLabel.Text = if st then st.Label .. " " .. sacc.Label else sacc.Label
+		pill.sizeLabel.Text = if st then st.Label else sacc.Label
 		if sz == "Large" or st then
 			local sc = Ui.scaler(pill.size)
 			sc.Scale = 1
