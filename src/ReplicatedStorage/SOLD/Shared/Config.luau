@@ -75,13 +75,13 @@ return table.freeze({
 	-- Robux. Id 0 = not created yet: in Studio a purchase request is granted directly for testing.
 	-- Robux is the display price; the real price is whatever is set on Roblox.
 	Products = table.freeze({
-		XRay1 = table.freeze({ Id = 0, Robux = 25, Name = "1 X-Ray", XRay = 1, Cash = 0 }),
-		XRay5 = table.freeze({ Id = 0, Robux = 99, Name = "5 X-Rays", XRay = 5, Cash = 0 }),
-		Cash25k = table.freeze({ Id = 0, Robux = 49, Name = "$25,000", XRay = 0, Cash = 25000 }),
-		Cash150k = table.freeze({ Id = 0, Robux = 199, Name = "$150,000", XRay = 0, Cash = 150000 }),
+		XRay1 = table.freeze({ Id = 3749117161, Robux = 25, Name = "1 X-Ray", XRay = 1, Cash = 0 }),
+		XRay5 = table.freeze({ Id = 3749117321, Robux = 99, Name = "5 X-Rays", XRay = 5, Cash = 0 }),
+		Cash25k = table.freeze({ Id = 3749117329, Robux = 49, Name = "$25,000", XRay = 0, Cash = 25000 }),
+		Cash150k = table.freeze({ Id = 3749117344, Robux = 199, Name = "$150,000", XRay = 0, Cash = 150000 }),
 	}) :: { [string]: Product },
 	Passes = table.freeze({
-		DoubleCash = table.freeze({ Id = 0, Robux = 249, Name = "2x Cash", Desc = "Double showroom income." }),
-		VIP = table.freeze({ Id = 0, Robux = 199, Name = "VIP", Desc = "+4 pedestals and a gold name tag." }),
+		DoubleCash = table.freeze({ Id = 2130449804, Robux = 249, Name = "2x Cash", Desc = "Double showroom income." }),
+		VIP = table.freeze({ Id = 2132591110, Robux = 199, Name = "VIP", Desc = "+4 pedestals and a gold name tag." }),
 	}) :: { [string]: Pass },
 })
