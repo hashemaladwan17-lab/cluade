@@ -98,6 +98,35 @@ return table.freeze({
 		VIP = table.freeze({ Id = 2132591110, Robux = 199, Name = "VIP", Desc = "+4 pedestals and a gold name tag." }),
 	}) :: { [string]: Pass },
 
+	-- v5 money sinks (docs/V5_RANKS.md). Rank n (1-based) costs Cost * (1 + Rebirths) cash and needs Need
+	-- distinct items in the Collection Book. Income = base * (1 + ... + RankBonus*(Rank-1) + Showroom bonus)
+	-- * (1 + RebirthBonus*Rebirths) * DoubleCash.
+	Ranks = table.freeze({
+		table.freeze({ Name = "Rookie", Cost = 0, Need = 0 }),
+		table.freeze({ Name = "Picker", Cost = 25000, Need = 5 }),
+		table.freeze({ Name = "Hustler", Cost = 80000, Need = 10 }),
+		table.freeze({ Name = "Dealer", Cost = 250000, Need = 16 }),
+		table.freeze({ Name = "Broker", Cost = 700000, Need = 22 }),
+		table.freeze({ Name = "Appraiser", Cost = 2000000, Need = 30 }),
+		table.freeze({ Name = "Tycoon", Cost = 6000000, Need = 38 }),
+		table.freeze({ Name = "Mogul", Cost = 18000000, Need = 48 }),
+		table.freeze({ Name = "Baron", Cost = 50000000, Need = 58 }),
+		table.freeze({ Name = "Kingpin", Cost = 150000000, Need = 70 }),
+	}),
+	RankBonus = 0.1, -- +10% income per rank above Rookie
+	-- Rebirth: at max rank, pay Base * Growth^Rebirths. Cash and rank reset; items, book, gadgets, keys stay.
+	Rebirth = table.freeze({ Base = 250000000, Growth = 3, Bonus = 0.5, Keys = 3, StartCash = 25000 }),
+	-- Showroom upgrade levels: +Bonus income each, price Base * Growth^level. Kept on rebirth.
+	ShowroomUp = table.freeze({ Max = 10, Base = 100000, Growth = 2.4, Bonus = 0.2 }),
+	-- High-stakes auctions. Picked at intermission when someone in the server has Rank >= Rank.
+	-- Every item is worth Mult x, and with chance Lucky it is rolled twice keeping the better one.
+	-- Only players with that rank can bid (rivals always can).
+	Stakes = table.freeze({
+		Gold = table.freeze({ Label = "GOLD", Rank = 4, Chance = 0.35, Mult = 3, Lucky = 0.35 }),
+		Diamond = table.freeze({ Label = "DIAMOND", Rank = 7, Chance = 0.25, Mult = 10, Lucky = 0.6 }),
+	}),
+	StakesOrder = table.freeze({ "Diamond", "Gold" }), -- checked first to last
+
 	-- v4 Mega Vault: 1 Vault Key = Rolls items rolled with Odds (percent, sums to 100). Shown to players before buying.
 	Vault = table.freeze({
 		Rolls = 6,

@@ -38,6 +38,10 @@ export type Data = {
 	Daily: { Day: number, Last: number }, -- last claimed streak day (1..7) and its UTC day number
 	Codes: { [string]: boolean },
 	SetsDone: { [string]: boolean },
+	-- v5
+	Rank: number, -- 1..#Config.Ranks
+	Rebirths: number,
+	ShowroomLv: number,
 	-- this server's session only; Profile.save strips it
 	Session: { Start: number, Gifts: { [number]: boolean }, Friend: number, LastVault: number },
 }
@@ -72,6 +76,9 @@ function Collection.default(): Data
 		Daily = { Day = 0, Last = 0 },
 		Codes = {},
 		SetsDone = {},
+		Rank = 1,
+		Rebirths = 0,
+		ShowroomLv = 0,
 		Session = { Start = os.time(), Gifts = {}, Friend = 0, LastVault = 0 },
 	}
 end
@@ -96,6 +103,9 @@ function Collection.normalize(raw: any): Data
 	d.Extra = math.min(int(raw.Extra, 0), P.MaxSlots - P.BaseSlots)
 	d.VaultKeys = int(raw.VaultKeys, 0)
 	d.LastSeen = int(raw.LastSeen, 0)
+	d.Rank = math.clamp(int(raw.Rank, 1), 1, #Config.Ranks)
+	d.Rebirths = int(raw.Rebirths, 0)
+	d.ShowroomLv = math.min(int(raw.ShowroomLv, 0), Config.ShowroomUp.Max)
 	if type(raw.Daily) == "table" then
 		d.Daily = { Day = math.min(int(raw.Daily.Day, 0), #R.Daily), Last = int(raw.Daily.Last, 0) }
 	end
@@ -217,7 +227,75 @@ end
 
 function Collection.multiplier(d: Data): number
 	local add = P.IndexBonus * Collection.discovered(d) + P.SetBonus * Collection.setCount(d) + d.Session.Friend
-	return (1 + add) * (if d.Passes.DoubleCash then P.DoubleCashMult else 1)
+		+ Config.RankBonus * (d.Rank - 1) + Config.ShowroomUp.Bonus * d.ShowroomLv
+	local reb = 1 + Config.Rebirth.Bonus * d.Rebirths
+	return (1 + add) * reb * (if d.Passes.DoubleCash then P.DoubleCashMult else 1)
+end
+
+----------------------------------------------------------------------------------------------------
+-- v5 ranks, rebirth, showroom upgrades
+----------------------------------------------------------------------------------------------------
+
+-- Cash price of the next rank, or nil at max rank.
+function Collection.rankCost(d: Data): number?
+	local nxt = Config.Ranks[d.Rank + 1]
+	return if nxt then nxt.Cost * (1 + d.Rebirths) else nil
+end
+
+function Collection.rebirthCost(d: Data): number
+	return math.floor(Config.Rebirth.Base * Config.Rebirth.Growth ^ d.Rebirths)
+end
+
+function Collection.showroomCost(d: Data): number?
+	if d.ShowroomLv >= Config.ShowroomUp.Max then
+		return nil
+	end
+	return math.floor(Config.ShowroomUp.Base * Config.ShowroomUp.Growth ^ d.ShowroomLv)
+end
+
+function Collection.rankUp(d: Data): (boolean, string?)
+	local cost = Collection.rankCost(d)
+	local nxt = Config.Ranks[d.Rank + 1]
+	if not (cost and nxt) then
+		return false, "You're already the top rank. Time to Rebirth!"
+	end
+	if Collection.discovered(d) < nxt.Need then
+		return false, string.format("Discover %d different items in your Book first.", nxt.Need)
+	end
+	if d.Cash < cost then
+		return false, "Not enough cash."
+	end
+	d.Cash -= cost
+	d.Rank += 1
+	return true, nil
+end
+
+function Collection.rebirth(d: Data): (boolean, string?)
+	if d.Rank < #Config.Ranks then
+		return false, "Reach the top rank first."
+	end
+	local cost = Collection.rebirthCost(d)
+	if d.Cash < cost then
+		return false, "Not enough cash."
+	end
+	d.Rebirths += 1
+	d.Rank = 1
+	d.Cash = Config.Rebirth.StartCash
+	d.VaultKeys += Config.Rebirth.Keys
+	return true, nil
+end
+
+function Collection.upgradeShowroom(d: Data): (boolean, string?)
+	local cost = Collection.showroomCost(d)
+	if not cost then
+		return false, "Your showroom is maxed out!"
+	end
+	if d.Cash < cost then
+		return false, "Not enough cash."
+	end
+	d.Cash -= cost
+	d.ShowroomLv += 1
+	return true, nil
 end
 
 function Collection.incomePerSec(d: Data): number
@@ -519,6 +597,12 @@ function Collection.snapshot(d: Data): { [string]: any }
 		SetCount = Collection.setCount(d),
 		FriendBoost = d.Session.Friend,
 		IncomeMult = Collection.multiplier(d),
+		Rank = d.Rank,
+		Rebirths = d.Rebirths,
+		ShowroomLv = d.ShowroomLv,
+		RankCost = Collection.rankCost(d) or 0,
+		RebirthCost = Collection.rebirthCost(d),
+		ShowroomCost = Collection.showroomCost(d) or 0,
 	}
 end
 

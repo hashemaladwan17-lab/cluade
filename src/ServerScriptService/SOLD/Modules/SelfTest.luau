@@ -420,6 +420,31 @@ do
 	check(v3.V == 4 and v3.VaultKeys == 0 and v3.LastSeen == 0 and v3.Daily.Day == 0 and next(v3.Codes) == nil and v3.Index.Toolbox, "v3 profile migrates")
 	local v4 = Collection.normalize({ V = 4, VaultKeys = 2, LastSeen = 50, Daily = { Day = 3, Last = 9 }, Codes = { SOLD = true }, SetsDone = { Music = true, Bogus = true } })
 	check(v4.VaultKeys == 2 and v4.LastSeen == 50 and v4.Daily.Day == 3 and v4.Codes.SOLD and v4.SetsDone.Music and not v4.SetsDone.Bogus, "v4 fields load")
+	-- v5 ranks, rebirth, showroom upgrades
+	local r = Collection.default()
+	check(r.Rank == 1 and Collection.rankCost(r) == Config.Ranks[2].Cost, "starts Rookie")
+	r.Cash = 10 ^ 12
+	check(not Collection.rankUp(r) and r.Rank == 1, "rank needs book items")
+	for i = 1, 80 do
+		Collection.addFind(r, Items.List[i].Id, "None", 1)
+	end
+	local before = r.Cash
+	check(Collection.rankUp(r) and r.Rank == 2 and r.Cash == before - Config.Ranks[2].Cost, "rank up charges")
+	check(not Collection.rebirth(r), "rebirth needs max rank")
+	while Collection.rankUp(r) do end
+	check(r.Rank == #Config.Ranks and Collection.rankCost(r) == nil, "max rank")
+	local keys, held = r.VaultKeys, Collection.count(r)
+	check(Collection.rebirth(r) and r.Rebirths == 1 and r.Rank == 1 and r.Cash == Config.Rebirth.StartCash and r.VaultKeys == keys + Config.Rebirth.Keys and Collection.count(r) == held and held > 0, "rebirth resets cash+rank, keeps items")
+	check(Collection.rankCost(r) == Config.Ranks[2].Cost * 2 and Collection.rebirthCost(r) == Config.Rebirth.Base * Config.Rebirth.Growth, "costs scale per rebirth")
+	r.Cash = 0
+	check(not Collection.upgradeShowroom(r) and r.ShowroomLv == 0, "showroom needs cash")
+	r.Cash = Config.ShowroomUp.Base
+	check(Collection.upgradeShowroom(r) and r.ShowroomLv == 1 and r.Cash == 0, "showroom upgrade")
+	local m = Collection.multiplier(r)
+	local want = (1 + 0.01 * Collection.discovered(r) + Config.ShowroomUp.Bonus) * (1 + Config.Rebirth.Bonus)
+	check(math.abs(m - want) < 1e-9, "rank/showroom/rebirth in multiplier")
+	local v5 = Collection.normalize({ V = 4, Rank = 99, Rebirths = 2, ShowroomLv = 99 })
+	check(v5.Rank == #Config.Ranks and v5.Rebirths == 2 and v5.ShowroomLv == Config.ShowroomUp.Max, "v5 fields load clamped")
 end
 
 return "ok"

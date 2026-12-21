@@ -77,6 +77,7 @@ end
 local function resetState()
 	set("UnitId", "")
 	set("UnitSize", "")
+	set("Stakes", "")
 	set("Opening", 0)
 	set("HighBid", 0)
 	set("HighBidder", "")
@@ -245,6 +246,9 @@ local actual = 0 -- true total of the rolls
 local bid: Bidding.State? = nil
 local rivals: { Rivals.Rival } = {}
 local winnerId = 0
+local stakes = "" -- v5: "", "Gold" or "Diamond" for the current auction
+local stakesGlow: Highlight? = nil
+local forcedStakes: string? = nil -- Studio debug: next auction's stakes
 local winnerName = ""
 local paid = 0
 local found = 0 -- total (mutated) value revealed in this unit
@@ -428,6 +432,16 @@ local function fillUnit(u: Unit)
 	for i, slot in Containers.plan(u.Interior.Size, rng, u.Size) do
 		local m = Containers.build(slot, u.Interior, u.Id, i, rng, LootFolder)
 		local roll = Loot.roll(slot.Kind, rng)
+		local st = Config.Stakes[stakes]
+		if st then
+			if rng:NextNumber() < st.Lucky then
+				local again = Loot.roll(slot.Kind, rng)
+				if again.Value > roll.Value then
+					roll = again
+				end
+			end
+			roll.Value *= st.Mult
+		end
 		rolls[m] = roll
 		actual += roll.Value
 		table.insert(containers, m)
@@ -441,6 +455,56 @@ local function fillUnit(u: Unit)
 		end
 	end
 	expected = Loot.expected(kinds)
+	local st = Config.Stakes[stakes]
+	if st then
+		expected = math.floor(expected * st.Mult * (1 + st.Lucky * 0.3))
+	end
+end
+
+-- v5: the best rank among loaded players decides which high-stakes auctions can come up.
+local function pickStakes(): string
+	if forcedStakes then
+		local f = forcedStakes
+		forcedStakes = nil
+		return f
+	end
+	local top = 0
+	for _, p in Players:GetPlayers() do
+		local d = Profile.get(p)
+		if d then
+			top = math.max(top, d.Rank)
+		end
+	end
+	for _, name in Config.StakesOrder do
+		local st = Config.Stakes[name]
+		if top >= st.Rank and rng:NextNumber() < st.Chance then
+			return name
+		end
+	end
+	return ""
+end
+
+local function setGlow(u: Unit?)
+	if stakesGlow then
+		stakesGlow:Destroy()
+		stakesGlow = nil
+	end
+	local st = Config.Stakes[stakes]
+	if u and st then
+		local h = Instance.new("Highlight")
+		h.Name = "SOLD_StakesGlow"
+		h.FillTransparency = 0.85
+		h.OutlineColor = if stakes == "Diamond" then Color3.fromRGB(110, 230, 255) else Color3.fromRGB(255, 200, 40)
+		h.FillColor = h.OutlineColor
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Parent = u.Model
+		stakesGlow = h
+	end
+end
+
+local function rankName(rank: number): string
+	local r = Config.Ranks[rank]
+	return if r then string.upper(r.Name) else "?"
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -461,14 +525,20 @@ local function intermission(u: Unit)
 	bid, rivals, winnerId, winnerName, paid, found, kept, best = nil, {}, 0, "", 0, 0, 0, nil
 	set("UnitId", u.Id)
 	set("UnitSize", u.Size)
+	stakes = pickStakes()
+	set("Stakes", stakes)
 	setPhase("Intermission")
+	setGlow(u)
 	step("fill", function()
 		fillUnit(u)
 	end)
 	local opening = Loot.openingBid(expected, rng)
 	set("Opening", opening)
 	set("NextBid", opening)
-	if u.Size == "Large" then
+	local st = Config.Stakes[stakes]
+	if st then
+		notify(nil, "Info", string.format("%s UNIT at %s! Loot worth x%d. Rank %s+ can bid!", st.Label, u.Id, st.Mult, rankName(st.Rank)))
+	elseif u.Size == "Large" then
 		notify(nil, "Info", string.format("BIG ONE! A LARGE unit is up next at %s!", u.Id))
 	else
 		notify(nil, "Info", string.format("Next auction: Unit %s. Head over for a peek!", u.Id))
@@ -629,6 +699,8 @@ local function closing(u: Unit?)
 	end
 	clearContainers()
 	bid, rivals = nil, {}
+	stakes = ""
+	setGlow(nil)
 	resetState()
 	setPhase("Intermission")
 end
@@ -689,6 +761,12 @@ PlaceBid.OnServerEvent:Connect(function(player: Player)
 	end
 	if not Profile.isReady(player) then
 		notify(player, "Error", "Still loading your wallet. Try again in a moment.")
+		return
+	end
+	local st = Config.Stakes[stakes]
+	local pd = Profile.get(player)
+	if st and pd and pd.Rank < st.Rank then
+		notify(player, "Error", string.format("%s units need rank %s. Rank up in the RANK menu!", st.Label, rankName(st.Rank)))
 		return
 	end
 	local hrp = rootPart(player)
@@ -773,6 +851,24 @@ local ACTIONS: { [string]: (Player, Collection.Data, { [string]: any }) -> (bool
 			return false, "Bad request."
 		end
 		return Collection.buy(d, id)
+	end,
+	-- v5
+	RankUp = function(player, d)
+		local ok, err = Collection.rankUp(d)
+		if ok then
+			notify(nil, "Info", string.format("%s ranked up to %s!", player.DisplayName, rankName(d.Rank)))
+		end
+		return ok, err
+	end,
+	Rebirth = function(player, d)
+		local ok, err = Collection.rebirth(d)
+		if ok then
+			notify(nil, "Info", string.format("%s REBIRTHED! (Rebirth %d)", player.DisplayName, d.Rebirths))
+		end
+		return ok, err
+	end,
+	UpgradeShowroom = function(player, d)
+		return Collection.upgradeShowroom(d)
 	end,
 	-- v4
 	OpenVault = function(player, d)
@@ -973,6 +1069,58 @@ task.spawn(function()
 	end
 end)
 
+-- v5: rank title over the head (above the VIP tag) and Rank/Rebirths attributes for other clients.
+local function rankTag(player: Player, d: Collection.Data)
+	local text = rankName(d.Rank)
+	if d.Rebirths > 0 then
+		text = string.format("R%d %s", d.Rebirths, text)
+	end
+	player:SetAttribute("Rank", d.Rank)
+	player:SetAttribute("Rebirths", d.Rebirths)
+	local head = player.Character and player.Character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local gui = head:FindFirstChild("SOLD_Rank") :: BillboardGui?
+	if not gui then
+		local g = Instance.new("BillboardGui")
+		g.Name = "SOLD_Rank"
+		g.Size = UDim2.fromOffset(140, 24)
+		g.StudsOffset = Vector3.new(0, 3.6, 0)
+		g.MaxDistance = 80
+		local t = Instance.new("TextLabel")
+		t.Name = "T"
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(255, 255, 255)
+		t.TextStrokeTransparency = 0.3
+		t.Parent = g
+		g.Parent = head
+		gui = g
+	end
+	local t = (gui :: BillboardGui):FindFirstChild("T") :: TextLabel?
+	if t and t.Text ~= text then
+		t.Text = text
+		t.TextColor3 = if d.Rebirths > 0 then Color3.fromRGB(255, 120, 220) else Color3.fromRGB(255, 255, 255)
+	end
+end
+Profile.onChanged(rankTag)
+local function hookRankTag(player: Player)
+	player.CharacterAdded:Connect(function(char)
+		char:WaitForChild("Head", 10)
+		local d = Profile.get(player)
+		if d then
+			rankTag(player, d)
+		end
+	end)
+end
+for _, p in Players:GetPlayers() do
+	hookRankTag(p)
+end
+Players.PlayerAdded:Connect(hookRankTag)
+
 Profile.onLoaded(function(player)
 	local d = Profile.get(player)
 	if d then
@@ -1105,6 +1253,23 @@ if IS_STUDIO then
 				return { ok = ok, reason = err }
 			end
 			return { ok = false, reason = "unknown id" }
+		elseif cmd == "stakes" then
+			-- v5: stakes {Name = "Gold" | "Diamond" | ""} forces the next auction's stakes
+			local n = tostring(args.Name or "")
+			forcedStakes = if Config.Stakes[n] then n else ""
+			return { ok = true }
+		elseif cmd == "rank" then
+			-- v5: rank {UserId, Rank, Rebirths?, ShowroomLv?}
+			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)
+			local d = p and Profile.get(p)
+			if not (p and d) then
+				return { ok = false, reason = "no loaded player" }
+			end
+			d.Rank = math.clamp(math.floor(tonumber(args.Rank) or d.Rank), 1, #Config.Ranks)
+			d.Rebirths = math.max(0, math.floor(tonumber(args.Rebirths) or d.Rebirths))
+			d.ShowroomLv = math.clamp(math.floor(tonumber(args.ShowroomLv) or d.ShowroomLv), 0, Config.ShowroomUp.Max)
+			Profile.changed(p)
+			return { ok = true }
 		elseif cmd == "keys" or cmd == "away" or cmd == "daily" or cmd == "session" or cmd == "secret" then
 			-- v4: keys {UserId, Count} | away {UserId, Seconds} | daily {UserId, Day} | session {UserId, Minutes} | secret {UserId}
 			local p = Players:GetPlayerByUserId(tonumber(args.UserId) or 0)

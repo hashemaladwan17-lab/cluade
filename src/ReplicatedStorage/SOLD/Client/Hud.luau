@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local SOLD = ReplicatedStorage:WaitForChild("SOLD")
 local Client = SOLD:WaitForChild("Client")
 local Format = require(SOLD:WaitForChild("Shared"):WaitForChild("Format"))
+local Config = require(SOLD:WaitForChild("Shared"):WaitForChild("Config"))
 local Ui = require(Client:WaitForChild("Ui"))
 local Net = require(Client:WaitForChild("Net"))
 local Audio = require(Client:WaitForChild("Audio"))
@@ -74,10 +75,12 @@ local function paintPill()
 		sizePulse = nil
 		Ui.scaler(pill.size).Scale = 1
 	end
+	local stakes = Net.get("Stakes")
+	local st = if id and type(stakes) == "string" then (Config :: any).Stakes[stakes] else nil
 	if sacc then
-		pill.size.BackgroundColor3 = sacc.Color
-		pill.sizeLabel.Text = sacc.Label
-		if sz == "Large" then
+		pill.size.BackgroundColor3 = if st then (if stakes == "Diamond" then Color3.fromRGB(40, 190, 235) else Color3.fromRGB(235, 165, 20)) else sacc.Color
+		pill.sizeLabel.Text = if st then st.Label .. " " .. sacc.Label else sacc.Label
+		if sz == "Large" or st then
 			local sc = Ui.scaler(pill.size)
 			sc.Scale = 1
 			sizePulse = TweenService:Create(sc, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.15 })
@@ -692,7 +695,7 @@ function Hud.start()
 	Net.watch({ "Phase" }, onPhase)
 	Net.watch({ "HighBid", "HighBidderId", "NextBid", "Opening" }, onBidChange)
 	Net.watch({ "Going" }, onGoing)
-	Net.watch({ "UnitId", "UnitSize" }, paintPill)
+	Net.watch({ "UnitId", "UnitSize", "Stakes" }, paintPill)
 	onPhase()
 
 	placeBid = Net.remote("PlaceBid")

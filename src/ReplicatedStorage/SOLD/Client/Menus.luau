@@ -402,7 +402,7 @@ function Menus.start()
 	buildRail()
 	buildPanel()
 	-- every menu module registers itself and is started from here
-	for _, n in { "Inventory", "CollectionBook", "Shop", "Vault" } do
+	for _, n in { "Inventory", "CollectionBook", "Shop", "Vault", "Rank" } do
 		local ok, err = pcall(function()
 			require(Client:WaitForChild(n) :: ModuleScript).register(Menus)
 		end)
