@@ -2,6 +2,7 @@
 -- HUD and spellbook. It draws the state it is given and reports button presses; it decides nothing.
 -- Call UI.mount once, then render(state) whenever the state changes (a few times a second is fine).
 
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -169,7 +170,9 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	end
 	local hud, hudScale = layer("Hud")
 	local modal, modalScale = layer("Modal")
-	local splash = make("Frame", { Name = "Splash", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 5 }, gui)
+	-- Full-bleed art (fusion reveal and title) covers the top bar area too.
+	local overlay = make("ScreenGui", { Name = "SpellboundOverlay", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, playerGui)
+	local splash = make("Frame", { Name = "Splash", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 5 }, overlay)
 
 	local function fit()
 		local size = gui.AbsoluteSize
@@ -294,6 +297,8 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 			TweenService:Create(scale, OPEN, { Scale = 1 }):Play()
 		end
 		hud.Visible = openPanel == nil
+		-- The player list would cover the Close button. The core scripts may not be ready yet, hence pcall.
+		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, openPanel == nil)
 	end
 	local function panel(width: number, height: number, color: Color3): Frame
 		local f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(width, height), BackgroundColor3 = color, Visible = false, Active = true }, modal)
@@ -384,7 +389,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	text(travel, "Travel", 36, rgb(170, 222, 255), { FontFace = TITLE, Position = UDim2.fromOffset(24, 14), Size = UDim2.fromOffset(300, 44), TextXAlignment = Enum.TextXAlignment.Left })
 	local travelButtons: { TextButton } = {}
 	for i = 0, 3 do
-		local b = button(travel, { Position = UDim2.fromOffset(24, 76 + i * 74), Size = UDim2.new(1, -48, 0, 64), Text = "Academy", TextSize = 22 }, function()
+		local b = button(travel, { Position = UDim2.fromOffset(24, 76 + i * 74), Size = UDim2.new(1, -48, 0, 64), Text = "Academy", TextSize = 22, BackgroundColor3 = rgb(26, 74, 118) }, function()
 			local place = latest and latest.regions[i]
 			if i == 0 or (place and place.unlocked) then
 				show(nil)
@@ -680,7 +685,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 
 	function handle.title(onPlay: () -> ())
 		hud.Visible = false
-		local screen = make("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 6 }, gui)
+		local screen = make("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 6 }, overlay)
 		local shade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK }, screen)
 		make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 0.1) }) }, shade)
 		for _, line in { { "Spellbound", 0.2, 0.2, WHITE }, { "Ascension", 0.38, 0.13, GOLD } } :: { { any } } do

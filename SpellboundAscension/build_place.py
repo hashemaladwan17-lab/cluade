@@ -57,7 +57,8 @@ def main():
             script(server, "Script", path.name[:-12], path)
         else:
             script(server, "ModuleScript", path.stem, path)
-    item(root, "Lighting", "Lighting")
+    _, lighting = item(root, "Lighting", "Lighting")
+    ET.SubElement(lighting, "token", {"name": "Technology"}).text = "3"  # ShadowMap; without it Studio picks a retired mode
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     ET.ElementTree(root).write(OUTPUT, encoding="utf-8", xml_declaration=True)
     print(OUTPUT)

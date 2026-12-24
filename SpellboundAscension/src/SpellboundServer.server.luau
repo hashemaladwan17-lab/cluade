@@ -434,6 +434,14 @@ local handlers: { [string]: (player: Player, p: Profile, a: unknown, b: unknown)
 		else
 			p.mana -= cost
 			p.fusions[id] = true
+			-- Goes straight into the last slot that still holds a basic spell, so it is ready to cast.
+			for slot = 4, 1, -1 do
+				local held = p.equipped[slot]
+				if not held or Config.Elements[held] then
+					p.equipped[slot] = id
+					break
+				end
+			end
 			p.dirty = true
 			fxEvent:FireClient(player, "Fusion", { name = fusion.Name, a = fusion.A, b = fusion.B, note = Config.EffectText[fusion.Effect] })
 		end
@@ -464,6 +472,7 @@ local handlers: { [string]: (player: Player, p: Profile, a: unknown, b: unknown)
 		if character and Enemies.living(player) then
 			local to: CFrame = if region == 0 then anchors.spawn else anchors.regions[region].arrival
 			character:PivotTo(to + Vector3.new(0, 4, 0))
+			fxEvent:FireClient(player, "Arrive", { cframe = to })
 		end
 	end,
 

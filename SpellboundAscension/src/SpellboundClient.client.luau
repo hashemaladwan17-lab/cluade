@@ -49,6 +49,14 @@ local function rootOf(who: Player): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+-- Puts the camera behind a position. The follow camera keeps the direction it is given.
+local function lookFrom(cf: CFrame)
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera.CFrame = CFrame.lookAt((cf * CFrame.new(0, 7, 15)).Position, cf.Position)
+	end
+end
+
 -- Effects far from the camera are skipped.
 local function near(position: Vector3): boolean
 	local camera = workspace.CurrentCamera
@@ -73,6 +81,10 @@ ui.title(function()
 	playing = true
 	local camera = workspace.CurrentCamera
 	if camera then
+		local root = rootOf(player)
+		if root then
+			lookFrom(root.CFrame)
+		end
 		camera.CameraType = Enum.CameraType.Custom
 	end
 	ui.banner("The Academy", "Train, fuse and take back the lost pages")
@@ -150,6 +162,9 @@ local on: { [string]: (data: any) -> () } = {
 		if near(data.position) then
 			VFX.telegraph(data.position, data.radius, data.seconds, data.element)
 		end
+	end,
+	Arrive = function(data)
+		lookFrom(data.cframe)
 	end,
 	Fusion = function(data)
 		ui.fusionReveal(data.name, data.a, data.b, data.note)

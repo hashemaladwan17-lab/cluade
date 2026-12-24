@@ -3,6 +3,7 @@
   "tree": {
     "$className": "DataModel",
     "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Lighting": { "$properties": { "Technology": "ShadowMap" } },
     "ReplicatedStorage": {
       "SpellboundConfig": { "$path": "src/SpellboundConfig.luau" },
       "SpellboundVisuals": { "$path": "Visuals/Client" }
