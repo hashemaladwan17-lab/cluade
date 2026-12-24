@@ -40,6 +40,7 @@ VFX.hit(position, damage, "Ember")
 
 - The `State`, `Spell` and `Callbacks` types at the top of `Client/UI.luau` are the exact contract.
 - `spell.readyAt` is optional. Set it to a `workspace:GetServerTimeNow()` time to show the cooldown.
+- `state.canAscend` is optional. Set it when ascending needs more than mana, such as trial wins.
 - List every fusion in `state.spells`, with `unlocked = false` until it is found. Locked names are hidden on
   screen, but a client can still read them, so send a blank name if they must stay secret.
 - Callbacks are only requests. The server must check mana, cooldowns, range, damage, fusions and ascension.

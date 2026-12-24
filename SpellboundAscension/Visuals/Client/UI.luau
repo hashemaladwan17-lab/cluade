@@ -26,6 +26,7 @@ export type State = {
 	manaPerTrain: number,
 	ascensions: number,
 	ascendCost: number,
+	canAscend: boolean?, -- set it when ascending needs more than mana
 	multiplier: number,
 	spells: { Spell },
 	equipped: { string | false }, -- always four entries
@@ -447,10 +448,11 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 			fuse.BackgroundColor3 = rgb(120, 110, 130)
 		end
 
-		local ready = state.mana >= state.ascendCost
+		local enoughMana = state.mana >= state.ascendCost
+		local ready = if state.canAscend ~= nil then state.canAscend else enoughMana
 		ascendInfo.Text = `Ascensions: {state.ascensions}\nPermanent mana bonus: x{n(state.multiplier)}\n\nAscending starts your mana over and makes the bonus bigger for good.`
 		ascendFill.Size = UDim2.fromScale(math.clamp(state.mana / math.max(state.ascendCost, 1), 0, 1), 1)
-		ascendButton.Text = if ready then "Ascend now" else `Needs {n(state.ascendCost)} mana`
+		ascendButton.Text = if ready then "Ascend now" elseif enoughMana then "Win more trials first" else `Needs {n(state.ascendCost)} mana`
 		ascendButton.BackgroundColor3 = if ready then rgb(184, 126, 28) else NIGHT
 	end
 
