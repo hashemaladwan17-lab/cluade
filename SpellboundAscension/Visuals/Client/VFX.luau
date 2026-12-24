@@ -394,7 +394,7 @@ function VFX.compact(n: number): string
 	elseif n < 0 then
 		return "-" .. VFX.compact(-n)
 	elseif n < 1000 then
-		return if n % 1 == 0 then tostring(n) else string.format("%.1f", n)
+		return tostring(math.floor(n * 100 + 0.5) / 100)
 	end
 	local tier = 1
 	while n >= 1000 and tier < #SUFFIXES do

@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage:WaitForChild("SpellboundConfig")) :: an
 local Rules = require(script.Parent:WaitForChild("SpellboundRules")) :: any
 local Enemies = require(script.Parent:WaitForChild("SpellboundEnemies")) :: any
 local World = require(ServerStorage:WaitForChild("SpellboundVisuals"):WaitForChild("World")) :: any
+local SceneDetails = require(script.Parent:WaitForChild("SceneDetails")) :: any
 
 -- Saving lives in its own module. Without it the game still runs, but nothing is kept.
 local saveModule = script.Parent:FindFirstChild("SpellboundSave")
@@ -40,6 +41,7 @@ local TRAIN_GAP = 0.18
 -- World and remotes
 ----------------------------------------------------------------------------------------------------
 local anchors = World.build(workspace)
+SceneDetails.build()
 Enemies.start(anchors.regions, World.ARENA_RADIUS, World.BOSS_RADIUS)
 
 local folder = Instance.new("Folder")
@@ -494,7 +496,7 @@ local handlers: { [string]: (player: Player, p: Profile, a: unknown, b: unknown)
 		p.dirty = true
 		setStat(player, p)
 		fxEvent:FireAllClients("Ascend", { player = player })
-		fxEvent:FireClient(player, "Banner", { title = `Ascension {p.ascensions}`, subtitle = `All mana and damage x{Rules.Multiplier(p.ascensions)}`, victory = true })
+		fxEvent:FireClient(player, "Banner", { title = `Ascension {p.ascensions}`, subtitle = `All mana and damage x{math.floor(Rules.Multiplier(p.ascensions) * 100 + 0.5) / 100}`, victory = true })
 	end,
 }
 
