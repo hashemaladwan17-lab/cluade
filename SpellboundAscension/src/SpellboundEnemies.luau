@@ -172,6 +172,13 @@ local function think(e: Enemy, now: number)
 			if out.Magnitude > e.radius then
 				moved = e.center + out.Unit * e.radius
 			end
+			-- Keep a little space between enemies so a pack does not merge into one.
+			for _, other in Enemies.list do
+				local gap = flat(moved - other.position)
+				if other ~= e and other.alive and gap.Magnitude > 0.01 and gap.Magnitude < 6 then
+					moved += gap.Unit * (6 - gap.Magnitude) * 0.5
+				end
+			end
 			e.position = Vector3.new(moved.X, e.home.Position.Y, moved.Z)
 		end
 	end

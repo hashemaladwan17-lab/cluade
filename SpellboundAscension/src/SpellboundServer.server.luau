@@ -180,7 +180,9 @@ local function send(player: Player, p: Profile)
 		local f = Config.Fusions[id]
 		push(id, f.Name, f.A, f.B, f.Effect, f.Cooldown)
 	end
-	local target = p.target
+	-- The target bar goes away once the player dies or leaves the fight.
+	local at = Enemies.living(player)
+	local target = if at and p.target and (p.target.position - at).Magnitude <= Config.CastRange then p.target else nil
 	local regions = {}
 	for i, region in Config.Regions do
 		regions[i] = { name = region.Name, unlocked = i <= p.region }
@@ -474,6 +476,7 @@ local handlers: { [string]: (player: Player, p: Profile, a: unknown, b: unknown)
 		if character and Enemies.living(player) then
 			local to: CFrame = if region == 0 then anchors.spawn else anchors.regions[region].arrival
 			character:PivotTo(to + Vector3.new(0, 4, 0))
+			p.target = nil
 			fxEvent:FireClient(player, "Arrive", { cframe = to })
 		end
 	end,

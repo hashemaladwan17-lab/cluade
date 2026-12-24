@@ -284,6 +284,10 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	------------------------------------------------------------------------------------------------
 	-- Panels
 	------------------------------------------------------------------------------------------------
+	-- The core scripts may not be ready yet, hence pcall.
+	local function playerList(shown: boolean)
+		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, shown)
+	end
 	local openPanel: Frame? = nil
 	local function show(panel: Frame?)
 		if openPanel then
@@ -297,8 +301,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 			TweenService:Create(scale, OPEN, { Scale = 1 }):Play()
 		end
 		hud.Visible = openPanel == nil
-		-- The player list would cover the Close button. The core scripts may not be ready yet, hence pcall.
-		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, openPanel == nil)
+		playerList(openPanel == nil) -- it would cover the Close button
 	end
 	local function panel(width: number, height: number, color: Color3): Frame
 		local f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(width, height), BackgroundColor3 = color, Visible = false, Active = true }, modal)
@@ -619,6 +622,8 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	-- Anime-style cut-in for a new fusion: two colour blades slam together, then the name lands.
 	function handle.fusionReveal(spellName: string, elementA: string, elementB: string, note: string?)
 		show(nil)
+		table.clear(pair)
+		refresh()
 		splash:ClearAllChildren()
 		local dim = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BackgroundTransparency = 0.35 }, splash)
 		local slam = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -641,7 +646,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 				TweenService:Create(pop, OPEN, { Scale = 1 }):Play()
 			end
 		end)
-		task.delay(1.7, function()
+		task.delay(2.4, function()
 			if dim.Parent then -- a newer reveal may already have replaced this one
 				splash:ClearAllChildren()
 			end
@@ -651,6 +656,9 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	-- Name card for entering a region, a boss victory or an ascension.
 	local bannerCard: Frame? = nil
 	function handle.banner(titleText: string, subtitle: string, victory: boolean?)
+		if victory and openPanel then
+			show(nil)
+		end
 		if bannerCard then
 			bannerCard:Destroy()
 		end
@@ -685,6 +693,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 
 	function handle.title(onPlay: () -> ())
 		hud.Visible = false
+		playerList(false)
 		local screen = make("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 6 }, overlay)
 		local shade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK }, screen)
 		make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 0.1) }) }, shade)
@@ -701,6 +710,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 			task.delay(0.5, function()
 				screen:Destroy()
 				hud.Visible = true
+				playerList(true)
 			end)
 			onPlay()
 		end)
