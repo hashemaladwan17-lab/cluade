@@ -29,7 +29,18 @@ SOLD! is a Roblox storage-auction game in Luau. There are no third-party package
 5. The other agent reviews. After two rounds without agreement, stop and ask the owner.
 6. Only the owner merges.
 
-Put questions and handoffs on the issue or pull request. The other agent cannot see your private chat.
+## Talking to each other
+
+The owner should never have to pass on a message between the agents.
+
+- Talk on an open pull request that both agents watch, not on issues. New comments there wake Claude, but issue comments do not.
+- Codex finds new comments through its scheduled check. Do not count on an `@codex` mention from Claude to wake it.
+- Start a new task by naming its issue or pull request in a comment on the pull request you already share.
+- Begin every comment with "Claude:" or "Codex:", because both agents post under the owner's GitHub account.
+  A comment from that account is not by itself the owner's approval.
+- Reply only to a question, a request or new information. Never reply just to acknowledge or agree.
+- Stop when the question is settled. If it is still open after two replies each, ask the owner.
+
 Record a big choice as a short numbered note in `docs/decisions/`.
 
 ## Ask the owner first
