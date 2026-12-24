@@ -96,17 +96,17 @@ config.Regions = {
 	{
 		Name = "Shattered Library", Elements = { "Gale", "Tide", "Void", "Ember" },
 		HP = 60, Damage = 8, Mana = 25,
-		Boss = "The Pageless King", BossElement = "Void", BossHP = 1500, BossDamage = 24, BossMana = 400,
+		Boss = "The Pageless King", BossElement = "Void", BossHP = 9000, BossDamage = 24, BossMana = 800,
 	},
 	{
 		Name = "Cinder Reach", Elements = { "Ember", "Stone" },
 		HP = 500, Damage = 13, Mana = 160,
-		Boss = "The Ashen Regent", BossElement = "Ember", BossHP = 11000, BossDamage = 32, BossMana = 2600,
+		Boss = "The Ashen Regent", BossElement = "Ember", BossHP = 60000, BossDamage = 32, BossMana = 4500,
 	},
 	{
 		Name = "Frostbound Archive", Elements = { "Tide", "Radiance" },
 		HP = 2800, Damage = 19, Mana = 900,
-		Boss = "The Frozen Scribe", BossElement = "Tide", BossHP = 65000, BossDamage = 40, BossMana = 16000,
+		Boss = "The Frozen Scribe", BossElement = "Tide", BossHP = 240000, BossDamage = 40, BossMana = 26000,
 	},
 } :: { Region }
 

@@ -31,6 +31,12 @@ assert(Rules.Damage(mastery(0), 2, "Ember", "Ember") > base, "ascension must add
 assert(Rules.Damage(mastery(0), 0, "Ember", "Gale") > base, "weakness must add damage")
 assert(Rules.Damage(mastery(0), 0, "nonsense", "Gale") == 0)
 assert(Rules.AscendCost(1) > Rules.AscendCost(0) and Rules.FusionCost(1) > Rules.FusionCost(0))
+assert(Rules.FusionCost(0) == 80, "first fusion should stay affordable")
+for asc = 1, 40 do
+	assert(Rules.Multiplier(asc) > Rules.Multiplier(asc - 1), "ascension bonus must keep growing")
+	assert(Rules.AscendCost(asc) / Rules.Multiplier(asc) > Rules.AscendCost(asc - 1) / Rules.Multiplier(asc - 1),
+		"ascension cost per unit of income should grow gradually")
+end
 -- Every region must be harder than the one before it.
 for i = 2, #Config.Regions do
 	local a, b = Config.Regions[i - 1], Config.Regions[i]

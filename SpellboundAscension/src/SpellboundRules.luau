@@ -25,7 +25,10 @@ function Rules.SpellXp(mastery: { [string]: number }, id: string): number
 end
 
 function Rules.Multiplier(ascensions: number): number
-	return 1 + ascensions * 0.5
+	-- Grow meaningfully each cycle, with a gentler long-run curve to avoid overflow.
+	local early = math.min(ascensions, 20)
+	local late = math.max(0, ascensions - 20)
+	return 1.55 ^ early * (1 + late * 0.5)
 end
 
 function Rules.ManaPerTrain(ascensions: number): number
@@ -37,12 +40,13 @@ function Rules.ManaPerSecond(ascensions: number): number
 end
 
 function Rules.AscendCost(ascensions: number): number
-	return math.floor(1500 * 1.8 ^ ascensions)
+	-- Keep the cost growing a little faster than the mana income multiplier.
+	return math.floor(1500 * Rules.Multiplier(ascensions) ^ 1.3)
 end
 
 -- The first fusion is cheap; each later one costs more.
 function Rules.FusionCost(known: number): number
-	return math.floor(80 * 1.45 ^ known)
+	return math.floor(80 * 1.35 ^ known)
 end
 
 function Rules.IsWeak(id: string, enemyElement: string): boolean
