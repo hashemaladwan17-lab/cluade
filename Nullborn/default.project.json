@@ -1,0 +1,24 @@
+{
+  "name": "Nullborn",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Lighting": { "$properties": { "Technology": "ShadowMap" } },
+    "ReplicatedStorage": {
+      "Config": { "$path": "src/Config.luau" },
+      "SpellboundConfig": { "$path": "../SpellboundAscension/src/SpellboundConfig.luau" },
+      "Shared": { "$path": "../SpellboundAscension/Visuals/Client" },
+      "Client": {
+        "$className": "Folder",
+        "Hud": { "$path": "src/Client/Hud.luau" },
+        "Pose": { "$path": "src/Client/Pose.luau" }
+      }
+    },
+    "ServerScriptService": {
+      "Rig": { "$path": "src/Rig.luau" },
+      "Town": { "$path": "src/Town.luau" },
+      "Combat": { "$path": "src/Combat.server.luau" }
+    },
+    "StarterPlayer": { "StarterPlayerScripts": { "Main": { "$path": "src/Client/Main.client.luau" } } }
+  }
+}

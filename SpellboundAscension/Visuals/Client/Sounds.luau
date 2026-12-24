@@ -16,6 +16,11 @@ local SFX: { [string]: { id: string, volume: number, pitch: number? } } = {
 	Hit = { id = "rbxasset://sounds/bass.wav", volume = 0.3, pitch = 1.3 },
 	Boom = { id = "rbxasset://sounds/bass.wav", volume = 0.7, pitch = 0.5 },
 	Death = { id = "rbxassetid://9126073011", volume = 0.35, pitch = 0.8 },
+	Slash = { id = "rbxasset://sounds/swordslash.wav", volume = 0.45, pitch = 0.8 },
+	Heavy = { id = "rbxasset://sounds/swordlunge.wav", volume = 0.6, pitch = 0.7 },
+	Cut = { id = "rbxasset://sounds/unsheath.wav", volume = 0.7, pitch = 1.2 },
+	Hurt = { id = "rbxasset://sounds/bass.wav", volume = 0.5, pitch = 0.9 },
+	Roar = { id = "rbxassetid://9126073011", volume = 0.8, pitch = 0.45 },
 	Reveal = { id = "rbxassetid://1840076509", volume = 0.7 },
 	Victory = { id = "rbxassetid://1839881844", volume = 0.7 },
 }

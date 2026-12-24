@@ -318,6 +318,12 @@ local function popup(position: Vector3, value: string, color: Color3, edge: Colo
 	Debris:AddItem(anchor, 0.85)
 end
 
+VFX.circle = magicCircle
+
+function VFX.word(position: Vector3, value: string, color: Color3, size: number)
+	popup(position, value, color, Color3.fromRGB(14, 12, 18), size)
+end
+
 function VFX.hit(position: Vector3, damage: number, element: string, weak: boolean?)
 	local el = Elements.get(element)
 	popup(position, VFX.compact(damage) .. (if weak then "!" else ""), if weak then Color3.fromRGB(255, 226, 84) else el.light, el.dark, if weak then 58 else 40)
