@@ -1,0 +1,21 @@
+{
+  "name": "SpellboundAscension",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Lighting": { "$properties": { "Technology": "ShadowMap" } },
+    "ReplicatedStorage": {
+      "SpellboundConfig": { "$path": "src/SpellboundConfig.luau" },
+      "SpellboundVisuals": { "$path": "Visuals/Client" }
+    },
+    "ServerStorage": { "SpellboundVisuals": { "$path": "Visuals/Server" } },
+    "ServerScriptService": {
+      "SceneDetails": { "$path": "src/SceneDetails.luau" },
+      "SpellboundRules": { "$path": "src/SpellboundRules.luau" },
+      "SpellboundEnemies": { "$path": "src/SpellboundEnemies.luau" },
+      "SpellboundServer": { "$path": "src/SpellboundServer.server.luau" },
+      "SpellboundSelfTest": { "$path": "src/SpellboundSelfTest.server.luau" }
+    },
+    "StarterPlayer": { "StarterPlayerScripts": { "SpellboundClient": { "$path": "src/SpellboundClient.client.luau" } } }
+  }
+}
