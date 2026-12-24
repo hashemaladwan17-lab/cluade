@@ -1,0 +1,10 @@
+{
+  "name": "Spellbound Ascension visual demo",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "SpellboundVisuals": { "$path": "Client" } },
+    "ServerStorage": { "SpellboundVisuals": { "$path": "Server" } },
+    "ServerScriptService": { "SpellboundDemo": { "$path": "Demo/Server" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "SpellboundDemo": { "$path": "Demo/Client" } } }
+  }
+}
