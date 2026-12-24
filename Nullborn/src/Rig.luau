@@ -146,11 +146,85 @@ local function embers(to: BasePart, rate: number, size: number)
 	e.Parent = to
 end
 
+-- A drawn face on a plate that covers the avatar's own.
+local function face(g: Instance, head: BasePart, iris: Color3)
+	add(g, head, at(0, -0.04, -0.56), v3(1.1, 1.06, 0.16), head.Color)
+	for _, s in { -1, 1 } do
+		add(g, head, at(s * 0.27, 0.02, -0.645), v3(0.32, 0.3, 0.02), rgb(240, 236, 232))
+		add(g, head, at(s * 0.24, 0.02, -0.655), v3(0.17, 0.3, 0.02), iris, M.Neon)
+		add(g, head, at(s * 0.24, 0.02, -0.665), v3(0.07, 0.16, 0.02), INK)
+		add(g, head, at(s * 0.28, 0.19, -0.67) * turn(0, 0, s * 14), v3(0.42, 0.1, 0.04), INK) -- lash
+		add(g, head, at(s * 0.3, 0.33, -0.67) * turn(0, 0, s * 20), v3(0.38, 0.07, 0.04), INK) -- brow
+	end
+	add(g, head, at(0.04, -0.34, -0.65) * turn(0, 0, 6), v3(0.26, 0.045, 0.03), rgb(70, 30, 30))
+end
+
+-- Hair as a crown of spikes. Each: side, up, back, pitch, roll, length.
+local SPIKES = {
+	{ -0.5, 0.45, -0.52, 150, -14, 0.75 }, { -0.2, 0.5, -0.6, 156, -8, 0.8 }, { 0.12, 0.5, -0.6, 156, 10, 0.65 }, { 0.46, 0.45, -0.52, 150, 18, 0.85 },
+	{ -0.45, 0.6, -0.2, -14, 34, 1 }, { 0, 0.68, -0.25, -26, 4, 1 }, { 0.45, 0.6, -0.2, -14, -34, 1.05 },
+	{ -0.55, 0.45, 0.25, 30, 56, 1.15 }, { -0.2, 0.62, 0.25, 34, 16, 1.25 }, { 0.22, 0.62, 0.25, 34, -18, 1.2 }, { 0.55, 0.45, 0.25, 30, -56, 1.1 },
+	{ -0.4, 0.1, 0.6, 84, 26, 1.05 }, { 0, 0.25, 0.62, 74, 0, 1.25 }, { 0.4, 0.1, 0.6, 84, -26, 1.05 },
+	{ -0.2, -0.25, 0.6, 122, 10, 0.8 }, { 0.22, -0.25, 0.6, 122, -10, 0.8 },
+}
+local function spikes(g: Instance, head: BasePart, color: Color3, streak: Color3)
+	add(g, head, at(0, 0.36, 0.08), v3(1.36, 0.72, 1.32), color)
+	add(g, head, at(0, -0.1, 0.42), v3(1.34, 0.9, 0.62), color)
+	for i, s in SPIKES do
+		local cf = at(s[1], s[2], s[3]) * turn(s[4], 0, s[5])
+		local shade = if i == 3 or i == 6 then streak else color
+		add(g, head, cf * at(0, s[6] * 0.25, 0), v3(0.46, s[6] * 0.5, 0.34), shade)
+		add(g, head, cf * at(0, s[6] * 0.68, 0) * turn(0, 90, 0), v3(0.34, s[6] * 0.5, 0.42), shade, nil, "WedgePart")
+	end
+end
+
+-- The Ninth Banner's uniform replaces whatever the avatar was wearing; only the skin colour stays.
+-- shortcut: unusual avatar heads may poke through the face plate, load a fixed body if it shows.
+local function strip(character: Model)
+	for _, d in character:GetDescendants() do
+		if d:IsA("Accessory") or d:IsA("Clothing") or d:IsA("ShirtGraphic") or d:IsA("CharacterMesh") or d:IsA("SurfaceAppearance") then
+			d:Destroy()
+		elseif d:IsA("MeshPart") and d.Name ~= "Head" then
+			d.TextureID = ""
+		end
+	end
+end
+
+local CLOTH, WRAP, SASH = rgb(44, 42, 54), rgb(206, 194, 174), rgb(158, 24, 38)
+local function paint(model: Model, names: { string }, color: Color3)
+	for _, name in names do
+		limb(model, name).Color = color
+	end
+end
+local LEGS = { "RightUpperLeg", "LeftUpperLeg", "RightLowerLeg", "LeftLowerLeg", "RightFoot", "LeftFoot" }
+local TOP = { "UpperTorso", "LowerTorso", "RightUpperArm", "LeftUpperArm", "RightLowerArm", "LeftLowerArm" }
+
 function Rig.knight(character: Model)
-	local torso = limb(character, "UpperTorso")
+	strip(character)
+	local torso, hips, head = limb(character, "UpperTorso"), limb(character, "LowerTorso"), limb(character, "Head")
+	paint(character, LEGS, rgb(58, 54, 68))
+	paint(character, TOP, CLOTH)
 	local g = group(character, "Mantle")
 	cloak(g, torso, INK, GOLD, 4)
 	mark(g, torso, GOLD)
+	face(g, head, BLOOD)
+	spikes(g, head, rgb(38, 34, 48), SASH)
+	-- Crimson scarf with two tails that stream over the cloak
+	add(g, torso, at(0, 0.98, -0.02), v3(1.7, 0.42, 1.5), SASH, M.Fabric)
+	for _, s in { -1, 1 } do
+		local tail = add(g, torso, at(s * 0.42, 0.9, 0.86) * turn(-16, 0, s * 8) * at(0, -1.2, 0), v3(0.5, 2.5, 0.1), SASH, M.Fabric)
+		;(tail:FindFirstChildOfClass("Weld") :: Weld).Name = "Sway"
+	end
+	add(g, hips, at(0, 0.12, 0), v3(2.12, 0.34, 1.14), rgb(78, 50, 36), M.Leather)
+	add(g, hips, at(0, 0.12, -0.6), v3(0.5, 0.42, 0.1), GOLD, M.Metal)
+	for _, side in { "Right", "Left" } do
+		local arm, shin, foot = limb(character, side .. "LowerArm"), limb(character, side .. "LowerLeg"), limb(character, side .. "Foot")
+		for i = -1, 1 do -- wrapped forearms
+			add(g, arm, at(0, i * 0.32, 0) * turn(0, 0, 8), v3(arm.Size.X * 1.08, 0.27, arm.Size.Z * 1.08), WRAP, M.Fabric)
+		end
+		add(g, shin, at(0, -0.12, 0), v3(shin.Size.X * 1.1, shin.Size.Y * 0.8, shin.Size.Z * 1.12), rgb(78, 50, 36), M.Leather)
+		add(g, foot, at(0, 0, -0.12), v3(foot.Size.X * 1.1, 0.4, foot.Size.Z * 1.25), rgb(50, 34, 28), M.Leather)
+	end
 	greatsword(character, false)
 	outline(character, Color3.new(0, 0, 0))
 end
@@ -168,7 +242,7 @@ function Rig.form(character: Model, on: boolean)
 		return
 	end
 	local torso, head = limb(character, "UpperTorso"), limb(character, "Head")
-	horns(g, head, INK, 1.9)
+	horns(g, head, BONE, 2.8)
 	wings(g, torso, 6)
 	for _, side in { "Right", "Left" } do
 		for _, name in { "UpperArm", "LowerArm" } do
@@ -201,14 +275,6 @@ local function body(skin: Color3): Model
 	humanoid.BreakJointsOnDeath = false
 	return model
 end
-
-local function paint(model: Model, names: { string }, color: Color3)
-	for _, name in names do
-		limb(model, name).Color = color
-	end
-end
-local LEGS = { "RightUpperLeg", "LeftUpperLeg", "RightLowerLeg", "LeftLowerLeg", "RightFoot", "LeftFoot" }
-local TOP = { "UpperTorso", "LowerTorso", "RightUpperArm", "LeftUpperArm", "RightLowerArm", "LeftLowerArm" }
 
 -- A hooded rogue mage. The mask and eyes hide the default face.
 function Rig.mage(element: { main: Color3, light: Color3, dark: Color3 }): Model
@@ -245,12 +311,8 @@ function Rig.rival(): Model
 	for _, s in { -1, 1 } do
 		add(g, torso, at(s * 1.2, 0.72, 0), v3(1.1, 0.4, 1.3), GOLD, M.Metal)
 	end
-	local hair = rgb(44, 42, 62)
-	add(g, head, at(0, 0.5, 0.12), v3(1.34, 0.6, 1.3), hair)
-	for i = -2, 2 do -- swept fringe and back
-		add(g, head, at(i * 0.26, 0.42, -0.62) * turn(14, 0, i * 9 - 12), v3(0.24, 0.62, 0.16), hair)
-		add(g, head, at(i * 0.28, 0.1, 0.72) * turn(-18, 0, i * 8), v3(0.3, 1.15, 0.26), hair)
-	end
+	face(g, head, rgb(90, 170, 255))
+	spikes(g, head, rgb(214, 196, 150), rgb(238, 226, 190))
 	outline(model, Color3.new(0, 0, 0))
 	return model
 end
