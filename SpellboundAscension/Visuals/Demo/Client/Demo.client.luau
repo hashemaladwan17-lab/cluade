@@ -26,8 +26,8 @@ for i, a in Elements.ORDER do
 end
 
 local state: any = {
-	mana = 0, manaPerSecond = 5, manaPerTrain = 25, ascensions = 0, ascendCost = 5000, multiplier = 1,
-	spells = spells, equipped = { "Ember", "Tide", "Gale", "Void" }, fusionCost = 100,
+	mana = 0, manaPerSecond = 5, manaPerTrain = 25, ascensions = 0, ascendCost = 150, multiplier = 1,
+	spells = spells, equipped = { "Ember", "Tide", "Gale", "Void" }, fusionCost = 50,
 }
 local ui: any
 

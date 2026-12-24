@@ -25,7 +25,7 @@ local Block, Ball, Cylinder = Enum.PartType.Block, Enum.PartType.Ball, Enum.Part
 local M = Enum.Material
 local rgb = Color3.fromRGB
 
-local GRASS, SOIL, STONE = rgb(70, 92, 124), rgb(52, 42, 72), rgb(142, 136, 164)
+local GRASS, SOIL, STONE = rgb(104, 186, 150), rgb(92, 74, 122), rgb(142, 136, 164)
 local PALE, GOLD, WOOD = rgb(206, 200, 222), rgb(222, 176, 84), rgb(70, 46, 58)
 local LEAVES = { rgb(236, 120, 168), rgb(206, 88, 150), rgb(250, 164, 196) }
 
@@ -74,6 +74,23 @@ local function island(x: number, z: number, radius: number, top: Color3, topMate
 	for i = 1, 5 do -- tapering underside
 		local r = radius * (0.95 - i * 0.16)
 		disc(x + rng:NextNumber(-3, 3), -10 - i * 9, z + rng:NextNumber(-3, 3), r, 12, SOIL:Lerp(Color3.new(0, 0, 0), i * 0.08), M.Slate)
+	end
+end
+
+-- A pointed eight-sided crystal, made from two rings of corner wedges.
+local function crystal(center: CFrame, width: number, height: number, color: Color3, material: Enum.Material, parent: Instance)
+	for flip = 0, 1 do
+		for quarter = 0, 3 do
+			local p = Instance.new("CornerWedgePart")
+			p.Size = v3(width / 2, height / 2, width / 2)
+			-- A corner wedge's peak is over its +X, -Z corner, so this offset puts every peak on the axis.
+			p.CFrame = center * turn(flip * math.pi, quarter * math.pi / 2, 0) * at(-width / 4, height / 4, width / 4)
+			p.Color = color
+			p.Material = material
+			p.Anchored = true
+			p.CanCollide = false
+			p.Parent = parent
+		end
 	end
 end
 
@@ -139,14 +156,16 @@ local function giantBook()
 			p.CanCollide = false
 		end
 	end
-	float(book, 0.25, 1.4)
+	book:PivotTo(at(0, 27, 0) * turn(math.rad(55), 0, 0)) -- pages face the spawn
+	float(book, 0, 1.4)
 end
 
 local function lighting()
-	Lighting.ClockTime = 18.2
-	Lighting.Brightness = 2
-	Lighting.Ambient = rgb(92, 78, 128)
-	Lighting.OutdoorAmbient = rgb(124, 104, 160)
+	Lighting.ClockTime = 17.1
+	Lighting.Brightness = 2.6
+	Lighting.ExposureCompensation = 0.05
+	Lighting.Ambient = rgb(128, 112, 160)
+	Lighting.OutdoorAmbient = rgb(164, 146, 196)
 	Lighting.EnvironmentDiffuseScale = 0.6
 	local function effect(class: string, props: { [string]: any })
 		local e = Lighting:FindFirstChildOfClass(class) or Instance.new(class)
@@ -156,7 +175,7 @@ local function lighting()
 		e.Parent = Lighting
 	end
 	effect("Atmosphere", { Density = 0.26, Offset = 0.2, Color = rgb(206, 160, 214), Decay = rgb(92, 60, 140), Glare = 0.2, Haze = 1.4 })
-	effect("BloomEffect", { Intensity = 0.55, Size = 26, Threshold = 1.3 })
+	effect("BloomEffect", { Intensity = 0.35, Size = 20, Threshold = 1.6 })
 	effect("ColorCorrectionEffect", { Saturation = 0.18, Contrast = 0.08 })
 end
 
@@ -192,10 +211,11 @@ function World.build(parent: Instance): Anchors
 		disc(x, 2.6, z, 3.6, 0.4, el.main, M.Neon)
 		local gem = Instance.new("Model")
 		gem.Name = "Gem" .. id
-		local core = part(Block, v3(3, 7, 3), at(x, 9, z), el.main, M.Neon, gem)
-		part(Block, v3(4.2, 4.2, 4.2), at(x, 9, z) * turn(math.pi / 4, 0, math.pi / 4), el.light, M.Glass, gem).Transparency = 0.45
+		local core = part(Ball, Vector3.one, at(x, 9.5, z), el.light, M.Neon, gem)
+		crystal(at(x, 9.5, z), 5, 10, el.main:Lerp(el.dark, 0.25), M.Glass, gem)
+		crystal(at(x, 9.5, z) * turn(0, math.pi / 4, 0), 3.4, 11, el.main, M.Neon, gem)
 		for k = 1, 3 do
-			part(Block, v3(0.8, 2.2, 0.8), at(x, 8 + k * 0.8, z) * turn(0, k * 2.1, 0) * at(0, 0, 4), el.light, M.Neon, gem)
+			crystal(at(x, 7.5 + k * 1.2, z) * turn(0, k * 2.1, 0) * at(0, 0, 4.2), 1.1, 3, el.light, M.Neon, gem)
 		end
 		gem.PrimaryPart = core
 		glow(core, el.main, 24)
@@ -227,14 +247,14 @@ function World.build(parent: Instance): Anchors
 		tree(p.X, 0, p.Z, rng:NextNumber(1, 1.7))
 	end
 	for _, z in { 90, 62, -62, -90 } do
-		lantern(-11, z, rgb(255, 196, 120))
-		lantern(11, z, rgb(255, 196, 120))
+		lantern(-11, z, rgb(230, 156, 84))
+		lantern(11, z, rgb(230, 156, 84))
 	end
 
 	-- Enemy arena
 	bridge(-97, -132)
-	island(0, ARENA_Z, 62, rgb(88, 78, 116), M.Slate)
-	disc(0, 0.2, ARENA_Z, 30, 0.6, rgb(64, 52, 92), M.Slate)
+	island(0, ARENA_Z, 62, rgb(142, 126, 178), M.Slate)
+	disc(0, 0.2, ARENA_Z, 30, 0.6, rgb(110, 92, 152), M.Slate)
 	local enemySpawns: { CFrame } = {}
 	for i = 1, 8 do
 		local a = (i - 0.5) / 8 * math.pi * 2
@@ -247,7 +267,7 @@ function World.build(parent: Instance): Anchors
 
 	-- Boss platform
 	bridge(-250, -270)
-	island(0, BOSS_Z, 54, rgb(58, 40, 84), M.Slate)
+	island(0, BOSS_Z, 54, rgb(104, 76, 142), M.Slate)
 	disc(0, 0.2, BOSS_Z, 36, 0.6, rgb(96, 40, 150), M.Marble)
 	disc(0, 0.4, BOSS_Z, 33, 0.6, rgb(38, 26, 60), M.Marble)
 	for _, s in { -1, 1 } do
@@ -277,7 +297,7 @@ function World.build(parent: Instance): Anchors
 	spawnPad.Size = v3(12, 1, 12)
 	spawnPad.CFrame = spawnCf
 	spawnPad.Anchored = true
-	spawnPad.Color = GOLD
+	spawnPad.Color = PALE
 	spawnPad.Material = M.Marble
 	spawnPad.Duration = 0
 	spawnPad.Parent = root
