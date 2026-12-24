@@ -17,6 +17,7 @@ export type Spell = {
 	mastery: number,
 	masteryProgress: number, -- 0 to 1
 	cooldown: number, -- full length in seconds
+	note: string?, -- what a fusion does
 	readyAt: number?, -- workspace:GetServerTimeNow() when it can be cast again
 }
 
@@ -28,10 +29,13 @@ export type State = {
 	ascendCost: number,
 	canAscend: boolean?, -- set it when ascending needs more than mana
 	multiplier: number,
+	nextMultiplier: number,
 	spells: { Spell },
 	equipped: { string | false }, -- always four entries
 	fusionCost: number,
-	target: { name: string, hp: number, maxHp: number }?,
+	target: { name: string, hp: number, maxHp: number, element: string }?,
+	goal: string,
+	regions: { { name: string, unlocked: boolean } },
 }
 
 export type Callbacks = {
@@ -40,12 +44,17 @@ export type Callbacks = {
 	equip: (slot: number, spellId: string) -> (),
 	combine: (elementA: string, elementB: string) -> (),
 	ascend: () -> (),
+	travel: (region: number) -> (), -- 0 is the academy
+	sound: (name: string) -> (),
 }
 
 export type Handle = {
 	render: (state: State) -> (),
 	notify: (text: string) -> (),
-	fusionReveal: (spellName: string, elementA: string, elementB: string) -> (),
+	fusionReveal: (spellName: string, elementA: string, elementB: string, note: string?) -> (),
+	banner: (title: string, subtitle: string, victory: boolean?) -> (),
+	open: (panelName: string) -> (),
+	title: (onPlay: () -> ()) -> (),
 }
 
 local UI = {}
@@ -98,6 +107,8 @@ local function text(parent: Instance, value: string, size: number, color: Color3
 	return label
 end
 
+local clickSound: () -> () = function() end
+
 local function button(parent: Instance, props: { [string]: any }, onPress: () -> ()): TextButton
 	local b = make("TextButton", { AutoButtonColor = true, FontFace = BODY, TextSize = 20, TextColor3 = WHITE, BackgroundColor3 = NIGHT }, nil)
 	for k, v in props do
@@ -105,6 +116,7 @@ local function button(parent: Instance, props: { [string]: any }, onPress: () ->
 	end
 	local pop = make("UIScale", {}, b)
 	b.Activated:Connect(function()
+		clickSound()
 		pop.Scale = 0.93
 		TweenService:Create(pop, OPEN, { Scale = 1 }):Play()
 		onPress()
@@ -137,6 +149,9 @@ local function samePair(spell: Spell, a: string, b: string): boolean
 end
 
 function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
+	clickSound = function()
+		callbacks.sound("Click")
+	end
 	local latest: State? = nil
 	local selected: string? = nil
 	local pair: { string } = {}
@@ -180,6 +195,12 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	local manaText = text(manaCard, "0", 38, WHITE, { Position = UDim2.fromOffset(16, 25), Size = UDim2.new(1, -32, 0, 36), TextXAlignment = Enum.TextXAlignment.Left })
 	local rateText = text(manaCard, "", 16, rgb(190, 176, 226), { Position = UDim2.fromOffset(16, 64), Size = UDim2.new(1, -32, 0, 18), TextXAlignment = Enum.TextXAlignment.Left })
 
+	local goalCard = make("Frame", { Position = UDim2.fromOffset(16, 116), Size = UDim2.fromOffset(270, 58), BackgroundColor3 = rgb(74, 48, 18), BackgroundTransparency = 0.05 }, hud)
+	round(goalCard, 12)
+	stroke(goalCard, GOLD, 2)
+	text(goalCard, "NEXT", 13, GOLD, { Position = UDim2.fromOffset(16, 6), Size = UDim2.fromOffset(100, 14), TextXAlignment = Enum.TextXAlignment.Left })
+	local goalText = text(goalCard, "", 17, WHITE, { Position = UDim2.fromOffset(16, 20), Size = UDim2.new(1, -28, 0, 34), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.None })
+
 	local targetCard = make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16), Size = UDim2.fromOffset(380, 56), BackgroundColor3 = INK, BackgroundTransparency = 0.1, Visible = false }, hud)
 	round(targetCard, 12)
 	stroke(targetCard, rgb(190, 60, 84), 2)
@@ -190,12 +211,49 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	local hpFill = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(255, 84, 104) }, track)
 	round(hpFill, 6)
 
+	-- Repeats an action while a button or key is held, so nobody has to tap hundreds of times.
+	local held: { [string]: boolean } = {}
+	local function hold(name: string, action: () -> ())
+		if held[name] then
+			return
+		end
+		held[name] = true
+		task.spawn(function()
+			while held[name] do
+				action()
+				task.wait(0.2)
+			end
+		end)
+	end
+	local function release(name: string)
+		held[name] = nil
+	end
+	local function holdButton(b: TextButton, name: string, action: () -> ())
+		b.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				hold(name, action)
+				local changed: RBXScriptConnection
+				changed = input.Changed:Connect(function() -- fires even if the finger slides off the button
+					if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+						release(name)
+						changed:Disconnect()
+					end
+				end)
+			end
+		end)
+	end
+	UserInputService.WindowFocusReleased:Connect(function()
+		table.clear(held)
+	end)
+	local tryCast: (slot: number) -> ()
+
 	local slots: { { button: TextButton, badge: Frame, name: TextLabel, shade: Frame, timer: TextLabel } } = {}
 	local bar = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(4 * 92 + 3 * 10, 92), BackgroundTransparency = 1 }, hud)
 	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, bar)
 	for i = 1, 4 do
-		local b = button(bar, { Size = UDim2.fromOffset(92, 92), LayoutOrder = i, Text = "", BackgroundColor3 = INK, ClipsDescendants = true }, function()
-			callbacks.cast(i)
+		local b = button(bar, { Size = UDim2.fromOffset(92, 92), LayoutOrder = i, Text = "", BackgroundColor3 = INK, ClipsDescendants = true }, function() end)
+		holdButton(b, "slot" .. i, function()
+			tryCast(i)
 		end)
 		round(b, 14)
 		stroke(b, LINE, 2)
@@ -210,10 +268,11 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 		slots[i] = { button = b, badge = badge, name = name, shade = shade, timer = timer }
 	end
 
-	local train = button(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = UDim2.fromOffset(250, 58), BackgroundColor3 = rgb(126, 64, 226), Text = "" }, callbacks.train)
+	local train = button(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = UDim2.fromOffset(250, 58), BackgroundColor3 = rgb(126, 64, 226), Text = "" }, function() end)
+	holdButton(train, "train", callbacks.train)
 	round(train, 29)
 	stroke(train, rgb(206, 164, 255), 2)
-	text(train, "Train mana", 23, WHITE, { Position = UDim2.fromOffset(0, 7), Size = UDim2.new(1, 0, 0, 24) })
+	text(train, "Hold to train", 23, WHITE, { Position = UDim2.fromOffset(0, 7), Size = UDim2.new(1, 0, 0, 24) })
 	local trainGain = text(train, "", 16, rgb(236, 220, 255), { Position = UDim2.fromOffset(0, 32), Size = UDim2.new(1, 0, 0, 18) })
 
 	local toast = text(hud, "", 22, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 88), Size = UDim2.fromOffset(520, 40), TextTransparency = 1 })
@@ -319,8 +378,28 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	local ascendButton = button(ascend, { Position = UDim2.fromOffset(24, 246), Size = UDim2.new(1, -48, 0, 66), Text = "", TextSize = 24 }, callbacks.ascend)
 	round(ascendButton, 14)
 
-	for i, entry in { { "Spellbook", book }, { "Ascend", ascend } } :: { { any } } do
-		local b = button(hud, { Position = UDim2.fromOffset(16, 122 + (i - 1) * 60), Size = UDim2.fromOffset(150, 52), Text = entry[1], BackgroundColor3 = if i == 1 then rgb(66, 30, 98) else rgb(128, 88, 22) }, function()
+	-- Travel
+	local travel = panel(460, 388, INK)
+	stroke(travel, rgb(120, 200, 255), 3)
+	text(travel, "Travel", 36, rgb(170, 222, 255), { FontFace = TITLE, Position = UDim2.fromOffset(24, 14), Size = UDim2.fromOffset(300, 44), TextXAlignment = Enum.TextXAlignment.Left })
+	local travelButtons: { TextButton } = {}
+	for i = 0, 3 do
+		local b = button(travel, { Position = UDim2.fromOffset(24, 76 + i * 74), Size = UDim2.new(1, -48, 0, 64), Text = "Academy", TextSize = 22 }, function()
+			local place = latest and latest.regions[i]
+			if i == 0 or (place and place.unlocked) then
+				show(nil)
+				callbacks.travel(i)
+			else
+				callbacks.sound("Error")
+			end
+		end)
+		round(b, 12)
+		travelButtons[i] = b
+	end
+
+	local panels: { [string]: Frame } = { Spellbook = book, Travel = travel, Ascend = ascend }
+	for i, entry in { { "Spellbook", book, rgb(66, 30, 98) }, { "Travel", travel, rgb(26, 74, 118) }, { "Ascend", ascend, rgb(128, 88, 22) } } :: { { any } } do
+		local b = button(hud, { Position = UDim2.fromOffset(16, 186 + (i - 1) * 58), Size = UDim2.fromOffset(150, 52), Text = entry[1], BackgroundColor3 = entry[3] }, function()
 			show(entry[2])
 		end)
 		round(b, 12)
@@ -367,6 +446,13 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 		return nil
 	end
 
+	function tryCast(slot: number)
+		local spell = latest and find(latest.equipped[slot])
+		if spell and workspace:GetServerTimeNow() >= (spell.readyAt or 0) then
+			callbacks.cast(slot)
+		end
+	end
+
 	local function updateCooldowns()
 		local state = latest
 		if not state then
@@ -392,10 +478,22 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 		rateText.Text = `+{n(state.manaPerSecond)} per second   x{n(state.multiplier)}`
 		trainGain.Text = `+{n(state.manaPerTrain)}`
 
+		goalText.Text = state.goal
+		for i, place in state.regions do
+			local b = travelButtons[i]
+			if b then
+				b.Text = if place.unlocked then place.name else `Defeat the boss of {state.regions[i - 1].name}`
+				b.TextSize = if place.unlocked then 22 else 17
+				b.BackgroundColor3 = if place.unlocked then rgb(26, 74, 118) else NIGHT
+				b.TextTransparency = if place.unlocked then 0 else 0.35
+			end
+		end
+
 		local target = state.target
 		targetCard.Visible = target ~= nil
 		if target then
-			targetName.Text = target.name
+			targetName.Text = `{target.name}  ({target.element})`
+			hpFill.BackgroundColor3 = Elements.get(target.element).main
 			targetHp.Text = `{n(math.max(0, target.hp))} / {n(target.maxHp)}`
 			TweenService:Create(hpFill, QUICK, { Size = UDim2.fromScale(math.clamp(target.hp / math.max(target.maxHp, 1), 0, 1), 1) }):Play()
 		end
@@ -415,7 +513,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 			row.button.LayoutOrder = if spell.unlocked then order else order + 1000
 			row.button.BackgroundTransparency = if spell.unlocked then 0 else 0.55
 			row.name.Text = if spell.unlocked then spell.name else "Undiscovered"
-			row.info.Text = if spell.unlocked then `{elementsText(spell)}   Mastery {spell.mastery}` else elementsText(spell)
+			row.info.Text = if spell.unlocked then `Mastery {spell.mastery}   {spell.note or elementsText(spell)}` else elementsText(spell)
 			row.fill.Size = UDim2.fromScale(math.clamp(spell.masteryProgress, 0, 1), 1)
 			row.outline.Thickness = if spell.id == selected then 3 else 0
 		end
@@ -438,7 +536,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 				end
 			end
 			fusedName.Text = if known then known.name else "Unknown spell"
-			fusedNote.Text = if known then "Already in your spellbook" else `{pair[1]} + {pair[2]}`
+			fusedNote.Text = if known then known.note or "Already in your spellbook" else `{pair[1]} + {pair[2]}`
 			fuse.Text = if known then "Discovered" else `Fuse for {n(state.fusionCost)} mana`
 			fuse.BackgroundColor3 = if not known and state.mana >= state.fusionCost then rgb(126, 64, 226) else rgb(120, 110, 130)
 		else
@@ -450,9 +548,9 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 
 		local enoughMana = state.mana >= state.ascendCost
 		local ready = if state.canAscend ~= nil then state.canAscend else enoughMana
-		ascendInfo.Text = `Ascensions: {state.ascensions}\nPermanent mana bonus: x{n(state.multiplier)}\n\nAscending starts your mana over and makes the bonus bigger for good.`
+		ascendInfo.Text = `Ascensions: {state.ascensions}\nMana and damage bonus: x{n(state.multiplier)}, next x{n(state.nextMultiplier)}\n\nYou keep your fusions and regions. Mana and mastery start over, and the bonus is permanent.`
 		ascendFill.Size = UDim2.fromScale(math.clamp(state.mana / math.max(state.ascendCost, 1), 0, 1), 1)
-		ascendButton.Text = if ready then "Ascend now" elseif enoughMana then "Win more trials first" else `Needs {n(state.ascendCost)} mana`
+		ascendButton.Text = if ready then "Ascend now" elseif enoughMana then "Defeat a boss first" else `Needs {n(state.ascendCost)} mana`
 		ascendButton.BackgroundColor3 = if ready then rgb(184, 126, 28) else NIGHT
 	end
 
@@ -462,11 +560,22 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 		end
 		local slot = table.find(SLOT_KEYS, input.KeyCode)
 		if slot then
-			callbacks.cast(slot)
+			hold("slot" .. slot, function()
+				tryCast(slot)
+			end)
 		elseif input.KeyCode == Enum.KeyCode.F then
-			callbacks.train()
+			hold("train", callbacks.train)
 		elseif input.KeyCode == Enum.KeyCode.B then
 			show(book)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		local slot = table.find(SLOT_KEYS, input.KeyCode)
+		if slot then
+			release("slot" .. slot)
+		elseif input.KeyCode == Enum.KeyCode.F then
+			release("train")
 		end
 	end)
 
@@ -503,7 +612,7 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 	end
 
 	-- Anime-style cut-in for a new fusion: two colour blades slam together, then the name lands.
-	function handle.fusionReveal(spellName: string, elementA: string, elementB: string)
+	function handle.fusionReveal(spellName: string, elementA: string, elementB: string, note: string?)
 		show(nil)
 		splash:ClearAllChildren()
 		local dim = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BackgroundTransparency = 0.35 }, splash)
@@ -516,6 +625,10 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 		end
 		local title = text(splash, spellName, 20, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.2), Rotation = -7, TextScaled = true, FontFace = Font.fromEnum(Enum.Font.Bangers), ZIndex = 3, Visible = false })
 		make("UIStroke", { Color = INK, Thickness = 5 }, title)
+		if note then
+			local caption = text(splash, note, 26, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromScale(0.8, 0.07), TextScaled = true, ZIndex = 3 })
+			make("UIStroke", { Color = INK, Thickness = 3 }, caption)
+		end
 		local pop = make("UIScale", { Scale = 2.4 }, title)
 		task.delay(0.24, function()
 			if title.Parent then
@@ -528,6 +641,67 @@ function UI.mount(playerGui: Instance, callbacks: Callbacks): Handle
 				splash:ClearAllChildren()
 			end
 		end)
+	end
+
+	-- Name card for entering a region, a boss victory or an ascension.
+	local bannerCard: Frame? = nil
+	function handle.banner(titleText: string, subtitle: string, victory: boolean?)
+		if bannerCard then
+			bannerCard:Destroy()
+		end
+		local color = if victory then GOLD else WHITE
+		local card = make("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromScale(0.75, 0.24), BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 4 }, gui)
+		bannerCard = card
+		for _, line in { { titleText, 0, 0.62, TITLE, color }, { subtitle, 0.68, 0.24, BODY, WHITE } } :: { { any } } do
+			local label = text(card, line[1], 20, line[5], { Position = UDim2.fromScale(0, line[2]), Size = UDim2.fromScale(1, line[3]), TextScaled = true, FontFace = line[4] })
+			make("UIStroke", { Color = INK, Thickness = 3 }, label)
+		end
+		local rule = make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.64), Size = UDim2.new(0, 0, 0, 3), BackgroundColor3 = color }, card)
+		TweenService:Create(card, TweenInfo.new(0.35), { GroupTransparency = 0 }):Play()
+		TweenService:Create(rule, TweenInfo.new(0.7, Enum.EasingStyle.Quint), { Size = UDim2.new(0.6, 0, 0, 3) }):Play()
+		task.delay(if victory then 3.4 else 2.2, function()
+			if card.Parent then
+				TweenService:Create(card, TweenInfo.new(0.5), { GroupTransparency = 1 }):Play()
+				task.wait(0.5)
+				card:Destroy()
+				if bannerCard == card then
+					bannerCard = nil
+				end
+			end
+		end)
+	end
+
+	function handle.open(panelName: string)
+		local wanted = panels[panelName]
+		if wanted and wanted ~= openPanel then
+			show(wanted)
+		end
+	end
+
+	function handle.title(onPlay: () -> ())
+		hud.Visible = false
+		local screen = make("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 6 }, gui)
+		local shade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK }, screen)
+		make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 0.1) }) }, shade)
+		for _, line in { { "Spellbound", 0.2, 0.2, WHITE }, { "Ascension", 0.38, 0.13, GOLD } } :: { { any } } do
+			local label = text(screen, line[1], 20, line[4], { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, line[2]), Size = UDim2.fromScale(0.8, line[3]), TextScaled = true, FontFace = TITLE })
+			make("UIStroke", { Color = INK, Thickness = 4 }, label)
+		end
+		text(screen, "Six elements. Fifteen fusions. One torn spellbook.", 22, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.55), Size = UDim2.fromScale(0.8, 0.05), TextScaled = true })
+		local play: TextButton
+		play = button(screen, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.75), Size = UDim2.fromScale(0.26, 0.12), Text = "Play", TextScaled = true, FontFace = TITLE, BackgroundColor3 = rgb(126, 64, 226) }, function()
+			play.Active = false
+			play.Interactable = false
+			TweenService:Create(screen, TweenInfo.new(0.5), { GroupTransparency = 1 }):Play()
+			task.delay(0.5, function()
+				screen:Destroy()
+				hud.Visible = true
+			end)
+			onPlay()
+		end)
+		make("UICorner", { CornerRadius = UDim.new(0.3, 0) }, play)
+		make("UIPadding", { PaddingTop = UDim.new(0.16, 0), PaddingBottom = UDim.new(0.16, 0) }, play)
+		stroke(play, GOLD, 3)
 	end
 
 	return handle

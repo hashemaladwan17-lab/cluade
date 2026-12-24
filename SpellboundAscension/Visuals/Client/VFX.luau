@@ -271,8 +271,8 @@ function VFX.cast(element: string, element2: string?, from: Vector3, to: Vector3
 	end)
 end
 
-function VFX.train(position: Vector3)
-	local violet = Elements.get("Void")
+function VFX.train(position: Vector3, element: string?)
+	local violet = Elements.get(element or "Void") -- a crystal lends its colour
 	sparks(position, violet.light, 10, 16)
 	shockwave(position - Vector3.new(0, 2.5, 0), violet.main, 9, 0.35)
 end
@@ -291,11 +291,12 @@ function VFX.ascend(position: Vector3)
 	end)
 end
 
-function VFX.hit(position: Vector3, damage: number, element: string)
+-- Floating text at a point in the world.
+local function popup(position: Vector3, value: string, color: Color3, edge: Color3, size: number)
 	local anchor = part(Enum.PartType.Ball, Vector3.one * 0.2, CFrame.new(position), Color3.new(1, 1, 1))
 	anchor.Transparency = 1
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(160, 50)
+	gui.Size = UDim2.fromOffset(size * 4, size)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 220
 	gui.StudsOffset = Vector3.new(rng:NextNumber(-2, 2), 2, 0)
@@ -304,17 +305,84 @@ function VFX.hit(position: Vector3, damage: number, element: string)
 	label.BackgroundTransparency = 1
 	label.FontFace = Font.fromEnum(Enum.Font.Bangers)
 	label.TextScaled = true
-	label.Text = VFX.compact(damage)
-	label.TextColor3 = Elements.get(element).light
+	label.Text = value
+	label.TextColor3 = color
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 3
-	stroke.Color = Elements.get(element).dark
+	stroke.Color = edge
 	stroke.Parent = label
 	label.Parent = gui
 	gui.Parent = anchor
 	tween(gui, 0.8, Enum.EasingStyle.Quad, { StudsOffset = gui.StudsOffset + Vector3.new(0, 5, 0) })
 	tween(label, 0.8, Enum.EasingStyle.Quint, { TextTransparency = 0.2 })
 	Debris:AddItem(anchor, 0.85)
+end
+
+function VFX.hit(position: Vector3, damage: number, element: string, weak: boolean?)
+	local el = Elements.get(element)
+	popup(position, VFX.compact(damage) .. (if weak then "!" else ""), if weak then Color3.fromRGB(255, 226, 84) else el.light, el.dark, if weak then 58 else 40)
+end
+
+function VFX.reward(position: Vector3, mana: number)
+	popup(position + Vector3.new(0, 4, 0), `+{VFX.compact(mana)} mana`, Color3.fromRGB(226, 190, 255), Color3.fromRGB(48, 16, 92), 38)
+end
+
+-- Ground warning before an enemy attack: the filled part reaches the edge when the hit lands.
+function VFX.telegraph(position: Vector3, radius: number, seconds: number, element: string)
+	local flat = CFrame.new(position + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	local red = Color3.fromRGB(255, 52, 72)
+	local area = part(Enum.PartType.Cylinder, Vector3.new(0.12, radius * 2, radius * 2), flat, red)
+	area.Transparency = 0.72
+	local fill = part(Enum.PartType.Cylinder, Vector3.new(0.2, 0.5, 0.5), flat, red)
+	fill.Transparency = 0.45
+	tween(fill, seconds, Enum.EasingStyle.Linear, { Size = Vector3.new(0.2, radius * 2, radius * 2) })
+	task.delay(seconds, function()
+		area:Destroy()
+		fill:Destroy()
+		local el = Elements.get(element)
+		shockwave(position + Vector3.new(0, 1, 0), el.light, radius * 2.4, 0.35)
+		IMPACT[if IMPACT[element] then element else "Void"](position + Vector3.new(0, 1, 0), el, radius / 11)
+	end)
+end
+
+function VFX.death(position: Vector3, element: string, boss: boolean)
+	local el = Elements.get(element)
+	local at = position + Vector3.new(0, if boss then 12 else 4, 0)
+	local size = if boss then 3.5 else 1
+	for i = 1, if boss then 26 else 9 do
+		local out = rng:NextUnitVector()
+		local shard = part(Enum.PartType.Block, Vector3.new(0.5, 1.6, 0.5) * size, CFrame.lookAt(at, at + out), if i % 2 == 0 then el.main else el.light)
+		fade(shard, rng:NextNumber(0.4, 0.8), { CFrame = CFrame.new(at + out * 11 * size) * CFrame.Angles(i, i * 2, 0), Size = Vector3.one * 0.1 })
+	end
+	shockwave(at, el.light, 14 * size, 0.45)
+	sparks(at, el.main, if boss then 60 else 20, 40)
+	if boss then
+		VFX.ascend(at)
+	end
+end
+
+-- Camera shake. Small and short, and it fades out by itself.
+local shakeStrength = 0
+local shaking = false
+function VFX.shake(strength: number)
+	shakeStrength = math.min(1.2, math.max(shakeStrength, strength))
+	if shaking then
+		return
+	end
+	shaking = true
+	RunService:BindToRenderStep("SpellboundShake", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		shakeStrength *= math.exp(-9 * dt)
+		if shakeStrength < 0.01 then
+			shaking = false
+			RunService:UnbindFromRenderStep("SpellboundShake")
+			return
+		end
+		local camera = workspace.CurrentCamera
+		if camera then
+			local t = os.clock() * 28
+			camera.CFrame *= CFrame.new(math.noise(t, 0) * shakeStrength, math.noise(0, t) * shakeStrength, 0)
+		end
+	end)
 end
 
 local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }

@@ -33,28 +33,30 @@ def main():
                                 "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance"})
     ET.SubElement(root, "External").text = "null"
     ET.SubElement(root, "External").text = "nil"
-    item(root, "Workspace", "Workspace")
+    _, workspace = item(root, "Workspace", "Workspace")
+    ET.SubElement(workspace, "bool", {"name": "StreamingEnabled"}).text = "false"
     replicated, _ = item(root, "ReplicatedStorage", "ReplicatedStorage")
     script(replicated, "ModuleScript", "SpellboundConfig", "SpellboundConfig.luau")
-    client_visuals = ROOT / "Visuals" / "Client"
-    if client_visuals.is_dir():
-        folder, _ = item(replicated, "Folder", "SpellboundVisuals")
-        for path in sorted(client_visuals.glob("*.luau")):
-            script(folder, "ModuleScript", path.stem, path)
-    server_visuals = ROOT / "Visuals" / "Server"
-    if server_visuals.is_dir():
-        storage, _ = item(root, "ServerStorage", "ServerStorage")
-        folder, _ = item(storage, "Folder", "SpellboundVisuals")
-        for path in sorted(server_visuals.glob("*.luau")):
-            script(folder, "ModuleScript", path.stem, path)
+    folder, _ = item(replicated, "Folder", "SpellboundVisuals")
+    for path in sorted((ROOT / "Visuals" / "Client").glob("*.luau")):
+        script(folder, "ModuleScript", path.stem, path)
+    storage, _ = item(root, "ServerStorage", "ServerStorage")
+    folder, _ = item(storage, "Folder", "SpellboundVisuals")
+    for path in sorted((ROOT / "Visuals" / "Server").glob("*.luau")):
+        script(folder, "ModuleScript", path.stem, path)
     server, _ = item(root, "ServerScriptService", "ServerScriptService")
-    script(server, "ModuleScript", "WorldFallback", "WorldFallback.luau")
-    script(server, "ModuleScript", "SpellboundRules", "SpellboundRules.luau")
-    script(server, "Script", "SpellboundServer", "SpellboundServer.server.luau")
-    script(server, "Script", "SpellboundSelfTest", "SpellboundSelfTest.server.luau")
     starter, _ = item(root, "StarterPlayer", "StarterPlayer")
     scripts, _ = item(starter, "StarterPlayerScripts", "StarterPlayerScripts")
-    script(scripts, "LocalScript", "SpellboundClient", "SpellboundClient.client.luau")
+    # Everything else in src/ is server code, so a new server module needs no change here.
+    for path in sorted(SOURCE.glob("*.luau")):
+        if path.name == "SpellboundConfig.luau":
+            continue
+        if path.name.endswith(".client.luau"):
+            script(scripts, "LocalScript", path.name[:-12], path)
+        elif path.name.endswith(".server.luau"):
+            script(server, "Script", path.name[:-12], path)
+        else:
+            script(server, "ModuleScript", path.stem, path)
     item(root, "Lighting", "Lighting")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     ET.ElementTree(root).write(OUTPUT, encoding="utf-8", xml_declaration=True)

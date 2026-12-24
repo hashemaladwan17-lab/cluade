@@ -1,203 +1,534 @@
+--!strict
+-- The game server: player profiles, training, fusing, casting, travel and ascension.
+-- Clients only send requests. Every request is checked and rate limited here.
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
-local DataStoreService = game:GetService("DataStoreService")
-local RunService = game:GetService("RunService")
-local Config = require(ReplicatedStorage:WaitForChild("SpellboundConfig"))
-local Rules = require(script.Parent:WaitForChild("SpellboundRules"))
+
+local Config = require(ReplicatedStorage:WaitForChild("SpellboundConfig")) :: any
+local Rules = require(script.Parent:WaitForChild("SpellboundRules")) :: any
+local Enemies = require(script.Parent:WaitForChild("SpellboundEnemies")) :: any
+local World = require(ServerStorage:WaitForChild("SpellboundVisuals"):WaitForChild("World")) :: any
+
+-- Saving lives in its own module. Without it the game still runs, but nothing is kept.
+local saveModule = script.Parent:FindFirstChild("SpellboundSave")
+local Save: any = if saveModule then require(saveModule) :: any else nil
+
+type Profile = {
+	mana: number,
+	ascensions: number,
+	mastery: { [string]: number },
+	fusions: { [string]: boolean },
+	equipped: { string | false },
+	region: number, -- highest unlocked
+	bossKills: number, -- since the last ascension
+	canSave: boolean,
+	-- session only
+	lastTrain: number,
+	readyAt: { [string]: number },
+	target: any,
+	dirty: boolean,
+	tokens: number,
+	refilled: number,
+}
+
+local AUTOSAVE = 60
+local TRAIN_GAP = 0.18
+
+----------------------------------------------------------------------------------------------------
+-- World and remotes
+----------------------------------------------------------------------------------------------------
+local anchors = World.build(workspace)
+Enemies.start(anchors.regions, World.ARENA_RADIUS, World.BOSS_RADIUS)
 
 local folder = Instance.new("Folder")
 folder.Name = "Spellbound"
+local function remote(name: string): RemoteEvent
+	local r = Instance.new("RemoteEvent")
+	r.Name = name
+	r.Parent = folder
+	return r
+end
+local action = remote("Action") -- client to server: (kind, a, b)
+local stateEvent = remote("State") -- to one client: the full state
+local fxEvent = remote("Fx") -- to clients: (kind, data) for messages and effects
 folder.Parent = ReplicatedStorage
-local action = Instance.new("RemoteEvent")
-action.Name = "Action"
-action.Parent = folder
-local state = Instance.new("RemoteEvent")
-state.Name = "State"
-state.Parent = folder
 
-local worldFolder = ServerStorage:FindFirstChild("SpellboundVisuals")
-local anchors
-if worldFolder and worldFolder:FindFirstChild("World") then
-    local root = Instance.new("Folder")
-    root.Name = "SpellboundWorld"
-    root.Parent = workspace
-    anchors = require(worldFolder.World).build(root)
-else
-    local world = require(script.Parent:WaitForChild("WorldFallback"))
-    world.Build()
-    anchors = {spawn = CFrame.new(world.Spawns[1]), bossSpawn = CFrame.new(world.Targets[1])}
+local profiles: { [Player]: Profile } = {}
+
+----------------------------------------------------------------------------------------------------
+-- Profiles
+----------------------------------------------------------------------------------------------------
+local function fresh(): Profile
+	local mastery = {}
+	for _, id in Config.Order do
+		mastery[id] = 0
+	end
+	return {
+		mana = 0, ascensions = 0, mastery = mastery, fusions = {},
+		equipped = { "Ember", "Tide", "Gale", "Stone" }, region = 1, bossKills = 0, canSave = false,
+		lastTrain = 0, readyAt = {}, target = nil, dirty = true, tokens = 20, refilled = os.clock(),
+	}
 end
 
-local profiles = {}
-local store = not RunService:IsStudio() and DataStoreService:GetDataStore("SpellboundAscension_v1") or nil
-local function fresh()
-    local mastery = {}
-    for _, id in Config.Order do mastery[id] = 0 end
-    return {
-        Mana = 0, Ascensions = 0, Mastery = mastery, Fusions = {},
-        Equipped = {"Ember","Tide","Gale","Stone"}, Wins = 0,
-        TargetHP = 110, LastCast = 0, LastTrain = 0, CanSave = false,
-    }
+local function isUnlocked(p: Profile, id: string): boolean
+	return Config.Elements[id] ~= nil or p.fusions[id] == true
 end
-local function maxHP(p)
-    return Rules.MaxHP(p.Wins)
+
+local function amount(value: unknown, max: number): number
+	if typeof(value) ~= "number" or value ~= value then
+		return 0
+	end
+	return math.clamp(value, 0, max)
 end
-local function ascendCost(p) return Rules.AscendCost(p.Ascensions) end
-local function spellInfo(id)
-    return Config.Elements[id] or Config.Fusions[id]
+
+-- Reads a saved record defensively: anything missing or odd falls back to the default.
+local function fromRecord(record: any): Profile
+	local p = fresh()
+	p.mana = amount(record.Mana, 1e300)
+	p.ascensions = math.floor(amount(record.Ascensions, 1e6))
+	p.bossKills = math.floor(amount(record.BossKills, 1e9))
+	p.region = math.clamp(math.floor(amount(record.Region, #Config.Regions)), 1, #Config.Regions)
+	local mastery = if typeof(record.Mastery) == "table" then record.Mastery else {}
+	for _, id in Config.Order do
+		p.mastery[id] = amount(mastery[id], 1e15)
+	end
+	local fusions = if typeof(record.Fusions) == "table" then record.Fusions else {}
+	for _, id in Config.FusionOrder do
+		p.fusions[id] = if fusions[id] == true then true else nil :: any
+	end
+	local equipped = if typeof(record.Equipped) == "table" then record.Equipped else {}
+	for slot = 1, 4 do
+		local id = equipped[slot]
+		if typeof(id) == "string" and isUnlocked(p, id) then
+			p.equipped[slot] = id
+		end
+	end
+	return p
 end
-local function unlocked(p, id)
-    return Config.Elements[id] ~= nil or p.Fusions[id] == true
+
+local function toRecord(p: Profile): any
+	return {
+		Mana = p.mana, Ascensions = p.ascensions, Mastery = table.clone(p.mastery), Fusions = table.clone(p.fusions),
+		Equipped = table.clone(p.equipped), Region = p.region, BossKills = p.bossKills,
+	}
 end
-local function spellMastery(p, id)
-    return Rules.Mastery(p.Mastery,id)
+
+local function save(player: Player, p: Profile, release: boolean)
+	if Save and p.canSave then
+		Save.save(player, toRecord(p), release)
+	end
 end
-local function send(player, message, cast)
-    local p = profiles[player]
-    if not p then return end
-    local spells = {}
-    for _, id in Config.Order do
-        table.insert(spells, {id=id, name=id, element=id, unlocked=true,
-            mastery=p.Mastery[id], masteryProgress=(p.Mastery[id]%5)/5, cooldown=0.65})
-    end
-    for _, id in Config.FusionOrder do
-        local f = Config.Fusions[id]
-        table.insert(spells, {id=id, name=f.Name, element=f.A, element2=f.B,
-            unlocked=unlocked(p,id), mastery=spellMastery(p,id),
-            masteryProgress=math.min(p.Mastery[f.A],p.Mastery[f.B],5)/5, cooldown=0.65})
-    end
-    state:FireClient(player, {
-        mana=p.Mana, manaPerSecond=4+p.Ascensions*2, manaPerTrain=12+p.Ascensions*6,
-        ascensions=p.Ascensions, ascendCost=ascendCost(p), multiplier=1+p.Ascensions*0.25,
-        spells=spells, equipped=p.Equipped, fusionCost=80,
-        target={name="Trial Sentinel", hp=p.TargetHP, maxHp=maxHP(p), position=anchors.bossSpawn.Position},
-        wins=p.Wins, canAscend=p.Wins>=3 and p.Mana>=ascendCost(p),
-    }, message, cast)
+
+local function notify(player: Player, text: string)
+	fxEvent:FireClient(player, "Notify", { text = text })
 end
-local function save(player, p)
-    if not store or not p.CanSave then return end
-    local record = {Mana=p.Mana, Ascensions=p.Ascensions, Mastery=p.Mastery,
-        Fusions=p.Fusions, Equipped=p.Equipped, Wins=p.Wins, TargetHP=p.TargetHP}
-    local ok, err = pcall(function() store:SetAsync(tostring(player.UserId), record) end)
-    if not ok then warn("Spellbound save failed:", err) end
+
+local function knownFusions(p: Profile): number
+	local n = 0
+	for _ in p.fusions do
+		n += 1
+	end
+	return n
 end
-local function join(player)
-    local p = fresh()
-    if store then
-        local ok, record = pcall(function() return store:GetAsync(tostring(player.UserId)) end)
-        if ok then
-            if type(record) == "table" then
-                p.Mana = tonumber(record.Mana) or 0
-                p.Ascensions = tonumber(record.Ascensions) or 0
-                p.Wins = tonumber(record.Wins) or 0
-                p.TargetHP = tonumber(record.TargetHP) or maxHP(p)
-                for _, id in Config.Order do
-                    p.Mastery[id] = tonumber(record.Mastery and record.Mastery[id]) or 0
-                end
-                for _, id in Config.FusionOrder do
-                    p.Fusions[id] = record.Fusions and record.Fusions[id] == true or nil
-                end
-                for slot = 1, 4 do
-                    local id = record.Equipped and record.Equipped[slot]
-                    if id and spellInfo(id) and unlocked(p,id) then p.Equipped[slot] = id end
-                end
-            end
-            p.CanSave = true
-        else
-            warn("Spellbound load failed; this session will not save.")
-        end
-    end
-    if not player.Parent then return end
-    profiles[player] = p
-    local function place(character)
-        if character:WaitForChild("HumanoidRootPart", 10) then character:PivotTo(anchors.spawn) end
-    end
-    player.CharacterAdded:Connect(place)
-    if player.Character then task.spawn(place, player.Character) end
-    send(player)
+
+-- One short line telling the player what to do next.
+local function goalFor(p: Profile): string
+	local cost = Rules.FusionCost(knownFusions(p))
+	if next(p.fusions) == nil then
+		if p.mana < cost or p.mastery.Ember < 5 then
+			return `Train mana: {math.floor(p.mana)} / {cost}`
+		end
+		return "Open the Spellbook and fuse two elements"
+	end
+	local usesFusion = false
+	for _, id in p.equipped do
+		if id and Config.Fusions[id] then
+			usesFusion = true
+		end
+	end
+	if not usesFusion then
+		return "Put your new fusion in a spell slot"
+	elseif p.bossKills == 0 then
+		return `Defeat {Config.Regions[p.region].Boss}`
+	elseif p.mana >= Rules.AscendCost(p.ascensions) then
+		return "Ascend for a permanent bonus"
+	end
+	return "Gather mana to ascend"
 end
+
+local function send(player: Player, p: Profile)
+	p.dirty = false
+	local spells = {}
+	local function push(id: string, name: string, a: string, b: string?, effect: string?, cooldown: number)
+		local xp = Rules.SpellXp(p.mastery, id)
+		local unlocked = isUnlocked(p, id)
+		table.insert(spells, {
+			id = id, name = if unlocked then name else "", element = a, element2 = b, unlocked = unlocked,
+			mastery = Rules.Level(xp), masteryProgress = Rules.LevelProgress(xp),
+			cooldown = cooldown, readyAt = p.readyAt[id],
+			note = if effect and unlocked then Config.EffectText[effect] else nil,
+		})
+	end
+	for _, id in Config.Order do
+		push(id, id .. " Bolt", id, nil, nil, Config.Elements[id].Cooldown)
+	end
+	for _, id in Config.FusionOrder do
+		local f = Config.Fusions[id]
+		push(id, f.Name, f.A, f.B, f.Effect, f.Cooldown)
+	end
+	local target = p.target
+	local regions = {}
+	for i, region in Config.Regions do
+		regions[i] = { name = region.Name, unlocked = i <= p.region }
+	end
+	stateEvent:FireClient(player, {
+		mana = p.mana,
+		manaPerSecond = Rules.ManaPerSecond(p.ascensions),
+		manaPerTrain = Rules.ManaPerTrain(p.ascensions),
+		ascensions = p.ascensions,
+		ascendCost = Rules.AscendCost(p.ascensions),
+		canAscend = p.bossKills > 0 and p.mana >= Rules.AscendCost(p.ascensions),
+		multiplier = Rules.Multiplier(p.ascensions),
+		nextMultiplier = Rules.Multiplier(p.ascensions + 1),
+		spells = spells,
+		equipped = p.equipped,
+		fusionCost = Rules.FusionCost(knownFusions(p)),
+		target = if target and target.alive then { name = target.name, hp = target.hp, maxHp = target.maxHp, element = target.element } else nil,
+		goal = goalFor(p),
+		region = p.region,
+		regions = regions,
+	})
+end
+
+----------------------------------------------------------------------------------------------------
+-- Joining and leaving
+----------------------------------------------------------------------------------------------------
+local loading: { [Player]: boolean } = {}
+
+local function setStat(player: Player, p: Profile)
+	local stats = player:FindFirstChild("leaderstats")
+	local value = stats and stats:FindFirstChild("Ascensions")
+	if value and value:IsA("IntValue") then
+		value.Value = p.ascensions
+	end
+end
+
+local function join(player: Player)
+	if loading[player] or profiles[player] then
+		return -- PlayerAdded and the loop below can both see the same player
+	end
+	loading[player] = true
+	local p = fresh()
+	if Save then
+		local record, ok = Save.load(player)
+		if ok and typeof(record) == "table" then
+			p = fromRecord(record)
+		end
+		p.canSave = ok
+	end
+	loading[player] = nil
+	if not player.Parent then
+		if p.canSave then
+			save(player, p, true) -- left while loading: hand the save back
+		end
+		return
+	end
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	local value = Instance.new("IntValue")
+	value.Name = "Ascensions"
+	value.Parent = stats
+	stats.Parent = player
+	profiles[player] = p
+	setStat(player, p)
+	send(player, p)
+	if Save and not p.canSave then
+		notify(player, "Your progress couldn't load, so this visit won't be saved")
+	end
+end
+
 Players.PlayerAdded:Connect(join)
-Players.PlayerRemoving:Connect(function(player)
-    local p = profiles[player]
-    if p then save(player,p) end
-    profiles[player] = nil
-end)
-for _, player in Players:GetPlayers() do task.spawn(join,player) end
+for _, player in Players:GetPlayers() do
+	task.spawn(join, player)
+end
 
-action.OnServerEvent:Connect(function(player, kind, a, b)
-    local p = profiles[player]
-    if not p then return end
-    if kind == "Sync" then
-        send(player)
-    elseif kind == "Train" then
-        local now = os.clock()
-        if now-p.LastTrain < 0.18 then return end
-        p.LastTrain = now
-        p.Mana += 12+p.Ascensions*6
-        for _, id in Config.Order do p.Mastery[id] += 1 end
-        send(player, nil, {Kind="Train"})
-    elseif kind == "Combine" then
-        local id = Config.PairId(a,b)
-        local f = id and Config.Fusions[id]
-        if not f or p.Fusions[id] then return end
-        if p.Mastery[f.A] < 5 or p.Mastery[f.B] < 5 then
-            send(player,"Train to mastery 5 to combine.")
-        elseif p.Mana < f.Cost then
-            send(player,"More mana required.")
-        else
-            p.Mana -= f.Cost
-            p.Fusions[id] = true
-            send(player,f.Name.." discovered!")
-        end
-    elseif kind == "Equip" then
-        if typeof(a) ~= "number" or a%1 ~= 0 or a < 1 or a > 4 then return end
-        if typeof(b) ~= "string" or not spellInfo(b) or not unlocked(p,b) then return end
-        p.Equipped[a] = b
-        send(player,"Spell equipped.")
-    elseif kind == "Cast" then
-        if typeof(a) ~= "number" or a%1 ~= 0 or a < 1 or a > 4 then return end
-        local id = p.Equipped[a]
-        local spell = spellInfo(id)
-        local now = os.clock()
-        if not spell or not unlocked(p,id) or now-p.LastCast < 0.65 then return end
-        p.LastCast = now
-        local fusion = Config.Fusions[id]
-        local damage = Rules.Damage(p.Mastery,p.Ascensions,p.Wins,p.TargetHP,maxHP(p),id)
-        if fusion and fusion.Effect == "Siphon" then p.Mana += 8 end
-        p.TargetHP = math.max(0,p.TargetHP-damage)
-        local message = spell.Name.." dealt "..damage
-        if p.TargetHP == 0 then
-            p.Wins += 1
-            p.Mana += 45
-            p.TargetHP = maxHP(p)
-            message = "Trial won! +45 mana"
-        end
-        send(player,message,{Kind="Cast", Name=spell.Name, Color=spell.Color,
-            Element=fusion and fusion.A or id, Element2=fusion and fusion.B or nil, Damage=damage})
-    elseif kind == "Ascend" then
-        if p.Wins < 3 or p.Mana < ascendCost(p) then
-            send(player,"Win 3 trials and collect the required mana first.")
-            return
-        end
-        local nextProfile = fresh()
-        nextProfile.Ascensions = p.Ascensions + 1
-        nextProfile.CanSave = p.CanSave
-        profiles[player] = nextProfile
-        send(player,"Ascended! Your permanent multiplier increased.",{Kind="Ascend"})
-    end
+Players.PlayerRemoving:Connect(function(player)
+	local p = profiles[player]
+	profiles[player] = nil
+	if p then
+		save(player, p, true)
+	end
 end)
-task.spawn(function()
-    local ticks = 0
-    while task.wait(1) do
-        ticks += 1
-        for player,p in pairs(profiles) do
-            p.Mana += 4+p.Ascensions*2
-            send(player)
-            if ticks%60 == 0 then task.spawn(save,player,p) end
-        end
-    end
-end)
+
 game:BindToClose(function()
-    for player,p in pairs(profiles) do save(player,p) end
+	local waiting = 0
+	for player, p in profiles do
+		profiles[player] = nil
+		waiting += 1
+		task.spawn(function()
+			save(player, p, true)
+			waiting -= 1
+		end)
+	end
+	local deadline = os.clock() + 25
+	while waiting > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Combat
+----------------------------------------------------------------------------------------------------
+Enemies.telegraph = function(position: Vector3, radius: number, seconds: number, element: string)
+	fxEvent:FireAllClients("Telegraph", { position = position, radius = radius, seconds = seconds, element = element })
+end
+
+Enemies.onDeath = function(e: any)
+	fxEvent:FireAllClients("Death", { position = e.position, element = e.element, boss = e.boss })
+	for player in e.hitBy do
+		local p = profiles[player]
+		if p then
+			local gained = math.floor(e.mana * Rules.Multiplier(p.ascensions))
+			p.mana += gained
+			for _, id in Config.Order do
+				p.mastery[id] += if e.boss then 40 * e.region else 3 * e.region
+			end
+			p.dirty = true
+			fxEvent:FireClient(player, "Reward", { mana = gained, position = e.position })
+			if e.boss then
+				p.bossKills += 1
+				local newRegion = e.region == p.region and p.region < #Config.Regions
+				if newRegion then
+					p.region += 1
+				end
+				fxEvent:FireClient(player, "Banner", {
+					title = `{e.name} defeated`,
+					subtitle = if newRegion then `{Config.Regions[p.region].Name} is open` else "You can ascend once you have the mana",
+					victory = true,
+				})
+			end
+		end
+	end
+end
+
+local function hit(player: Player, p: Profile, e: any, id: string)
+	if not e.alive or e.region > p.region then
+		return
+	end
+	local damage = Rules.Damage(p.mastery, p.ascensions, id, e.element)
+	fxEvent:FireAllClients("Hit", {
+		position = e.position + Vector3.new(0, if e.boss then 15 else 5, 0),
+		damage = damage,
+		element = if Config.Fusions[id] then Config.Fusions[id].A else id,
+		weak = Rules.IsWeak(id, e.element),
+		enemy = e.part,
+		by = player,
+	})
+	p.target = e
+	p.dirty = true
+	Enemies.hurt(e, player, damage)
+end
+
+local function cast(player: Player, p: Profile, slot: unknown)
+	if typeof(slot) ~= "number" or not (slot == 1 or slot == 2 or slot == 3 or slot == 4) then
+		return
+	end
+	local id = p.equipped[slot]
+	if not id or not isUnlocked(p, id) then
+		return
+	end
+	local from, humanoid = Enemies.living(player)
+	local now = workspace:GetServerTimeNow()
+	if not from or not humanoid or now < (p.readyAt[id] or 0) then
+		return
+	end
+	local target = Enemies.nearest(from, Config.CastRange, p.region)
+	if not target then
+		notify(player, "No enemies in range")
+		return
+	end
+	local fusion = Config.Fusions[id]
+	p.readyAt[id] = now + (fusion or Config.Elements[id]).Cooldown
+	p.dirty = true
+
+	local aim = target.position + Vector3.new(0, if target.boss then 14 else 4, 0)
+	fxEvent:FireAllClients("Cast", {
+		player = player, element = if fusion then fusion.A else id, element2 = if fusion then fusion.B else nil,
+		effect = if fusion then fusion.Effect else nil, from = from, to = aim,
+	})
+	if fusion and fusion.Effect == "Siphon" then
+		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + Config.SiphonHeal)
+		p.mana += Rules.ManaPerTrain(p.ascensions) * Config.SiphonMana
+	end
+	-- Damage lands when the projectile does.
+	task.delay(math.clamp((aim - from).Magnitude / 130, 0.15, 0.7), function()
+		if profiles[player] ~= p then
+			return
+		end
+		if fusion and fusion.Effect == "Burst" then
+			local center = target.position
+			for _, e in Enemies.list do
+				if (e.position - center).Magnitude <= Config.BurstRadius then
+					hit(player, p, e, id)
+				end
+			end
+		elseif fusion and fusion.Effect == "Pierce" then
+			local along = (target.position - from) * Vector3.new(1, 0, 1)
+			local direction = if along.Magnitude > 0.1 then along.Unit else Vector3.zAxis
+			for _, e in Enemies.list do
+				local offset = (e.position - from) * Vector3.new(1, 0, 1)
+				local forward = offset:Dot(direction)
+				if e == target or (forward > 0 and forward <= Config.CastRange and (offset - direction * forward).Magnitude <= Config.PierceWidth) then
+					hit(player, p, e, id)
+				end
+			end
+		else
+			hit(player, p, target, id)
+		end
+	end)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Requests
+----------------------------------------------------------------------------------------------------
+local handlers: { [string]: (player: Player, p: Profile, a: unknown, b: unknown) -> () } = {
+	Sync = function(_, p)
+		p.dirty = true
+	end,
+
+	Train = function(player, p)
+		local now = os.clock()
+		local at = Enemies.living(player)
+		if not at or now - p.lastTrain < TRAIN_GAP then
+			return
+		end
+		p.lastTrain = now
+		local near: string? = nil
+		for _, crystal in anchors.crystals do
+			if (crystal.Position - at).Magnitude <= Config.CrystalRadius then
+				near = crystal:GetAttribute("Element")
+			end
+		end
+		p.mana += Rules.ManaPerTrain(p.ascensions) * (if near then 1.5 else 1)
+		for _, id in Config.Order do
+			p.mastery[id] += if id == near then 4 else 1
+		end
+		p.dirty = true
+		fxEvent:FireAllClients("Train", { player = player, element = near })
+	end,
+
+	Combine = function(player, p, a, b)
+		local id = Config.PairId(a, b)
+		local fusion = id and Config.Fusions[id]
+		if not id or not fusion or p.fusions[id] then
+			return
+		end
+		local cost = Rules.FusionCost(knownFusions(p))
+		local need = Config.FirstFusionLevel
+		if Rules.Level(p.mastery[fusion.A]) < need or Rules.Level(p.mastery[fusion.B]) < need then
+			notify(player, `Train both elements to mastery {need} first`)
+		elseif p.mana < cost then
+			notify(player, "Not enough mana")
+		else
+			p.mana -= cost
+			p.fusions[id] = true
+			p.dirty = true
+			fxEvent:FireClient(player, "Fusion", { name = fusion.Name, a = fusion.A, b = fusion.B, note = Config.EffectText[fusion.Effect] })
+		end
+	end,
+
+	Equip = function(_, p, slot, id)
+		if typeof(slot) ~= "number" or not (slot == 1 or slot == 2 or slot == 3 or slot == 4) then
+			return
+		elseif typeof(id) ~= "string" or not isUnlocked(p, id) then
+			return
+		end
+		-- Moving a spell swaps it, so one spell never fills two slots.
+		local previous = table.find(p.equipped, id)
+		if previous then
+			p.equipped[previous] = p.equipped[slot]
+		end
+		p.equipped[slot] = id
+		p.dirty = true
+	end,
+
+	Cast = cast,
+
+	Travel = function(player, p, region)
+		if typeof(region) ~= "number" or region % 1 ~= 0 or region < 0 or region > p.region then
+			return
+		end
+		local character = player.Character
+		if character and Enemies.living(player) then
+			local to: CFrame = if region == 0 then anchors.spawn else anchors.regions[region].arrival
+			character:PivotTo(to + Vector3.new(0, 4, 0))
+		end
+	end,
+
+	Ascend = function(player, p)
+		if p.bossKills < 1 then
+			notify(player, "Defeat a boss first")
+			return
+		elseif p.mana < Rules.AscendCost(p.ascensions) then
+			notify(player, "Not enough mana")
+			return
+		end
+		-- Fusions, slots and regions are kept.
+		p.ascensions += 1
+		p.mana = 0
+		p.bossKills = 0
+		for _, id in Config.Order do
+			p.mastery[id] = 0
+		end
+		p.dirty = true
+		setStat(player, p)
+		fxEvent:FireAllClients("Ascend", { player = player })
+		fxEvent:FireClient(player, "Banner", { title = `Ascension {p.ascensions}`, subtitle = `All mana and damage x{Rules.Multiplier(p.ascensions)}`, victory = true })
+	end,
+}
+
+action.OnServerEvent:Connect(function(player: Player, kind: unknown, a: unknown, b: unknown)
+	local p = profiles[player]
+	local handler = if typeof(kind) == "string" then handlers[kind] else nil
+	if not p or not handler then
+		return
+	end
+	-- Token bucket shared by every request: 15 a second, bursts of 20.
+	local now = os.clock()
+	p.tokens = math.min(20, p.tokens + (now - p.refilled) * 15)
+	p.refilled = now
+	if p.tokens < 1 then
+		return
+	end
+	p.tokens -= 1
+	handler(player, p, a, b)
+end)
+
+-- States go out at most five times a second, however many requests arrive.
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+		for player, p in profiles do
+			if p.dirty then
+				send(player, p)
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	local seconds = 0
+	while true do
+		task.wait(1)
+		seconds += 1
+		for player, p in profiles do
+			p.mana += Rules.ManaPerSecond(p.ascensions)
+			p.dirty = true
+			if (seconds + player.UserId) % AUTOSAVE == 0 then
+				task.spawn(save, player, p, false)
+			end
+		end
+	end
 end)

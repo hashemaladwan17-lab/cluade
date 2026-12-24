@@ -1,10 +1,8 @@
 --!strict
--- Original enemy models built from parts. They have no Humanoid, health or AI: gameplay code moves them
--- with Model:PivotTo and owns their stats. The pivot is at the feet and models face -Z.
+-- Original enemy models built from parts. EnemyView draws and moves them; they hold no health or AI.
+-- The pivot is at the feet and models face -Z.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local Elements = require(ReplicatedStorage:WaitForChild("SpellboundVisuals"):WaitForChild("Elements")) :: any
+local Elements = require(script.Parent.Elements)
 
 export type Kind = "Wisp" | "Golem" | "Boss"
 
@@ -22,6 +20,8 @@ local function builder(model: Model)
 		p.Material = material or Enum.Material.SmoothPlastic
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
 		p.Parent = model
 		return p
 	end
@@ -72,7 +72,7 @@ local BUILD: { [string]: (add: any, el: any) -> BasePart } = {
 		eyes(add, 10.2, -2.7, 0.6, 0.45, el.light)
 		return body
 	end,
-	-- The Pageless King: a horned sorcerer who tore out his own spellbook.
+	-- A horned sorcerer who tore the pages out of a spellbook and wears them as a halo.
 	Boss = function(add, el)
 		local gold, bone = Color3.fromRGB(214, 168, 78), Color3.fromRGB(232, 222, 206)
 		local body = add(Block, v3(7, 9, 5), at(0, 15, 0), INK)

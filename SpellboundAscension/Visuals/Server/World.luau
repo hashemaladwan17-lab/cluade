@@ -1,6 +1,6 @@
 --!strict
--- Builds the first region, the Shattered Library: a floating academy island, a training ring of six
--- element crystals, an enemy arena and the boss platform. All parts, no uploaded assets.
+-- Builds the academy island (six training crystals, the fusion table, the ascension altar) and then three
+-- regions in a line, each an enemy arena followed by a boss platform. All parts, no uploaded assets.
 -- Call World.build once from the server. It also sets the Lighting for the scene.
 
 local CollectionService = game:GetService("CollectionService")
@@ -9,11 +9,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Elements = require(ReplicatedStorage:WaitForChild("SpellboundVisuals"):WaitForChild("Elements")) :: any
 
+export type RegionAnchors = {
+	arrival: CFrame, -- where travelling players appear
+	center: Vector3,
+	enemySpawns: { CFrame },
+	bossSpawn: CFrame,
+	bossCenter: Vector3,
+}
 export type Anchors = {
 	spawn: CFrame,
 	crystals: { BasePart }, -- attribute Element names each one
-	enemySpawns: { CFrame },
-	bossSpawn: CFrame,
+	regions: { RegionAnchors },
 	altar: BasePart,
 	fusionTable: BasePart,
 }
@@ -29,7 +35,16 @@ local GRASS, SOIL, STONE = rgb(104, 186, 150), rgb(92, 74, 122), rgb(142, 136, 1
 local PALE, GOLD, WOOD = rgb(206, 200, 222), rgb(222, 176, 84), rgb(70, 46, 58)
 local LEAVES = { rgb(236, 120, 168), rgb(206, 88, 150), rgb(250, 164, 196) }
 
-local ARENA_Z, BOSS_Z = -190, -320
+local REGION_LENGTH = 260
+World.ARENA_RADIUS = 52 -- the walkable part enemies stay inside
+World.BOSS_RADIUS = 44
+
+type Theme = { ground: Color3, inlay: Color3, accent: Color3, rock: Color3, material: Enum.Material }
+local THEMES: { Theme } = {
+	{ ground = rgb(142, 126, 178), inlay = rgb(110, 92, 152), accent = rgb(178, 96, 255), rock = PALE, material = M.Slate },
+	{ ground = rgb(104, 64, 58), inlay = rgb(62, 40, 44), accent = rgb(255, 104, 40), rock = rgb(70, 50, 54), material = M.Basalt },
+	{ ground = rgb(196, 226, 246), inlay = rgb(140, 186, 226), accent = rgb(80, 190, 255), rock = rgb(222, 240, 255), material = M.Glacier },
+}
 
 local root: Instance
 local rng: Random
@@ -179,9 +194,118 @@ local function lighting()
 	effect("ColorCorrectionEffect", { Saturation = 0.18, Contrast = 0.08 })
 end
 
+-- Slow drifting motes over an island.
+local function motes(center: Vector3, width: number, color: Color3)
+	local box = part(Block, v3(width, 30, width), at(center + v3(0, 16, 0)), color)
+	box.Transparency = 1
+	box.CanCollide = false
+	box.CanQuery = false
+	box.CanTouch = false
+	local e = Instance.new("ParticleEmitter")
+	e.Color = ColorSequence.new(color)
+	e.LightEmission = 1
+	e.Rate = 14
+	e.Lifetime = NumberRange.new(5, 9)
+	e.Speed = NumberRange.new(0.5, 1.6)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.45), NumberSequenceKeypoint.new(1, 0) })
+	e.Parent = box
+end
+
+local function prompt(target: BasePart, panel: string, label: string)
+	local p = Instance.new("ProximityPrompt")
+	p.ActionText = label
+	p.ObjectText = panel
+	p.HoldDuration = 0
+	p.MaxActivationDistance = 13
+	p.RequiresLineOfSight = false
+	p.Name = "SpellboundPanel"
+	p.Parent = target
+end
+
+-- Jagged spikes, broken pillars and glowing cracks give each region its own silhouette.
+local function dressArena(z: number, radius: number, theme: Theme, index: number)
+	for i = 1, 14 do
+		local a = (i + rng:NextNumber(-0.2, 0.2)) / 14 * math.pi * 2
+		local pos = v3(math.sin(a) * radius, 0, z + math.cos(a) * radius)
+		if math.abs(pos.X) > 15 then -- leave both bridges open
+			local h = rng:NextNumber(7, 20)
+			if index == 1 then
+				part(Block, v3(4, h, 4), at(pos + v3(0, h / 2, 0)) * turn(0, a, 0), theme.rock, M.Marble)
+				part(Block, v3(5.4, 1.2, 5.4), at(pos + v3(0, h + 0.4, 0)) * turn(0, a, 0), theme.rock, M.Marble)
+			else
+				crystal(at(pos + v3(0, h * 0.25, 0)) * turn(rng:NextNumber(-0.3, 0.3), a, rng:NextNumber(-0.3, 0.3)), h * 0.5, h * 2, theme.rock, theme.material, root)
+				if i % 2 == 0 then
+					crystal(at(pos + v3(3, h * 0.1, 0)) * turn(0.3, a, 0.3), h * 0.22, h, theme.accent, M.Neon, root)
+				end
+			end
+		end
+	end
+	for i = 1, 9 do
+		local a = rng:NextNumber(0, 6.28)
+		local d = rng:NextNumber(12, radius - 14)
+		local crack = part(Block, v3(0.5, 0.12, rng:NextNumber(6, 14)), at(math.sin(a) * d, 0.55, z + math.cos(a) * d) * turn(0, rng:NextNumber(0, 6), 0), theme.accent, M.Neon)
+		crack.CanCollide = false
+		crack.Transparency = 0.25
+	end
+end
+
+local function region(index: number, theme: Theme): RegionAnchors
+	local arenaZ = -190 - (index - 1) * REGION_LENGTH
+	local bossZ = arenaZ - 130
+
+	-- Arena
+	bridge(arenaZ + 93, arenaZ + 58)
+	island(0, arenaZ, 62, theme.ground, theme.material)
+	disc(0, 0.2, arenaZ, 30, 0.6, theme.inlay, M.Slate)
+	disc(0, 0.3, arenaZ, 8, 0.6, theme.accent, M.Neon).Transparency = 0.5
+	dressArena(arenaZ, 57, theme, index)
+	local center = v3(0, 0.4, arenaZ)
+	local enemySpawns: { CFrame } = {}
+	for i = 1, 8 do
+		local a = (i - 0.5) / 8 * math.pi * 2
+		table.insert(enemySpawns, CFrame.lookAt(center + v3(math.sin(a) * 38, 0, math.cos(a) * 38), center))
+	end
+
+	-- Boss platform and its gate
+	bridge(arenaZ - 60, arenaZ - 80)
+	island(0, bossZ, 54, theme.ground:Lerp(Color3.new(0, 0, 0), 0.25), theme.material)
+	disc(0, 0.2, bossZ, 40, 0.6, theme.accent:Lerp(Color3.new(0, 0, 0), 0.35), M.Marble)
+	disc(0, 0.4, bossZ, 37, 0.6, theme.inlay:Lerp(Color3.new(0, 0, 0), 0.4), M.Marble)
+	local gateZ = arenaZ - 82
+	for _, s in { -1, 1 } do
+		part(Block, v3(6, 34, 6), at(s * 13, 17, gateZ), theme.rock, M.Marble)
+		crystal(at(s * 13, 38, gateZ), 5, 10, theme.accent, M.Neon, root)
+		lantern(s * 30, bossZ + 30, theme.accent)
+	end
+	part(Block, v3(38, 6, 7), at(0, 34, gateZ), theme.rock, M.Marble)
+	part(Block, v3(12, 1, 0.4), at(0, 34, gateZ + 3.8), theme.accent, M.Neon)
+	dressArena(bossZ, 50, theme, index)
+
+	motes(center, 110, theme.accent)
+	motes(v3(0, 0, bossZ), 90, theme.accent)
+
+	-- Barrier to the next region. The client opens it once the server says that region is unlocked;
+	-- the server also refuses damage in locked regions, so walking around it gains nothing.
+	if index < #THEMES then
+		local barrier = part(Block, v3(20, 22, 1), at(0, 10, bossZ - 56), THEMES[index + 1].accent, M.ForceField)
+		barrier.Name = "RegionBarrier"
+		barrier:SetAttribute("Region", index + 1)
+		CollectionService:AddTag(barrier, "SpellboundBarrier")
+	end
+
+	return {
+		arrival = CFrame.lookAt(v3(0, 0.4, arenaZ + 72), center),
+		center = center,
+		enemySpawns = enemySpawns,
+		bossSpawn = CFrame.lookAt(v3(0, 0.4, bossZ - 14), v3(0, 0.4, 0)),
+		bossCenter = v3(0, 0.4, bossZ),
+	}
+end
+
 function World.build(parent: Instance): Anchors
 	local folder = Instance.new("Folder")
-	folder.Name = "ShatteredLibrary"
+	folder.Name = "SpellboundWorld"
 	root = folder
 	rng = Random.new(7) -- fixed seed, so every server looks the same
 
@@ -251,45 +375,24 @@ function World.build(parent: Instance): Anchors
 		lantern(11, z, rgb(230, 156, 84))
 	end
 
-	-- Enemy arena
-	bridge(-97, -132)
-	island(0, ARENA_Z, 62, rgb(142, 126, 178), M.Slate)
-	disc(0, 0.2, ARENA_Z, 30, 0.6, rgb(110, 92, 152), M.Slate)
-	local enemySpawns: { CFrame } = {}
-	for i = 1, 8 do
-		local a = (i - 0.5) / 8 * math.pi * 2
-		local pos = v3(math.sin(a) * 42, 0, ARENA_Z + math.cos(a) * 42)
-		table.insert(enemySpawns, CFrame.lookAt(pos, v3(0, 0, ARENA_Z)))
-		local pillar = v3(math.sin(a) * 58, 0, ARENA_Z + math.cos(a) * 58)
-		local h = rng:NextNumber(8, 22)
-		part(Block, v3(4, h, 4), at(pillar + v3(0, h / 2, 0)) * turn(0, a, 0), PALE, M.Marble)
-	end
+	motes(Vector3.zero, 170, rgb(255, 206, 240))
+	prompt(fusionTable, "Spellbook", "Fuse spells")
+	prompt(altar, "Ascend", "Ascend")
 
-	-- Boss platform
-	bridge(-250, -270)
-	island(0, BOSS_Z, 54, rgb(104, 76, 142), M.Slate)
-	disc(0, 0.2, BOSS_Z, 36, 0.6, rgb(96, 40, 150), M.Marble)
-	disc(0, 0.4, BOSS_Z, 33, 0.6, rgb(38, 26, 60), M.Marble)
-	for _, s in { -1, 1 } do
-		part(Block, v3(6, 34, 6), at(s * 13, 17, -272), PALE, M.Marble)
-		lantern(s * 30, BOSS_Z + 30, rgb(178, 96, 255))
+	local regions: { RegionAnchors } = {}
+	for i, theme in THEMES do
+		regions[i] = region(i, theme)
 	end
-	part(Block, v3(38, 6, 7), at(0, 36, -272), PALE, M.Marble)
-	part(Block, v3(12, 1, 0.4), at(0, 36, -268.2), rgb(178, 96, 255), M.Neon)
-	local bossSpawn = CFrame.lookAt(v3(0, 0.4, BOSS_Z - 14), v3(0, 0.4, 0))
 
 	-- Distant floating islets
-	for i = 1, 12 do
-		local a = i / 12 * math.pi * 2
-		local dist = rng:NextNumber(230, 360)
-		local pos = v3(math.sin(a) * dist, rng:NextNumber(-30, 70), math.cos(a) * dist - 90)
+	for i = 1, 20 do
+		local side = if i % 2 == 0 then 1 else -1
+		local pos = v3(side * rng:NextNumber(150, 300), rng:NextNumber(-30, 60), 160 - i * 52)
 		local r = rng:NextNumber(12, 26)
-		if math.abs(pos.X) > 100 or pos.Z > 140 then -- keep the main path clear
-			disc(pos.X, pos.Y, pos.Z, r, 3, GRASS, M.Grass)
-			disc(pos.X, pos.Y - 2.5, pos.Z, r * 0.8, 9, SOIL, M.Slate)
-			disc(pos.X, pos.Y - 11, pos.Z, r * 0.45, 10, SOIL, M.Slate)
-			tree(pos.X, pos.Y, pos.Z, 1.5)
-		end
+		disc(pos.X, pos.Y, pos.Z, r, 3, GRASS, M.Grass)
+		disc(pos.X, pos.Y - 2.5, pos.Z, r * 0.8, 9, SOIL, M.Slate)
+		disc(pos.X, pos.Y - 11, pos.Z, r * 0.45, 10, SOIL, M.Slate)
+		tree(pos.X, pos.Y, pos.Z, 1.5)
 	end
 
 	local spawnCf = CFrame.lookAt(v3(0, 0.9, 84), v3(0, 0.9, 0))
@@ -307,8 +410,7 @@ function World.build(parent: Instance): Anchors
 	return {
 		spawn = spawnCf,
 		crystals = crystals,
-		enemySpawns = enemySpawns,
-		bossSpawn = bossSpawn,
+		regions = regions,
 		altar = altar,
 		fusionTable = fusionTable,
 	}

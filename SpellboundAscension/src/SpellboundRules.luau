@@ -1,25 +1,68 @@
-local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("SpellboundConfig"))
+--!strict
+-- Pure game rules with no state, so SpellboundSelfTest can check them.
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("SpellboundConfig")) :: any
+
 local Rules = {}
-function Rules.MaxHP(wins)
-    return math.floor(110 * (1.65 ^ (wins % 12)))
+
+-- Mastery is stored as experience. Levels need more and more of it: 5, 20, 45, 80...
+function Rules.Level(xp: number): number
+	return math.floor(math.sqrt(xp / 5))
 end
-function Rules.AscendCost(ascensions)
-    return 600 * (ascensions + 1)
+
+function Rules.LevelProgress(xp: number): number
+	local level = Rules.Level(xp)
+	local from, to = 5 * level ^ 2, 5 * (level + 1) ^ 2
+	return (xp - from) / (to - from)
 end
-function Rules.Mastery(mastery,id)
-    local f = Config.Fusions[id]
-    if f then return math.floor((mastery[f.A]+mastery[f.B])/2) end
-    return mastery[id] or 0
+
+-- A fusion's experience is the average of its two elements.
+function Rules.SpellXp(mastery: { [string]: number }, id: string): number
+	local fusion = Config.Fusions[id]
+	if fusion then
+		return (mastery[fusion.A] + mastery[fusion.B]) / 2
+	end
+	return mastery[id] or 0
 end
-function Rules.Damage(mastery,ascensions,wins,hp,maxHp,id)
-    local fusion = Config.Fusions[id]
-    local spell = Config.Elements[id] or fusion
-    if not spell then return 0 end
-    local damage = math.floor((spell.Base+Rules.Mastery(mastery,id)*2)*(1+ascensions*0.25))
-    if fusion and fusion.Effect == "Burst" then damage = math.floor(damage*1.25) end
-    if wins >= 2 and hp < maxHp*0.5 and not (fusion and fusion.Effect == "Pierce") then
-        damage = math.floor(damage*0.7)
-    end
-    return damage
+
+function Rules.Multiplier(ascensions: number): number
+	return 1 + ascensions * 0.5
 end
+
+function Rules.ManaPerTrain(ascensions: number): number
+	return math.floor(12 * Rules.Multiplier(ascensions))
+end
+
+function Rules.ManaPerSecond(ascensions: number): number
+	return math.floor(4 * Rules.Multiplier(ascensions))
+end
+
+function Rules.AscendCost(ascensions: number): number
+	return math.floor(1500 * 1.8 ^ ascensions)
+end
+
+-- The first fusion is cheap; each later one costs more.
+function Rules.FusionCost(known: number): number
+	return math.floor(80 * 1.45 ^ known)
+end
+
+function Rules.IsWeak(id: string, enemyElement: string): boolean
+	local fusion = Config.Fusions[id]
+	if fusion then
+		return Config.Beats[fusion.A] == enemyElement or Config.Beats[fusion.B] == enemyElement
+	end
+	return Config.Beats[id] == enemyElement
+end
+
+function Rules.Damage(mastery: { [string]: number }, ascensions: number, id: string, enemyElement: string): number
+	local spell = Config.Elements[id] or Config.Fusions[id]
+	if not spell then
+		return 0
+	end
+	local damage = spell.Base * (1 + 0.2 * Rules.Level(Rules.SpellXp(mastery, id))) * Rules.Multiplier(ascensions)
+	if Rules.IsWeak(id, enemyElement) then
+		damage *= Config.WeaknessBonus
+	end
+	return math.floor(damage)
+end
+
 return Rules
