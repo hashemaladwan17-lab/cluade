@@ -13,7 +13,7 @@ type Unit = Soldiers.Unit
 local Bots = { objective = Vector3.zero }
 
 local NAMES = { "Kovac", "Hale", "Orlov", "Mercer", "Dragan", "Pike", "Sorin", "Walsh", "Petrov", "Reyes", "Novak", "Briggs", "Stoica", "Tanner", "Milan", "Grant", "Vasil", "Cole", "Anton", "Decker", "Ilya", "Marsh", "Lazar", "Quinn" }
-local KIT = { "Rifle", "Rifle", "Rifle", "Smg", "Lmg", "Dmr", "Shotgun" }
+local KIT = { "Rifle", "Rifle", "Rifle", "Smg", "Lmg", "Dmr", "Shotgun", "Sniper" }
 
 function Bots.name(n: number): string
 	return "[BOT] " .. NAMES[(n - 1) % #NAMES + 1]

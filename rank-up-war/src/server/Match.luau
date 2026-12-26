@@ -163,7 +163,7 @@ local function fillBots()
 				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, Bots.weapon(), spawnPoint(team))
 				seats[i] = unit
 				task.spawn(Bots.run, unit)
-				return -- one per tick, so twelve bodies never land in one frame
+				break -- one per side per tick: no frame gets twelve bodies, and no side gets a head start
 			end
 		end
 	end
@@ -209,7 +209,7 @@ local function fight(): string?
 	publish()
 	Combat.Live = true
 	local ends = os.clock() + Config.Match.Length
-	local opens = 0
+	local opens = os.clock() + Config.Match.Regroup
 	while os.clock() < ends do
 		local dt = task.wait(0.25)
 		fillBots()
