@@ -43,7 +43,6 @@ local humanoid: Humanoid? = nil
 ----------------------------------------------------------------------------------------------------
 -- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
-local SLIM = 0.86
 type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, More: { BasePart }, L1: number, L2: number, Sign: number }
 type View = { Model: Model, Gun: Model, Grip: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
 local view: View? = nil
@@ -102,6 +101,7 @@ local function buildView()
 	end
 	for _, side in { "Right", "Left" } do
 		local parts: { BasePart } = {}
+		local whole = Instance.new("Model")
 		for _, name in { "UpperArm", "LowerArm", "Hand" } do
 			local p = body:FindFirstChild(side .. name)
 			if p and p:IsA("BasePart") then
@@ -122,17 +122,16 @@ local function buildView()
 				elseif cloth then
 					cloth.Color = Color3.fromRGB(120, 120, 120)
 				end
-				-- this close to the eye an arm looks swollen; all of it shrinks alike, so that the glove still fits the cuff
-				copy.Size *= SLIM
-				for _, a in copy:GetChildren() do
-					if a:IsA("Attachment") then
-						a.Position *= SLIM
-					end
-				end
-				copy.Parent = holder
+				copy.Parent = whole
 				table.insert(parts, copy)
 			end
 		end
+		-- this close to the eye an arm looks swollen; all of it shrinks alike, so that the glove still fits the cuff
+		whole:ScaleTo(0.86)
+		for _, p in parts do
+			p.Parent = holder
+		end
+		whole:Destroy()
 		if #parts == 3 then
 			local up, low = parts[1], parts[2]
 			local more: { BasePart } = {}
