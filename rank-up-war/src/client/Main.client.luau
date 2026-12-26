@@ -90,6 +90,16 @@ function events.Toast(info)
 end
 function events.Start()
 	table.clear(Gun.Ready)
+end
+
+-- The briefing shows on the first spawn of each battle, whether you were here for the start or not.
+local briefed: any = nil
+local function brief()
+	local id = battle:GetAttribute("EndsAt")
+	if briefed == id or battle:GetAttribute("Phase") ~= "Battle" then
+		return
+	end
+	briefed = id
 	local side = World.side()
 	Hud.banner((battle:GetAttribute("MapTitle") or "BATTLE") :: string, "You are " .. Config.Teams[side].Name .. ". Hold the flags. Every takedown promotes you!", Config.Teams[side].Color, 3)
 end
@@ -118,7 +128,7 @@ end)
 	end
 end)
 
--- Someone who joins mid-battle never saw "Start": tell them what to do.
-if battle:GetAttribute("Phase") == "Battle" then
-	task.delay(1, events.Start, nil)
+me.CharacterAdded:Connect(brief)
+if me.Character then
+	brief()
 end

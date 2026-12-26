@@ -34,7 +34,7 @@ local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, Ignore
 local shade = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.45, BackgroundColor3 = C.Ink, Modal = true, Visible = false, Parent = gui })
 local panel = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1000, 600))
 panel.Visible = false
-Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Panel, Parent = panel }, { Ui.corner(20), Ui.stroke(C.CardHi, 3) })
+Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Panel, Active = true, Parent = panel }, { Ui.corner(20), Ui.stroke(C.CardHi, 3) })
 local coins = Ui.title(panel, "0", 26, { Size = UDim2.fromOffset(300, 40), Position = UDim2.fromOffset(620, 14), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = C.Gold })
 local tabs = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(640, 44), Position = UDim2.fromOffset(20, 14), Parent = panel }, { Ui.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Left) })
 local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(964, 516), Position = UDim2.fromOffset(18, 70), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = panel }, { Ui.list(Enum.FillDirection.Vertical, 12, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Top) })

@@ -165,8 +165,8 @@ local function gear(model: Model, to: BasePart, size: Vector3, offset: CFrame, c
 	p.Material = material or Enum.Material.SmoothPlastic
 	p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
 	p.CFrame = to.CFrame * offset
-	local w = Instance.new("WeldConstraint")
-	w.Part0, w.Part1 = to, p
+	local w = Instance.new("Weld")
+	w.Part0, w.Part1, w.C0 = to, p, offset
 	w.Parent = p
 	p.Parent = model
 	return p
@@ -322,6 +322,17 @@ function Soldiers.spawn(s: Soldier)
 			n.Value = value
 		end
 	end
+	-- hats and hair never block a headshot
+	local function clearHat(child: Instance)
+		local h = child:IsA("Accessory") and child:FindFirstChild("Handle")
+		if h and h:IsA("BasePart") then
+			h.CanCollide, h.CanQuery = false, false
+		end
+	end
+	for _, child in model:GetChildren() do
+		clearHat(child)
+	end
+	model.ChildAdded:Connect(clearHat)
 	s.Model, s.Hum, s.Root, s.Head = model, hum, root, head
 	Soldiers.ByModel[model] = s
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None -- the client draws team-aware tags

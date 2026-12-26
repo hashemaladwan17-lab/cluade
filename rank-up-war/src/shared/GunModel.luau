@@ -62,8 +62,8 @@ function GunModel.fill(container: Instance, weaponId: string, skinId: string): B
 		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
 		p.CastShadow = false
 		p.CFrame = handle.CFrame * CFrame.new(piece[2])
-		local w = Instance.new("WeldConstraint")
-		w.Part0, w.Part1 = handle, p
+		local w = Instance.new("Weld")
+		w.Part0, w.Part1, w.C0 = handle, p, CFrame.new(piece[2])
 		w.Parent = p
 		p.Parent = container
 		tip = math.min(tip, piece[2].Z - piece[1].Z / 2)

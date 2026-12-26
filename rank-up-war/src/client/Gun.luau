@@ -92,7 +92,7 @@ local function buildView()
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		elseif p:IsA("WeldConstraint") then
+		elseif p:IsA("Weld") then
 			p:Destroy()
 		end
 	end
