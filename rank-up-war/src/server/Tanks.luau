@@ -683,6 +683,9 @@ crew = function(tank: Tank)
 		local x, z = Rules.byRoad(Config.Road, body.Position.X, body.Position.Z, goal.X, goal.Z, 32)
 		local to = body.CFrame:PointToObjectSpace(Vector3.new(x, body.Position.Y, z))
 		local away = ((goal - body.Position) * V(1, 0, 1)).Magnitude
+		if V(to.X, 0, to.Z).Magnitude < 14 then
+			away = 0 -- as near as the road goes; it covers the rest from here
+		end
 		local bend = math.atan2(to.X, -to.Z)
 		local throttle, steer = 0, 0
 		if os.clock() < backing then
