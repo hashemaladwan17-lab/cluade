@@ -56,7 +56,7 @@ end
 
 -- One sector is fought over at a time. progress runs -1 (Red has it) .. 1 (Blue has it).
 function Rules.capture(progress: number, red: number, blue: number, dt: number, captureTime: number): number
-	local net = math.clamp(blue - red, -4, 4)
+	local net = math.clamp(blue - red, -3, 3)
 	return math.clamp(progress + net * dt / captureTime, -1, 1)
 end
 

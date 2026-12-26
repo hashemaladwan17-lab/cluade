@@ -149,11 +149,18 @@ function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 			return
 		end
 		local move = body.Position - last
-		local hit = if move.Magnitude > 0.01 then workspace:Raycast(last, move, cover) else nil
+		if move.Magnitude < 0.05 then
+			return -- keep `last` where it is, or a slow grenade creeps through unseen
+		end
+		local hit = workspace:Raycast(last, move, cover)
 		if hit then
 			local v = body.AssemblyLinearVelocity
 			body.Position = hit.Position + hit.Normal * 0.3
-			body.AssemblyLinearVelocity = (v - hit.Normal * v:Dot(hit.Normal) * 1.25) * 0.6
+			body.AssemblyLinearVelocity = (v - hit.Normal * math.min(0, v:Dot(hit.Normal)) * 1.25) * 0.6
+		end
+		if workspace:Raycast(body.Position, Vector3.new(0, -0.6, 0), cover) then -- an oval body digs in, it doesn't roll like a ball
+			body.AssemblyLinearVelocity *= 0.94
+			body.AssemblyAngularVelocity *= 0.8
 		end
 		last = body.Position
 	end)

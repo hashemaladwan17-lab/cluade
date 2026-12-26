@@ -224,6 +224,15 @@ local function shapeGround()
 			end
 		end)
 	end
+	for _, b in BUNKERS do -- short leafy ground here: tall grass would grow through the roof
+		twice(function(s)
+			along(b[1] * s, b[2] * s, b[1] * s, b[2] * s, 44, function(i)
+				if ground[i] == M.Grass then
+					ground[i] = M.LeafyGrass
+				end
+			end)
+		end)
+	end
 	-- roads and craters overlap in a different order on each side, so even the two halves out
 	local total = NX * NZ
 	for i = 1, total // 2 do
@@ -249,10 +258,10 @@ local function writeTerrain(terrain: any)
 	for material, color in {
 		[M.Grass] = rgb(88, 92, 60),
 		[M.LeafyGrass] = rgb(92, 88, 56),
-		[M.Ground] = rgb(96, 84, 66),
-		[M.Mud] = rgb(76, 64, 50),
+		[M.Ground] = rgb(196, 184, 166),
+		[M.Mud] = rgb(176, 160, 140),
 		[M.Rock] = rgb(104, 102, 98),
-		[M.Asphalt] = rgb(72, 72, 72),
+		[M.Asphalt] = rgb(150, 147, 140),
 	} do
 		terrain:SetMaterialColor(material, color)
 	end

@@ -53,7 +53,7 @@ local p = 0
 for _ = 1, 4 * Config.Match.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.Match.CaptureTime) end
 eq(p, 1, "one soldier takes a neutral sector within CaptureTime")
 eq(Rules.capture(0.5, 3, 3, 1, 25), 0.5, "even numbers hold")
-eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 4, 1, 25), "crowds cap at four")
+eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 3, 1, 25), "crowds cap at three")
 eq((Rules.advance(3, "Red", 5)), 4, "Red pushes east")
 eq((Rules.advance(3, "Blue", 5)), 2, "Blue pushes west")
 local nxt, winner = Rules.advance(5, "Red", 5)
