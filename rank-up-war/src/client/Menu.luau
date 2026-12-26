@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
@@ -103,6 +104,25 @@ local function preview(parent: Instance, weaponId: string, skinId: string, size:
 	vf.CurrentCamera = cam
 end
 
+-- The fighter in your army's uniform, seen from the waist up.
+local function portrait(parent: Instance, fighter: string)
+	local source = Models.soldier(World.side(), fighter)
+	if not source then
+		return
+	end
+	local vf = Ui.new("ViewportFrame", { Size = UDim2.new(0, 124, 1, -12), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Ambient = Color3.fromRGB(140, 142, 142), LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(0.6, -1, 1), Parent = parent })
+	local model = source:Clone()
+	model:PivotTo(CFrame.identity)
+	model.Parent = vf
+	local head = model:FindFirstChild("Head") :: BasePart?
+	local at = (if head then head.Position else Vector3.new(0, 1.5, 0)) - Vector3.new(0, 1.1, 0)
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	cam.CFrame = CFrame.lookAt(at + Vector3.new(-2.6, 0.7, -8.5), at)
+	cam.Parent = vf
+	vf.CurrentCamera = cam
+end
+
 local function rewardText(r: any): string
 	local out = {}
 	if r.Coins then
@@ -152,20 +172,20 @@ function pages.DEPLOY()
 		local holder = battle:GetAttribute("Owner" .. i)
 		local c = card(g, active)
 		put(c, s.Name, 15, 10, 12, { FontFace = Ui.Head })
-		put(c, if active then "FIGHTING NOW" elseif holder and holder ~= "" then Config.Teams[holder :: string].Name else "", 13, 10, 40, { TextColor3 = if active then C.Accent elseif holder == World.side() then C.Good else C.Bad })
+		put(c, if active then "FIGHTING NOW" elseif holder and holder ~= "" then Config.Teams[holder :: string].Name else "", 13, 10, 40, { TextColor3 = if active then C.Accent elseif holder and holder ~= "" then Config.Teams[holder :: string].Color else C.Sub })
 	end
 	section("YOUR ORDERS")
 	order += 1
-	Ui.text(body, "You fight for the " .. side.Name .. ". Take the sector marked in amber and hold it with more soldiers than the enemy. Each sector you take moves the front toward their headquarters. Take the last one and the battle is won.", 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 48), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	Ui.text(body, "You fight for the " .. side.Name .. (if World.side() == "Red" then ", in green, against the army in white" else ", in white, against the army in green") .. ". Teammates have a diamond over their heads. Take the sector marked in amber and hold it with more soldiers than the enemy. Each sector you take moves the front toward their headquarters. Take the last one and the battle is won.", 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 66), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	section("CONTROLS")
 	order += 1
-	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage      Tab  soldiers", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 44), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
-	section("PRIMARY WEAPON")
+	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 44), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	section("YOUR FIGHTER")
 	local kitRow = grid(452, 120)
 	local c = card(kitRow)
 	preview(c, state.Primary, state.Skin, UDim2.fromOffset(240, 110), UDim2.fromOffset(200, 5))
-	put(c, Config.Weapons[state.Primary].Name, 20, 14, 14, { FontFace = Ui.Head })
-	put(c, Config.Weapons[state.Primary].Class, 14, 14, 42, { TextColor3 = C.Sub })
+	put(c, Config.Weapons[state.Primary].Class, 20, 14, 14, { FontFace = Ui.Head })
+	put(c, Config.Weapons[state.Primary].Name, 14, 14, 42, { TextColor3 = C.Sub })
 end
 
 local function skinCard(parent: Instance, id: string)
@@ -190,25 +210,33 @@ local function skinCard(parent: Instance, id: string)
 	end
 end
 
-function pages.LOADOUT()
+function pages.FIGHTERS()
 	local level = Rules.level(state.Xp)
-	section("PRIMARY WEAPON")
-	local g = grid(300, 196)
+	section("CHOOSE YOUR FIGHTER FOR THE NEXT DEPLOYMENT")
+	local g = grid(452, 206)
 	for _, id in Config.PrimaryOrder do
-		local w = Config.Weapons[id]
+		local w, f = Config.Weapons[id], Config.Fighters[id]
 		local open = level >= w.Level
 		local c = card(g, state.Primary == id)
-		preview(c, id, if open then state.Skin else "Standard", UDim2.new(1, -20, 0, 88), UDim2.fromOffset(10, 4))
-		put(c, w.Name, 17, 12, 94, { FontFace = Ui.Head })
-		put(c, ("%s     %d rounds     %d per minute"):format(w.Class, w.Mag, w.Rpm), 13, 12, 118, { TextColor3 = C.Sub })
+		portrait(c, id)
+		put(c, string.upper(w.Class), 20, 140, 10, { FontFace = Ui.Head })
+		put(c, f.Text, 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
+		preview(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(170, 62), UDim2.fromOffset(136, 88))
+		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages), 13, 318, 92, { Size = UDim2.fromOffset(130, 52), TextYAlignment = Enum.TextYAlignment.Top })
 		if state.Primary == id then
-			status(c, "Issued", C.Accent)
+			status(c, "Selected", C.Accent)
 		elseif open then
-			footer(c, "TAKE THIS", false, function()
+			footer(c, "SELECT", false, function()
 				action:FireServer("Primary", id)
 			end)
 		else
-			status(c, "Issued at level " .. w.Level)
+			status(c, "Joins you at level " .. w.Level)
+		end
+		for _, o in c:GetChildren() do -- keep the buttons clear of the portrait
+			if o:IsA("TextButton") or (o:IsA("TextLabel") and o.Position.Y.Scale == 1) then
+				o.Position += UDim2.fromOffset(130, 0)
+				o.Size -= UDim2.fromOffset(130, 0)
+			end
 		end
 	end
 	section("FINISHES YOU OWN")
@@ -353,7 +381,7 @@ function pages.CAMPAIGN()
 end
 
 ----------------------------------------------------------------------------------------------------
-local TABS = { "DEPLOY", "LOADOUT", "STORE", "ASSIGNMENTS", "CAMPAIGN" }
+local TABS = { "DEPLOY", "FIGHTERS", "STORE", "ASSIGNMENTS", "CAMPAIGN" }
 local render: () -> ()
 local tabs: { [string]: TextButton } = {}
 for i, name in TABS do

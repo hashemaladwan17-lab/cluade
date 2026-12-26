@@ -1,6 +1,15 @@
 --!strict
 -- Wires server events to the screen.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- Two copies of this folder in a place would draw two guns and fight over the walking speed.
+local player = game:GetService("Players").LocalPlayer
+if player:GetAttribute("WarRunning") then
+	warn("A second copy of the War client was found and stopped: " .. script:GetFullName())
+	return
+end
+player:SetAttribute("WarRunning", true)
+
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
@@ -45,7 +54,7 @@ function events.Result(info)
 	Hud.headline(if info.Draw then "CEASEFIRE" elseif info.Won then "BATTLE WON" else "BATTLE LOST", Ui.comma(info.Coins) .. " pay for the battle", 10)
 end
 function events.LevelUp(info)
-	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Weapons[info.Gun].Name .. " is now in your loadout" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)
+	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Weapons[info.Gun].Class .. " fighter unlocked" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)
 end
 function events.Reward(info)
 	local what = {}

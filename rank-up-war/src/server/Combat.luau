@@ -274,7 +274,25 @@ function requests.Frag(unit, _, dir)
 	end
 end
 
-function requests.Bandage(unit)
+function requests.Bandage(unit, player, mate)
+	if mate ~= nil then -- a medic treating a teammate
+		local patient = typeof(mate) == "Instance" and Soldiers.Units[mate :: any]
+		if not patient or patient == unit or patient.Team ~= unit.Team or not Config.Fighters[unit.Slots[1].Id].Heals or unit.Bandages <= 0 or os.clock() < unit.BusyUntil then
+			return
+		end
+		unit.BusyUntil = os.clock() + Config.Treat.Time * 0.94
+		task.delay(Config.Treat.Time * 0.94, function()
+			local h = patient.Humanoid
+			if unit.Alive and patient.Alive and unit.Bandages > 0 and h.Health < Config.Health.Max and (patient.Root.Position - unit.Root.Position).Magnitude < Config.Treat.Reach + 5 then
+				unit.Bandages -= 1
+				h.Health = math.min(Config.Health.Max, h.Health + Config.Treat.Heal)
+				local paid = Progress.pay(player, Config.Coins.Assist)
+				Progress.addXp(player, Config.Xp.Assist)
+				Net.Fx:FireClient(player, "Pay", { Text = "TREATED " .. string.upper(patient.Name), Coins = paid })
+			end
+		end)
+		return
+	end
 	if unit.Bandages > 0 and unit.Humanoid.Health < Config.Health.Max and os.clock() >= unit.BusyUntil then
 		unit.BusyUntil = os.clock() + Config.Health.BandageTime * 0.94
 		task.delay(Config.Health.BandageTime * 0.94, function()

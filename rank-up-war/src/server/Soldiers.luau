@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Models = require(ReplicatedStorage.War.Models)
 
 export type Weapon = { Id: string, Mag: number, Spare: number }
 export type Unit = {
@@ -39,31 +40,26 @@ local field = Instance.new("Folder")
 field.Name = "Soldiers"
 field.Parent = workspace
 
-local rigs: { [string]: Model } = {}
-local function rig(team: string): Model
-	local made = rigs[team]
+local plain: { [string]: Model } = {}
+local function rig(team: string, fighter: string): Model
+	local made = Models.soldier(team, fighter) or plain[team]
 	if made then
 		return made
 	end
 	local side = Config.Teams[team]
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local soldiers = assets and assets:FindFirstChild("Soldiers")
-	local model = soldiers and soldiers:FindFirstChild(side.Gear) :: Model?
-	if not model then
-		warn("Assets.Soldiers." .. side.Gear .. " is missing; using a plain body")
-		local d = Instance.new("HumanoidDescription")
-		d.BodyTypeScale, d.ProportionScale, d.HeadScale = 1, 0, 0.95
-		for _, limb in { "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do
-			(d :: any)[limb .. "Color"] = if limb == "Head" then Color3.fromRGB(176, 138, 112) else side.Cloth
-		end
-		model = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R15)
-		local animate = (model :: Model):FindFirstChild("Animate")
-		if animate then
-			animate:Destroy()
-		end
+	warn("Assets.Soldiers." .. side.Gear .. " is missing; using a plain body")
+	local d = Instance.new("HumanoidDescription")
+	d.BodyTypeScale, d.ProportionScale, d.HeadScale = 1, 0, 0.95
+	for _, limb in { "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do
+		(d :: any)[limb .. "Color"] = if limb == "Head" then Color3.fromRGB(176, 138, 112) else side.Cloth
 	end
-	rigs[team] = model :: Model
-	return model :: Model
+	local model = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R15)
+	local animate = model:FindFirstChild("Animate")
+	if animate then
+		animate:Destroy()
+	end
+	plain[team] = model
+	return model
 end
 
 local function holdGun(unit: Unit)
@@ -126,7 +122,7 @@ end
 Soldiers.holdGun = holdGun
 
 function Soldiers.spawn(name: string, team: string, player: Player?, primary: string, at: CFrame): Unit
-	local model = rig(team):Clone()
+	local model = rig(team, primary):Clone()
 	model.Name = name
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -162,13 +158,14 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 		Slots = { slot(primary), slot("Pistol") },
 		Slot = 1,
 		BusyUntil = 0,
-		Frags = Config.Frag.Count,
-		Bandages = Config.Health.Bandages,
+		Frags = Config.Fighters[primary].Frags,
+		Bandages = Config.Fighters[primary].Bandages,
 		Hurt = {},
 		Stats = { Kills = 0, Deaths = 0 },
 	}
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("Team", team)
+	model:SetAttribute("Fighter", primary)
 	model:SetAttribute("Bot", player == nil)
 	model:PivotTo(at)
 	Soldiers.Units[model] = unit

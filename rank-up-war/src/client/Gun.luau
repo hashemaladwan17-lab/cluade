@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
+local field = workspace:WaitForChild("Soldiers")
 local combat = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Combat") :: RemoteEvent
 local V, CF, rad = Vector3.new, CFrame.new, math.rad
 
@@ -180,6 +181,24 @@ function Gun.weapon(): any
 	return slot and Config.Weapons[slot.Id]
 end
 
+-- The wounded teammate a medic is looking at, close enough to treat.
+function Gun.patient(): Model?
+	local cam, slot = workspace.CurrentCamera, Gun.Slots[1]
+	if not (Gun.Alive and cam and slot and Config.Fighters[slot.Id].Heals and Gun.Bandages > 0) then
+		return nil
+	end
+	for _, m in field:GetChildren() do
+		local h, torso = m:FindFirstChildOfClass("Humanoid"), m:FindFirstChild("UpperTorso") :: BasePart?
+		if m ~= character and m:GetAttribute("Team") == World.side() and h and torso and h.Health > 0 and h.Health < Config.Health.Max - 5 then
+			local to = torso.Position - cam.CFrame.Position
+			if to.Magnitude < Config.Treat.Reach and to.Unit:Dot(cam.CFrame.LookVector) > 0.85 then
+				return m :: Model
+			end
+		end
+	end
+	return nil
+end
+
 local function reload()
 	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
 	if not (Gun.Alive and slot) or Gun.Busy or slot.Mag >= w.Mag or slot.Spare <= 0 then
@@ -305,11 +324,13 @@ local controls: { [string]: (boolean) -> () } = {
 		end
 	end,
 	Bandage = function(down)
-		if down and Gun.Alive and humanoid and Gun.Bandages > 0 and humanoid.Health < Config.Health.Max and not Gun.Busy then
-			busy("Bandage", Config.Health.BandageTime)
-			combat:FireServer("Bandage")
+		local mate = if down and not Gun.Busy then Gun.patient() else nil
+		if down and Gun.Alive and humanoid and Gun.Bandages > 0 and (mate or humanoid.Health < Config.Health.Max) and not Gun.Busy then
+			local time = if mate then Config.Treat.Time else Config.Health.BandageTime
+			busy("Bandage", time)
+			combat:FireServer("Bandage", mate)
 			local b = Gun.Busy
-			task.delay(Config.Health.BandageTime, function()
+			task.delay(time, function()
 				if Gun.Alive and Gun.Busy == b then
 					Gun.Bandages -= 1
 				end
@@ -515,8 +536,9 @@ local function start(model: Model)
 		local w = Config.Weapons[id]
 		return { Id = id, Mag = w.Mag, Spare = w.Mag * w.Spare }
 	end
-	Gun.Slots = { slot((model:GetAttribute("Weapon") :: string?) or "Rifle"), slot("Pistol") }
-	Gun.Slot, Gun.Frags, Gun.Bandages, Gun.Stamina = 1, Config.Frag.Count, Config.Health.Bandages, 1
+	Gun.Slots = { slot((model:GetAttribute("Fighter") :: string?) or "Rifle"), slot("Pistol") }
+	local kit = Config.Fighters[Gun.Slots[1].Id]
+	Gun.Slot, Gun.Frags, Gun.Bandages, Gun.Stamina = 1, kit.Frags, kit.Bandages, 1
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
 	nextShot = 0
 	cam.CameraType = Enum.CameraType.Custom

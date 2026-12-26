@@ -76,6 +76,7 @@ for t = 1, 20 do skinOk(Config.Season.Free[t].Skin) skinOk(Config.Season.Gold[t]
 for _, prod in Config.Products do skinOk(prod.Skin) end
 skinOk(Config.VipSkin)
 for id in Config.Skins do ok(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") end
+for _, id in Config.PrimaryOrder do ok(Config.Fighters[id], id .. " has no fighter") end
 for id, w in Config.Weapons do
 	ok(id == "Pistol" or table.find(Config.PrimaryOrder, id), id .. " not in PrimaryOrder")
 	ok(Config.Sounds[w.Sound], id .. " sound")

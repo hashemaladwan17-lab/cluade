@@ -22,7 +22,8 @@ local field2d = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransp
 local always = Ui.new("ScreenGui", { Name = "WarNotes", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 8, Parent = playerGui })
 
 local function teamColor(team: any): Color3
-	return if team == nil or team == "" then C.Sub elseif team == World.side() then Color3.fromRGB(126, 158, 184) else Color3.fromRGB(190, 96, 78)
+	local t = Config.Teams[team or ""]
+	return if t then t.Color else C.Sub
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -264,7 +265,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local side = if World.side() == "Red" then -1 else 1
 	local p = ((battle:GetAttribute("Progress") or 0) :: number) * side
 	fill.Size = UDim2.fromScale((p + 1) / 2, 1)
-	fill.BackgroundColor3 = if p >= 0 then teamColor(World.side()) else teamColor("enemy")
+	fill.BackgroundColor3 = if p >= 0 then teamColor(World.side()) else teamColor(if World.side() == "Red" then "Blue" else "Red")
 
 	local flat = (to * Vector3.new(1, 0, 1)).Magnitude
 	local screen, on = cam:WorldToViewportPoint(at)
@@ -272,12 +273,23 @@ RunService.RenderStepped:Connect(function(dt)
 	goal.Position = UDim2.fromOffset(screen.X, screen.Y)
 	goalText.Text = math.floor(flat * 0.28) .. " m"
 
-	-- a comrade's name when you look straight at them
+	-- a diamond in your own colour over every teammate, nothing over an enemy; the name when you look at them
 	local nameText = ""
 	for _, m in field:GetChildren() do
 		if m ~= me.Character and m:GetAttribute("Team") == World.side() then
 			local head = m:FindFirstChild("Head") :: BasePart?
-			if head then
+			local h = m:FindFirstChildOfClass("Humanoid")
+			local mark = head and head:FindFirstChild("Friend")
+			if head and h and h.Health <= 0 then
+				if mark then
+					mark:Destroy()
+				end
+			elseif head then
+				if not mark then
+					Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(18, 18), StudsOffsetWorldSpace = Vector3.new(0, 2.3, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = head }, {
+						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45, BackgroundColor3 = teamColor(World.side()) }, { Ui.stroke(C.Ink, 1.5) }),
+					})
+				end
 				local d = head.Position - cam.CFrame.Position
 				if d.Magnitude < 160 and d.Unit:Dot(look) > 0.998 - 0.4 / d.Magnitude ^ 1.2 then
 					nameText = m.Name
@@ -294,7 +306,8 @@ RunService.RenderStepped:Connect(function(dt)
 		gunName.Text = w.Name .. "   " .. slot.Spare
 		kit.Text = "Grenades " .. Gun.Frags .. "   Bandages " .. Gun.Bandages
 	end
-	state.Text = if Gun.Busy and Gun.Busy.Kind == "Bandage" then "BANDAGING" elseif health > 0.75 then "" elseif Gun.Bandages > 0 then (if health > 0.4 then "WOUNDED" else "BADLY WOUNDED") .. "   H TO BANDAGE" else "WOUNDED"
+	local patient = Gun.patient()
+	state.Text = if patient and not Gun.Busy then "H TO TREAT " .. string.upper(patient.Name) elseif Gun.Busy and Gun.Busy.Kind == "Bandage" then "BANDAGING" elseif health > 0.75 then "" elseif Gun.Bandages > 0 then (if health > 0.4 then "WOUNDED" else "BADLY WOUNDED") .. "   H TO BANDAGE" else "WOUNDED"
 	state.TextColor3 = if health > 0.4 then C.Text else C.Bad
 	breathBar.Size = UDim2.fromOffset(140 * Gun.Stamina, 2)
 	breathBar.Visible = Gun.Stamina < 0.99

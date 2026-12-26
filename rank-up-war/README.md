@@ -8,7 +8,8 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
 
 - `Guns`: `Rifle Smg Shotgun Lmg Sniper Dmr Pistol`. Model pivot: barrel along -Z, up +Y. `PrimaryPart` set.
   Attachments `Muzzle Sight Grip Foregrip`; a part named `Mag` moves during reloads.
-- `Soldiers`: `A` (tan) and `B` (green), dressed R15 rigs with Motor6D joints and rig attachments.
+- `Soldiers`: `A` (white uniform) and `B` (green), dressed R15 rigs with Motor6D joints and rig attachments. Optional
+  looks per fighter: `A_Sniper`, `B_Smg` and so on, named by weapon.
 - `Props`, `Nature`: any of `Sandbag Barrier Hesco BurntCar Tank Truck Crate Rubble Wire PowerPole Fence Tower`,
   `Pine DeadTree Rock Bush`. Number the variants (`Pine1`, `Pine2`). Missing ones are built from parts or left out.
 
