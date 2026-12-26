@@ -101,7 +101,7 @@ local function battle()
 	local ends = os.clock() + WATCH
 	while os.clock() < ends do
 		task.wait(1)
-		most = math.max(most, #fx:GetDescendants())
+		most = math.max(most, #fx:GetDescendants() + #workspace.Terrain:GetDescendants())
 	end
 	local list = frames
 	local times: { number }, slow: { Frame }, fine: { Frame } = {}, {}, {}
@@ -206,6 +206,13 @@ local function strip()
 		task.defer(p.Destroy, p)
 	end)
 	fx:ClearAllChildren()
+	for _, e in workspace.Terrain:GetDescendants() do -- where the newer versions keep them
+		if e:IsA("ParticleEmitter") then
+			e.Lifetime = NumberRange.new(0)
+		elseif e:IsA("Light") then
+			e.Brightness = 0
+		end
+	end
 	measure("without shooting effects")
 	for _, gui in me:WaitForChild("PlayerGui"):GetChildren() do
 		if gui:IsA("ScreenGui") then

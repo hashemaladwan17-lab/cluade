@@ -28,59 +28,82 @@ function World.eye(): Vector3
 	return if cam then cam.CFrame.Position else Vector3.zero
 end
 
+-- A battle fires dozens of rounds a second, and building parts, emitters and sounds for each one and throwing
+-- them away again costs far more than showing them. So every effect is built once, `size` of each kind, and
+-- handed out in turn: when all are in use, the oldest is used again.
+local function ring<T>(size: number, make: () -> T): () -> T
+	local all: { T }, n = {}, 0
+	return function(): T
+		n = n % size + 1
+		if not all[n] then
+			all[n] = make()
+		end
+		return all[n]
+	end
+end
+-- A point in the world to hang a sound, a light or an emitter on. The terrain never moves.
+local function point(): Attachment
+	local at = Instance.new("Attachment")
+	at.Parent = workspace.Terrain
+	return at
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Sound
 ----------------------------------------------------------------------------------------------------
--- An invisible anchored speck to hang sounds, lights and particles on.
-local function spot(at: Vector3, life: number): Part
-	local p = Instance.new("Part")
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Transparency, p.Size, p.Position = 1, Vector3.one * 0.1, at
-	p.Parent = fx
-	Debris:AddItem(p, life)
-	return p
-end
+type Voice = { Sound: Sound, At: Attachment?, Far: EqualizerSoundEffect? }
+local voices: { [string]: () -> Voice } = {}
 
 function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?)
 	local def = Config.Sounds[name]
 	if not def then
 		return
 	end
-	local s = Instance.new("Sound")
-	s.SoundId = def.Id
-	s.Volume = def.Volume * (volume or 1)
-	s.PlaybackSpeed = (pitch or 1) * (0.97 + math.random() * 0.06)
-	if not at then
-		s.Parent = fx
-		s:Play()
-		Debris:AddItem(s, 6)
-		return
+	local key = if at then name else name .. " in your ears"
+	local take = voices[key]
+	if not take then
+		take = ring(18, function(): Voice -- enough that a gunshot is over before its turn comes again
+			local s = Instance.new("Sound")
+			s.SoundId = def.Id
+			s.RollOffMode = Enum.RollOffMode.InverseTapered
+			s.RollOffMinDistance, s.RollOffMaxDistance = 28, 1600
+			if not at then
+				s.Parent = fx
+				return { Sound = s, At = nil, Far = nil }
+			end
+			local eq = Instance.new("EqualizerSoundEffect")
+			eq.Parent = s
+			local where = point()
+			s.Parent = where
+			return { Sound = s, At = where, Far = eq }
+		end)
+		voices[key] = take
 	end
-	local d = (at - World.eye()).Magnitude
-	s.RollOffMode = Enum.RollOffMode.InverseTapered
-	s.RollOffMinDistance, s.RollOffMaxDistance = 28, 1600
-	if d > 200 then -- distance eats the crack and leaves the thump
-		local eq = Instance.new("EqualizerSoundEffect")
-		local far = math.clamp((d - 200) / 700, 0, 1)
-		eq.HighGain, eq.MidGain, eq.LowGain = -28 * far, -9 * far, 2 * far
-		eq.Parent = s
-	end
-	local p = spot(at, 8)
-	s.Parent = p
-	task.delay(d / SOUND_SPEED, function()
-		if s.Parent then
-			s:Play()
+	local d = if at then (at - World.eye()).Magnitude else 0
+	local function play()
+		local v = take()
+		v.Sound.Volume = def.Volume * (volume or 1)
+		v.Sound.PlaybackSpeed = (pitch or 1) * (0.97 + math.random() * 0.06)
+		if at and v.At and v.Far then
+			v.At.WorldPosition = at
+			local far = math.clamp((d - 200) / 700, 0, 1) -- distance eats the crack and leaves the thump
+			v.Far.Enabled = far > 0
+			v.Far.HighGain, v.Far.MidGain, v.Far.LowGain = -28 * far, -9 * far, 2 * far
 		end
-	end)
+		v.Sound:Play()
+	end
+	if at then
+		task.delay(d / SOUND_SPEED, play)
+	else
+		play()
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
 -- Particles
 ----------------------------------------------------------------------------------------------------
 local SMOKE, FIRE = "rbxasset://textures/particles/smoke_main.dds", "rbxasset://textures/particles/fire_main.dds"
-local function burst(at: Vector3, dir: Vector3, n: number, props: { [string]: any })
-	local p = spot(at, 5)
-	p.CFrame = CFrame.lookAlong(at, dir)
+local function emitter(at: Instance, props: { [string]: any }): ParticleEmitter
 	local e: any = Instance.new("ParticleEmitter")
 	e.Enabled = false
 	e.EmissionDirection = Enum.NormalId.Front
@@ -89,8 +112,8 @@ local function burst(at: Vector3, dir: Vector3, n: number, props: { [string]: an
 	for k, v in props do
 		e[k] = v
 	end
-	e.Parent = p
-	e:Emit(n)
+	e.Parent = at
+	return e
 end
 local function grow(a: number, b: number): NumberSequence
 	return NumberSequence.new(a, b)
@@ -98,21 +121,60 @@ end
 local function fade(from: number): NumberSequence
 	return NumberSequence.new({ NumberSequenceKeypoint.new(0, from), NumberSequenceKeypoint.new(0.25, from + (1 - from) * 0.3), NumberSequenceKeypoint.new(1, 1) })
 end
-local function dust(at: Vector3, normal: Vector3, color: Color3, size: number)
-	burst(at, normal, 5, { Texture = SMOKE, Color = ColorSequence.new(color), Size = grow(size * 0.3, size), Transparency = fade(0.35), Lifetime = NumberRange.new(0.5, 1.1), Speed = NumberRange.new(4, 11), SpreadAngle = Vector2.new(24, 24), Drag = 5, Acceleration = V(0, -3, 0) })
-	burst(at, normal, 6, { Texture = SMOKE, Color = ColorSequence.new(color:Lerp(Color3.new(), 0.4)), Size = grow(0.09, 0.05), Transparency = grow(0, 0.3), Lifetime = NumberRange.new(0.3, 0.7), Speed = NumberRange.new(10, 26), SpreadAngle = Vector2.new(38, 38), Acceleration = V(0, -60, 0) })
+
+local puffs = ring(28, function() -- a shotgun lands nine at once
+	local at = point()
+	return {
+		At = at,
+		Dust = emitter(at, { Texture = SMOKE, Transparency = fade(0.35), Lifetime = NumberRange.new(0.5, 1.1), Speed = NumberRange.new(4, 11), SpreadAngle = Vector2.new(24, 24), Drag = 5, Acceleration = V(0, -3, 0) }),
+		Chips = emitter(at, { Texture = SMOKE, Size = grow(0.09, 0.05), Transparency = grow(0, 0.3), Lifetime = NumberRange.new(0.3, 0.7), Speed = NumberRange.new(10, 26), SpreadAngle = Vector2.new(38, 38), Acceleration = V(0, -60, 0) }),
+		Sparks = emitter(at, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 208, 140)), Size = grow(0.14, 0.02), Lifetime = NumberRange.new(0.1, 0.3), Speed = NumberRange.new(16, 36), SpreadAngle = Vector2.new(50, 50), Acceleration = V(0, -60, 0), LightEmission = 1, LightInfluence = 0 }),
+	}
+end)
+local function dust(at: Vector3, normal: Vector3, color: Color3, size: number, sparks: boolean?)
+	local p = puffs()
+	p.At.WorldCFrame = CFrame.lookAlong(at, normal)
+	p.Dust.Color, p.Dust.Size = ColorSequence.new(color), grow(size * 0.3, size)
+	p.Chips.Color = ColorSequence.new(color:Lerp(Color3.new(), 0.4))
+	p.Dust:Emit(5)
+	p.Chips:Emit(6)
+	if sparks then
+		p.Sparks:Emit(5)
+	end
 end
 
+local function glow(at: Attachment, color: Color3, range: number, brightness: number): PointLight
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness, light.Shadows, light.Enabled = color, range, brightness, false, false
+	light.Parent = at
+	return light
+end
+local function blink(light: PointLight, seconds: number)
+	light.Enabled = true
+	task.delay(seconds, function()
+		light.Enabled = false
+	end)
+end
+
+local flashes = ring(16, function()
+	local at = point()
+	return {
+		At = at,
+		Fire = emitter(at, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 214, 150), Color3.fromRGB(255, 150, 70)), Transparency = fade(0.2), Lifetime = NumberRange.new(0.03, 0.06), Speed = NumberRange.new(8, 16), LightEmission = 1, LightInfluence = 0 }),
+		Smoke = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 148, 142)), Size = grow(0.2, 1.5), Transparency = fade(0.8), Lifetime = NumberRange.new(0.4, 0.9), Speed = NumberRange.new(3, 8), Drag = 4, Acceleration = V(0, 1.5, 0) }),
+		Light = glow(at, Color3.fromRGB(255, 190, 120), 16, 3.5),
+	}
+end)
 function World.flash(at: Vector3, dir: Vector3, near: boolean)
-	burst(at, dir, 3, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 214, 150), Color3.fromRGB(255, 150, 70)), Size = grow(if near then 0.35 else 0.9, if near then 0.7 else 1.6), Transparency = fade(0.2), Lifetime = NumberRange.new(0.03, 0.06), Speed = NumberRange.new(8, 16), LightEmission = 1, LightInfluence = 0 })
+	local f = flashes()
+	f.At.WorldCFrame = CFrame.lookAlong(at, dir)
+	f.Fire.Size = grow(if near then 0.35 else 0.9, if near then 0.7 else 1.6)
+	f.Fire:Emit(3)
 	if (at - World.eye()).Magnitude > 160 then
 		return -- too far off to see smoke or lit walls, and a dozen rifles make a lot of both
 	end
-	burst(at, dir, 2, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 148, 142)), Size = grow(0.2, 1.5), Transparency = fade(0.8), Lifetime = NumberRange.new(0.4, 0.9), Speed = NumberRange.new(3, 8), Drag = 4, Acceleration = V(0, 1.5, 0) })
-	local p = spot(at, 0.05)
-	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 190, 120), 16, 3.5, false
-	light.Parent = p
+	f.Smoke:Emit(2)
+	blink(f.Light, 0.05)
 end
 
 local holes: { Part } = {}
@@ -122,10 +184,7 @@ local function impact(hit: RaycastResult)
 	if (hit.Position - World.eye()).Magnitude > 220 then
 		return
 	end
-	dust(hit.Position, hit.Normal, color, if soil then 2.2 else 1.5)
-	if hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.CorrodedMetal or hit.Material == Enum.Material.DiamondPlate then
-		burst(hit.Position, hit.Normal, 5, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 208, 140)), Size = grow(0.14, 0.02), Lifetime = NumberRange.new(0.1, 0.3), Speed = NumberRange.new(16, 36), SpreadAngle = Vector2.new(50, 50), Acceleration = V(0, -60, 0), LightEmission = 1, LightInfluence = 0 })
-	end
+	dust(hit.Position, hit.Normal, color, if soil then 2.2 else 1.5, hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.CorrodedMetal or hit.Material == Enum.Material.DiamondPlate)
 	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored or hit.Instance:FindFirstAncestor("Vehicles") then
 		return
 	end
@@ -138,15 +197,26 @@ local function impact(hit: RaycastResult)
 	table.insert(holes, hole)
 end
 
+local blasts = ring(8, function() -- six artillery shells land within ten seconds
+	local at = point()
+	return {
+		At = at,
+		Fire = emitter(at, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(110, 60, 36)), Transparency = fade(0.1), Lifetime = NumberRange.new(0.08, 0.2), Speed = NumberRange.new(8, 24), SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, LightInfluence = 0 }),
+		Smoke = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 68, 60)), Transparency = fade(0.15), Lifetime = NumberRange.new(1.8, 4.2), Speed = NumberRange.new(8, 34), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = V(0, 2, 0) }),
+		Dirt = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(50, 42, 34)), Size = grow(0.45, 0.25), Transparency = grow(0, 0.2), Lifetime = NumberRange.new(0.8, 1.8), Speed = NumberRange.new(36, 82), SpreadAngle = Vector2.new(48, 48), Acceleration = V(0, -62, 0) }),
+		Light = glow(at, Color3.fromRGB(255, 176, 100), 50, 8),
+	}
+end)
 function World.blast(at: Vector3, size: number?)
 	local k = size or 1
 	World.sound("Explosion", at, 1.1 - k * 0.12, 0.5 + k * 0.5)
-	burst(at, V(0, 1, 0), 10, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(110, 60, 36)), Size = grow(3 * k, 8 * k), Transparency = fade(0.1), Lifetime = NumberRange.new(0.08, 0.2), Speed = NumberRange.new(8, 24), SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, LightInfluence = 0 })
-	burst(at, V(0, 1, 0), 26, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 68, 60)), Size = grow(4 * k, 17 * k), Transparency = fade(0.15), Lifetime = NumberRange.new(1.8, 4.2), Speed = NumberRange.new(8, 34), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = V(0, 2, 0) })
-	burst(at, V(0, 1, 0), 34, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(50, 42, 34)), Size = grow(0.45, 0.25), Transparency = grow(0, 0.2), Lifetime = NumberRange.new(0.8, 1.8), Speed = NumberRange.new(36, 82), SpreadAngle = Vector2.new(48, 48), Acceleration = V(0, -62, 0) })
-	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Brightness = Color3.fromRGB(255, 176, 100), 50, 8
-	light.Parent = spot(at, 0.1)
+	local b = blasts()
+	b.At.WorldCFrame = CFrame.lookAlong(at, V(0, 1, 0))
+	b.Fire.Size, b.Smoke.Size = grow(3 * k, 8 * k), grow(4 * k, 17 * k)
+	b.Fire:Emit(10)
+	b.Smoke:Emit(26)
+	b.Dirt:Emit(34)
+	blink(b.Light, 0.1)
 	World.Shake = math.max(World.Shake, math.clamp(1.4 * k - (at - World.eye()).Magnitude / 130, 0, 1.6))
 end
 
@@ -155,19 +225,25 @@ end
 ----------------------------------------------------------------------------------------------------
 type Round = { P: Vector3, Vel: Vector3, Far: number, Went: number, Params: RaycastParams, Mine: ((RaycastResult) -> ())?, Streak: Part?, Shown: Vector3, Passed: boolean }
 local rounds: { Round } = {}
+local streaks: { Part }, spent: { Part } = {}, {} -- tracers out of sight, and those drawn for the last time
+local AWAY = CFrame.new(0, 5000, 0)
+local stains = ring(8, function()
+	local at = point()
+	return { At = at, Puff = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(92, 40, 34)), Size = grow(0.25, 1.1), Transparency = fade(0.35), Lifetime = NumberRange.new(0.2, 0.45), Speed = NumberRange.new(2, 8), SpreadAngle = Vector2.new(35, 35), Drag = 4 }) }
+end)
 
 -- `visible` is where the eye sees it leave (the muzzle); the round itself leaves from `origin`.
 function World.round(origin: Vector3, dir: Vector3, weaponId: string, shooter: Instance, visible: Vector3, tracer: boolean, mine: ((RaycastResult) -> ())?)
 	local w = Config.Weapons[weaponId]
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { shooter, fx, workspace.CurrentCamera :: any }
-	local streak = nil
-	if tracer then
+	local streak = if tracer then table.remove(streaks) else nil
+	if tracer and not streak then
 		streak = Instance.new("Part")
 		streak.Anchored, streak.CanCollide, streak.CanQuery, streak.CanTouch, streak.CastShadow = true, false, false, false, false
 		streak.Material, streak.Color, streak.Transparency = Enum.Material.Neon, Color3.fromRGB(255, 178, 104), 0.25
 		streak.Size = V(0.06, 0.06, 1)
-		streak.CFrame = CFrame.new(0, -500, 0)
+		streak.CFrame = AWAY
 		streak.Parent = fx
 	end
 	table.insert(rounds, { P = origin, Vel = dir * w.Velocity, Far = w.MaxRange, Went = 0, Params = params, Mine = mine, Streak = streak, Shown = visible - origin, Passed = mine ~= nil })
@@ -175,6 +251,11 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	dt = math.min(dt, 0.1)
+	for _, p in spent do
+		p.CFrame = AWAY
+		table.insert(streaks, p)
+	end
+	table.clear(spent)
 	for i = #rounds, 1, -1 do
 		local r = rounds[i]
 		local vel = r.Vel + V(0, -Config.Gravity * dt, 0)
@@ -207,14 +288,16 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			if hit.Instance:IsDescendantOf(field) then
 				-- a short puff off the uniform; nothing gory
-				burst(hit.Position, hit.Normal, 4, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(92, 40, 34)), Size = grow(0.25, 1.1), Transparency = fade(0.35), Lifetime = NumberRange.new(0.2, 0.45), Speed = NumberRange.new(2, 8), SpreadAngle = Vector2.new(35, 35), Drag = 4 })
+				local s = stains()
+				s.At.WorldCFrame = CFrame.lookAlong(hit.Position, hit.Normal)
+				s.Puff:Emit(4)
 			else
 				impact(hit)
 			end
 		end
 		if hit or r.Went > r.Far then
 			if r.Streak then
-				Debris:AddItem(r.Streak, 0)
+				table.insert(spent, r.Streak)
 			end
 			table.remove(rounds, i)
 		end
@@ -230,8 +313,11 @@ function World.missile(weapon: string, from: Vector3, dir: Vector3)
 		dust(from, dir, Color3.fromRGB(140, 132, 118), 9)
 		World.Shake = math.max(World.Shake, math.clamp(0.8 - (from - World.eye()).Magnitude / 120, 0, 0.8))
 	end
-	local p = spot(from, spec.Range / spec.Velocity + 1)
-	p.Size, p.Transparency, p.Material, p.Color = V(0.3, 0.3, 2.2), 0, Enum.Material.Neon, Color3.fromRGB(255, 170, 96)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Size, p.Position, p.Material, p.Color = V(0.3, 0.3, 2.2), from, Enum.Material.Neon, Color3.fromRGB(255, 170, 96)
+	p.Parent = fx
+	Debris:AddItem(p, spec.Range / spec.Velocity + 1)
 	if weapon == "Rocket" then
 		local e: any = Instance.new("ParticleEmitter")
 		e.Texture, e.Rate, e.Lifetime, e.Speed = SMOKE, 90, NumberRange.new(0.8, 1.6), NumberRange.new(0, 2)
