@@ -36,7 +36,7 @@ local function seeEnemy(unit: Unit): Unit?
 	local facing = unit.Root.CFrame.LookVector
 	local near: { { U: Unit, D: number } } = {}
 	for _, other in Soldiers.Units do
-		if other.Alive and other.Team ~= unit.Team and not other.Riding then
+		if other.Alive and other.Team ~= unit.Team and (not other.Riding or other.Riding:GetAttribute("Open")) then
 			local to = other.Head.Position - eye
 			local d = to.Magnitude
 			-- outside the field of view only close enemies are heard

@@ -17,6 +17,7 @@ local Combat = {
 	onDeath = (function() end) :: (Unit, Unit?) -> (),
 	downDrone = (function() return false end) :: (Instance, Unit) -> boolean, -- set by Support
 	onBlast = (function() end) :: (Vector3, Unit, string) -> (), -- set by Tanks
+	onBullet = (function() end) :: (Instance, Unit, number) -> (), -- set by Tanks
 	requests = {} :: { [string]: (Unit, Player, any, any, any) -> () }, -- what players may ask for
 }
 
@@ -35,7 +36,7 @@ function Combat.clear(from: Vector3, to: Vector3): boolean
 end
 
 function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, head: boolean, distance: number, dir: Vector3)
-	if not (target.Alive and Combat.Live) or target.Riding or os.clock() < target.SafeUntil then
+	if not (target.Alive and Combat.Live) or (target.Riding and not target.Riding:GetAttribute("Open")) or os.clock() < target.SafeUntil then
 		return
 	end
 	local h = target.Humanoid
@@ -193,12 +194,14 @@ end
 -- Bots have no client to fly their rounds, so theirs land here after the same flight time.
 function Combat.botFire(unit: Unit, dir: Vector3)
 	local slot = unit.Slots[unit.Slot]
-	local w = Config.Weapons[slot.Id]
 	if slot.Mag <= 0 or os.clock() < unit.BusyUntil then
 		return
 	end
 	slot.Mag -= 1
-	local origin = unit.Head.Position
+	Combat.botRound(unit, slot.Id, unit.Head.Position, dir)
+end
+function Combat.botRound(unit: Unit, id: string, origin: Vector3, dir: Vector3)
+	local w = Config.Weapons[id]
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { unit.Model }
 	local dirs = {}
@@ -210,11 +213,13 @@ function Combat.botFire(unit: Unit, dir: Vector3)
 		if hit and target and target.Team ~= unit.Team then
 			local zone = Rules.zone(hit.Instance.Name)
 			task.delay(hit.Distance / w.Velocity, function()
-				Combat.hurt(target, Rules.damage(w, hit.Distance, Config.Body[zone]), unit, slot.Id, zone == "Head", hit.Distance, d)
+				Combat.hurt(target, Rules.damage(w, hit.Distance, Config.Body[zone]), unit, id, zone == "Head", hit.Distance, d)
 			end)
+		elseif hit and not target then
+			Combat.onBullet(hit.Instance, unit, Rules.damage(w, hit.Distance, 1))
 		end
 	end
-	Net.Shot:FireAllClients(unit.Model, slot.Id, origin, dirs)
+	Net.Shot:FireAllClients(unit.Model, id, origin, dirs)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -250,15 +255,21 @@ function requests.Fire(unit, player, shotId, origin, dirs)
 	end
 	slot.Mag -= 1
 	unit.SafeUntil = 0 -- shooting ends spawn protection
+	Combat.track(unit, player, slot.Id, shotId, origin, clean, unit.Model)
+end
+
+-- Remember a player's round so the hit his machine reports can be checked, and show it to the others.
+function Combat.track(unit: Unit, player: Player, id: string, shotId: number, origin: Vector3, dirs: { Vector3 }, from: Model)
+	local now = os.clock()
 	local mine = rounds[unit] or {}
 	rounds[unit] = mine
-	for id, old in mine do
+	for n, old in mine do
 		if now - old.At > 3 then
-			(mine :: any)[id] = nil
+			(mine :: any)[n] = nil
 		end
 	end
-	mine[shotId] = { Weapon = slot.Id, At = now, Origin = origin, Dirs = clean, Used = {} }
-	Net.others(player, Net.Shot, unit.Model, slot.Id, origin, clean)
+	mine[shotId] = { Weapon = id, At = now, Origin = origin, Dirs = dirs, Used = {} }
+	Net.others(player, Net.Shot, from, id, origin, dirs)
 end
 
 function requests.Hit(unit, _, shotId, pellet, claim)
@@ -272,7 +283,8 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 	end
 	local target = Soldiers.of(part)
 	local drone = if target then nil else part:FindFirstAncestor("Drone")
-	if not drone and (not target or not target.Alive or target.Team == unit.Team) then
+	local vehicle = if target then nil else part:FindFirstAncestor("Vehicles")
+	if not drone and not vehicle and (not target or not target.Alive or target.Team == unit.Team) then
 		return
 	end
 	round.Used[pellet] = true
@@ -289,12 +301,16 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 	if drone or not target then
 		if drone then
 			Combat.downDrone(drone, unit)
+		else
+			Combat.onBullet(part, unit, Rules.damage(w, distance, 1))
 		end
 		return
 	end
 	local zone = Rules.zone(part.Name)
 	Combat.hurt(target, Rules.damage(w, distance, Config.Body[zone]), unit, round.Weapon, zone == "Head", distance, round.Dirs[pellet])
 end
+
+requests.TankHit = requests.Hit -- from the gun on a truck
 
 function requests.Reload(unit)
 	Combat.reload(unit)
@@ -382,7 +398,9 @@ task.spawn(function()
 	while true do
 		task.wait(1)
 		for _, unit in Soldiers.Units do
-			if unit.Player and unit.Alive then
+			if unit.Riding then
+				(seen :: any)[unit] = nil
+			elseif unit.Player and unit.Alive then
 				local p, s = unit.Root.Position, seen[unit]
 				if s and ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6 then
 					s.Bad += 1

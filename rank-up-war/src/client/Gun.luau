@@ -22,7 +22,7 @@ local Gun = {
 	Frags = 0,
 	Bandages = 0,
 	Gadget = 0,
-	Flying = nil :: string?, -- "Drone" or "Tank": the camera and controls are there, not here
+	Flying = nil :: string?, -- "Drone", "Tank" or "Truck": the camera and controls are there, not here
 	Quiet = true, -- nothing fired or thrown since deploying: spawn protection still holds
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
@@ -607,7 +607,7 @@ local function start(model: Model)
 	RunService:BindToRenderStep("WarHide", Enum.RenderPriority.Last.Value, function()
 		local alive = model.Parent ~= nil and h.Health > 0
 		for _, p in own do
-			p.LocalTransparencyModifier = if alive and not Gun.Flying then 1 else 0
+			p.LocalTransparencyModifier = if alive and (not Gun.Flying or Gun.Flying == "Truck") then 1 else 0
 		end
 		if not alive then
 			RunService:UnbindFromRenderStep("WarHide")

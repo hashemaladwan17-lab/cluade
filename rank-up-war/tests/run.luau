@@ -90,7 +90,7 @@ ok(math.abs(Drive.turnTo(3, -3, 1) - (3 + 2 * math.pi - 6)) < 1e-6, "turret goes
 eq(Drive.turnTo(0, 1, 0.1), 0.1, "turret swings at its own pace")
 for _, target in { v3(100, 5, -200), v3(-150, 2, 80), v3(0, 10, 300) } do
 	local hull, from = rbx.CFrame.new(10, 3, -5) * rbx.CFrame.Angles(0, 0.7, 0), v3(0, 3, 0.5)
-	local yaw, pitch = Drive.aimAt({ CFrame = hull }, from, target)
+	local yaw, pitch = Drive.aimAt({ CFrame = hull }, from, target, Config.Tank)
 	local dir = (hull * rbx.CFrame.new(from) * rbx.CFrame.Angles(0, yaw, 0) * rbx.CFrame.Angles(pitch, 0, 0)).LookVector
 	ok(dir:Dot((target - hull * from).Unit) > 0.9999, `barrel on {target}`)
 end
@@ -118,7 +118,7 @@ skinOk(Config.VipSkin)
 for id in Config.Skins do ok(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") end
 for _, id in Config.PrimaryOrder do ok(Config.Fighters[id], id .. " has no fighter") end
 for id, w in Config.Weapons do
-	ok(id == "Pistol" or table.find(Config.PrimaryOrder, id), id .. " not in PrimaryOrder")
+	ok(id == "Pistol" or id == "Heavy" or table.find(Config.PrimaryOrder, id), id .. " not in PrimaryOrder")
 	ok(Config.Sounds[w.Sound], id .. " sound")
 end
 

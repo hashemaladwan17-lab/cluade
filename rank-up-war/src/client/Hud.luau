@@ -206,7 +206,7 @@ end
 function Hud.kill(k: any)
 	n += 1
 	local w = Config.Weapons[k.Weapon]
-	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Tank" then "Run over" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
+	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Tank" or k.Weapon == "Truck" then "Run over" elseif k.Weapon == "Bullet" then "Truck shot up" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
 	local who = ('<font color="%s">%s</font>'):format(hex(teamColor(k.Team)), clean(k.Who))
 	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>%s  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Accent), how, if k.Head then ('  <font color="%s">HEADSHOT</font>'):format(hex(C.Bad)) else "", who) else who .. " was killed in action"
 	local label = Ui.text(feed, text, 14, { RichText = true, Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = n, BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, FontFace = Ui.Head })

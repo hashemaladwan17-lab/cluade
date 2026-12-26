@@ -1,6 +1,6 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Deploy" (where: -1 your squad, 0 the rear, 1..5 a sector) | "Squad" | "Mark" | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankLeave"
+--  Combat (client -> server): "Deploy" (where: -1 your squad, 0 the rear, 1..5 a sector) | "Squad" | "Mark" | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankShot" | "TankHit" | "TankLeave"
 --  Action (client -> server): menu requests, see Progress
 --  Fx     (server -> client): one-off events (kill feed, explosions, pay...)
 --  Mates  (server -> client, unreliable): where your own army is, as int16 triples: x, z, squad

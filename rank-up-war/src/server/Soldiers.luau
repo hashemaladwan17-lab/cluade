@@ -26,7 +26,7 @@ export type Unit = {
 	Frags: number,
 	Bandages: number,
 	Gadget: number, -- drones or artillery calls left
-	Riding: Model?, -- the tank this soldier is inside
+	Riding: Model?, -- the tank or truck this soldier is in
 	DownUntil: number, -- fallen, but can still be revived until then
 	Hurt: { [any]: number }, -- damage taken per attacker, for assists
 	Stats: { Kills: number, Deaths: number },
@@ -64,6 +64,11 @@ local function rig(team: string, fighter: string): Model
 	end
 	plain[team] = model
 	return model
+end
+
+-- A soldier's looks with nobody inside.
+function Soldiers.figure(team: string): Model
+	return rig(team, "Rifle"):Clone()
 end
 
 local function holdGun(unit: Unit)

@@ -1,7 +1,7 @@
 # Black Ridge (working title)
 
 A realistic Roblox war shooter for ages 16+. Two armies of 12 fight over a 1440 x 960 stud valley in
-three modes (Capture the Points with tickets, Frontline, Random Point), with revives, supply crates, FPV drones, artillery, tanks and three squads a side (spawn on your squad, V marks a spot its bots go to); bots fill empty places and are labelled `[BOT]`.
+three modes (Capture the Points with tickets, Frontline, Random Point), with revives, supply crates, FPV drones, artillery, tanks, gun trucks and three squads a side (spawn on your squad, V marks a spot its bots go to); bots fill empty places and are labelled `[BOT]`.
 
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
@@ -13,7 +13,8 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
 - `Props`, `Nature`: any of `Sandbag Barrier Hesco BurntCar Tank Truck Crate Rubble Wire PowerPole Fence Tower`,
   `Pine Tree DeadTree Rock Bush Grass Poppy`. Number the variants (`Pine1`, `Pine2`). Missing ones are built from parts or left out.
 - `Drone`: a quadcopter, nose toward -Z. `Vehicles`: `Tank_A` and `Tank_B`, front toward -Z, parts grouped in child models
-  `Hull Turret Barrel`, attachments `TurretRing BarrelPivot Muzzle`. Without them, plain stand-ins are built.
+  `Hull Turret Barrel`, attachments `TurretRing BarrelPivot Muzzle`. `Truck_A` and `Truck_B` the same way, the gun
+  mount as `Turret`, plus attachments `DriverSeat GunSeat` where the two men sit. Without them, plain stand-ins are built.
 
 The maps use `EditableImage`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
 or they stay plain green.

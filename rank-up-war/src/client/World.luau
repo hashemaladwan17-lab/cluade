@@ -283,7 +283,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Everyone else's body: walk, run, crouch, and a gun that points where its owner is looking
 ----------------------------------------------------------------------------------------------------
-local ANIM: { [string]: string } = { Idle = "rbxassetid://507766388", Walk = "rbxassetid://913402848", Run = "rbxassetid://913376220", Fall = "rbxassetid://507767968" }
+local ANIM: { [string]: string } = { Idle = "rbxassetid://507766388", Walk = "rbxassetid://913402848", Run = "rbxassetid://913376220", Fall = "rbxassetid://507767968", Sit = "rbxassetid://2506281703" }
 local clips: { [string]: Animation } = {}
 for name, id in ANIM do
 	local a = Instance.new("Animation")
@@ -384,7 +384,7 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 		local vel = root.AssemblyLinearVelocity
 		local speed = Vector2.new(vel.X, vel.Z).Magnitude
-		local want = if humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
+		local want = if humanoid.Sit then "Sit" elseif humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
 		if want ~= body.Now then
 			local old, new = body.Tracks[body.Now], body.Tracks[want]
 			if old then
