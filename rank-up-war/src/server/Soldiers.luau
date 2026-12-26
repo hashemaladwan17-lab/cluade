@@ -24,6 +24,8 @@ export type Unit = {
 	BusyUntil: number,
 	Frags: number,
 	Bandages: number,
+	Gadget: number, -- drones or artillery calls left
+	DownUntil: number, -- fallen, but can still be revived until then
 	Hurt: { [any]: number }, -- damage taken per attacker, for assists
 	Stats: { Kills: number, Deaths: number },
 }
@@ -114,6 +116,17 @@ local function holdGun(unit: Unit)
 end
 Soldiers.holdGun = holdGun
 
+-- A full load of everything this fighter carries.
+function Soldiers.fill(unit: Unit)
+	for _, s in unit.Slots do
+		local w = Config.Weapons[s.Id]
+		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
+	end
+	local kit = Config.Fighters[unit.Slots[1].Id]
+	unit.Frags, unit.Bandages = kit.Frags, kit.Bandages
+	unit.Gadget = if kit.Gadget then Config.Gadgets[kit.Gadget].Count else 0
+end
+
 function Soldiers.spawn(name: string, team: string, player: Player?, primary: string, at: CFrame): Unit
 	local model = rig(team, primary):Clone()
 	model.Name = name
@@ -134,10 +147,6 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 			p.CollisionGroup = "Soldiers"
 		end
 	end
-	local function slot(id: string): Weapon
-		local w = Config.Weapons[id]
-		return { Id = id, Mag = w.Mag, Spare = w.Mag * w.Spare }
-	end
 	local unit: Unit = {
 		Name = name,
 		Team = team,
@@ -148,14 +157,17 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 		Head = model:FindFirstChild("Head") :: BasePart,
 		Alive = true,
 		SafeUntil = os.clock() + Config.Match.SpawnProtection,
-		Slots = { slot(primary), slot("Pistol") },
+		Slots = { { Id = primary, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } },
 		Slot = 1,
 		BusyUntil = 0,
-		Frags = Config.Fighters[primary].Frags,
-		Bandages = Config.Fighters[primary].Bandages,
+		Frags = 0,
+		Bandages = 0,
+		Gadget = 0,
+		DownUntil = 0,
 		Hurt = {},
 		Stats = { Kills = 0, Deaths = 0 },
 	}
+	Soldiers.fill(unit)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Fighter", primary)
@@ -235,7 +247,7 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 	if torso and push.Magnitude > 0 then
 		torso:ApplyImpulse(push * torso.AssemblyMass)
 	end
-	task.delay(12, Soldiers.remove, unit)
+	task.delay(Config.Revive.Window + 2, Soldiers.remove, unit)
 end
 
 function Soldiers.remove(unit: Unit)

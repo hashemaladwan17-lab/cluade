@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Combat = require(script.Parent.Combat)
 local Soldiers = require(script.Parent.Soldiers)
+local Support = require(script.Parent.Support)
 
 type Unit = Soldiers.Unit
 
@@ -74,6 +75,7 @@ function Bots.run(unit: Unit)
 	local points: { PathWaypoint } = {}
 	local at, goal, holdUntil, stuckFor, lastPos = 1, nil :: Vector3?, 0, 0, unit.Root.Position
 	local target: Unit?, noticed = nil, 0
+	local saving: Unit?, kneeling = nil, 0 -- a fallen player this bot is going to pick up
 	local skill = 0.7 + math.random() * 0.7 -- aim error multiplier
 
 	local function face(dir: Vector3)
@@ -87,8 +89,24 @@ function Bots.run(unit: Unit)
 	task.spawn(function()
 		while unit.Alive do
 			local pos = unit.Root.Position
+			local mate = if target then nil else Support.fallen(unit)
+			if mate ~= saving then
+				saving, kneeling, goal, holdUntil = mate, 0, nil, 0
+			end
+			local body = mate and mate.Model:FindFirstChild("UpperTorso") :: BasePart?
+			if mate and body and (body.Position - pos).Magnitude < Config.Revive.Reach - 2 then
+				unit.Humanoid:Move(Vector3.zero)
+				unit.Model:SetAttribute("Crouch", true)
+				if kneeling == 0 then
+					kneeling = os.clock()
+				elseif os.clock() - kneeling > Config.Revive.Time then
+					Support.revive(mate, unit)
+				end
+				task.wait(0.12)
+				continue
+			end
 			if not goal and os.clock() > holdUntil then
-				local spot = pickSpot()
+				local spot = if body then body.Position else pickSpot()
 				if spot then
 					local ok = pcall(path.ComputeAsync, path, pos, spot)
 					if ok and path.Status == Enum.PathStatus.Success then
@@ -128,7 +146,7 @@ function Bots.run(unit: Unit)
 				end
 			end
 			local going = goal
-			if going and (going - Bots.objective).Magnitude > Config.Match.CaptureRadius * 1.6 then
+			if going and not saving and (going - Bots.objective).Magnitude > Config.Match.CaptureRadius * 1.6 then
 				goal = nil -- the front has moved
 			end
 			task.wait(0.12)

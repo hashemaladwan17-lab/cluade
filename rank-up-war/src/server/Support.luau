@@ -1,0 +1,418 @@
+--!strict
+-- What keeps a squad in the fight besides its rifles: picking up the fallen, supply crates, FPV drones
+-- and artillery. Crates and bodies use ProximityPrompts, so touch and gamepads work without extra code.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.War.Config)
+local Rules = require(ReplicatedStorage.War.Rules)
+local Combat = require(script.Parent.Combat)
+local Net = require(script.Parent.Net)
+local Progress = require(script.Parent.Progress)
+local Soldiers = require(script.Parent.Soldiers)
+
+type Unit = Soldiers.Unit
+type Flight = { Unit: Unit, Player: Player, Model: Model, Body: BasePart, Since: number }
+
+local V = Vector3.new
+local Support = {
+	-- Match puts the soldier back in its place in the team; nil when that place is gone
+	back = (function(): Unit?
+		return nil
+	end) :: (Unit, CFrame) -> Unit?,
+}
+
+local function tell(team: string, text: string)
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("Side") == team then
+			Net.Fx:FireClient(p, "Toast", { Text = text, Good = true })
+		end
+	end
+end
+
+local function prompt(parent: Instance, action: string, object: string, hold: number, reach: number): ProximityPrompt
+	local p = Instance.new("ProximityPrompt")
+	p.Name = action
+	p.ActionText, p.ObjectText = action, object
+	p.HoldDuration, p.MaxActivationDistance = hold, reach
+	p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.E, Enum.KeyCode.DPadDown
+	p.RequiresLineOfSight = false
+	p.Parent = parent
+	return p
+end
+
+----------------------------------------------------------------------------------------------------
+-- The fallen
+----------------------------------------------------------------------------------------------------
+local function torsoOf(unit: Unit): BasePart
+	return (unit.Model:FindFirstChild("UpperTorso") or unit.Root) :: BasePart
+end
+
+function Support.revive(unit: Unit, by: Unit): boolean
+	if unit.Alive or not (by.Alive and Combat.Live) or by.Team ~= unit.Team or os.clock() > unit.DownUntil then
+		return false
+	end
+	local at = torsoOf(unit).Position
+	if (at - by.Root.Position).Magnitude > Config.Revive.Reach + 6 then
+		return false
+	end
+	local floor = workspace:Raycast(at + V(0, 3, 0), V(0, -14, 0), Combat.Cover)
+	local stand = (if floor then floor.Position else at) + V(0, 3.2, 0)
+	local fresh = Support.back(unit, CFrame.new(stand) * by.Root.CFrame.Rotation)
+	if not fresh then
+		return false
+	end
+	unit.DownUntil = 0
+	fresh.Humanoid.Health = Config.Revive.Health
+	Soldiers.remove(unit)
+	if fresh.Player then
+		Net.Fx:FireClient(fresh.Player, "Toast", { Text = by.Name .. " got you back on your feet", Good = true })
+	end
+	if by.Player then
+		local paid = Progress.pay(by.Player, Config.Coins.Revive)
+		Progress.addXp(by.Player, Config.Xp.Revive)
+		Net.Fx:FireClient(by.Player, "Pay", { Text = "REVIVED " .. string.upper(unit.Name), Coins = paid })
+	end
+	return true
+end
+
+function Support.fell(unit: Unit)
+	-- a bot's place is refilled sooner than a player gives up waiting
+	local window = if unit.Player then Config.Revive.Window else Config.Match.RespawnTime
+	unit.DownUntil = os.clock() + window
+	unit.Model:SetAttribute("Down", true)
+	local p = prompt(torsoOf(unit), "Revive", unit.Name, Config.Revive.Time, Config.Revive.Reach)
+	p.Triggered:Connect(function(player: Player)
+		local by = Soldiers.forPlayer(player)
+		if by then
+			Support.revive(unit, by)
+		end
+	end)
+	task.delay(window, Support.tooLate, unit)
+end
+
+function Support.tooLate(unit: Unit)
+	unit.DownUntil = 0
+	unit.Model:SetAttribute("Down", nil)
+	local p = torsoOf(unit):FindFirstChild("Revive")
+	if p then
+		p:Destroy()
+	end
+end
+
+local saver: { [Unit]: Unit } = setmetatable({}, { __mode = "k" }) :: any -- one bot per body
+
+-- The nearest player this bot could reach in time to help.
+function Support.fallen(bot: Unit): Unit?
+	local best, bestAt = nil, 90
+	for _, u in Soldiers.Units do
+		local other = saver[u]
+		if u.Player and not u.Alive and (other == nil or other == bot or not other.Alive) and u.Team == bot.Team and os.clock() < u.DownUntil - 3 then
+			local d = (torsoOf(u).Position - bot.Root.Position).Magnitude
+			if d < bestAt then
+				best, bestAt = u, d
+			end
+		end
+	end
+	if best then
+		saver[best] = bot
+	end
+	return best
+end
+
+----------------------------------------------------------------------------------------------------
+-- Supply crates: two at every sector
+----------------------------------------------------------------------------------------------------
+local supplied: { [Unit]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+local function crate(at: Vector3, yaw: number): Model
+	local model = Instance.new("Model")
+	model.Name = "Supply"
+	local function box(size: Vector3, offset: CFrame, color: Color3, material: Enum.Material): Part
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Size, p.Color, p.Material = size, color, material
+		p.CFrame = CFrame.new(at) * CFrame.Angles(0, yaw, 0) * offset
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.Parent = model
+		return p
+	end
+	local green, steel = Color3.fromRGB(72, 78, 54), Color3.fromRGB(58, 60, 56)
+	local main = box(V(5.2, 1.9, 2.4), CFrame.new(0, 0.95, 0), green, Enum.Material.WoodPlanks)
+	model.PrimaryPart = main
+	box(V(5.4, 0.25, 2.6), CFrame.new(0, 2, 0), green, Enum.Material.Wood)
+	for _, x in { -1.9, 1.9 } do
+		box(V(0.3, 2.2, 2.7), CFrame.new(x, 1.05, 0), steel, Enum.Material.Metal)
+	end
+	for i, x in { -1.2, -0.3, 1 } do -- ammunition tins on the lid
+		box(V(0.6, 0.85, 1.4), CFrame.new(x, 2.55, 0) * CFrame.Angles(0, (i - 2) * 0.14, 0), green, Enum.Material.Metal)
+	end
+	local sign = Instance.new("BillboardGui")
+	sign.Size, sign.StudsOffset, sign.MaxDistance = UDim2.fromOffset(120, 18), V(0, 3, 0), 170
+	sign.AlwaysOnTop, sign.LightInfluence = true, 0
+	local text = Instance.new("TextLabel")
+	text.Size, text.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+	text.Text, text.TextSize, text.Font = "SUPPLIES", 14, Enum.Font.RobotoCondensed
+	text.TextColor3, text.TextStrokeTransparency = Color3.fromRGB(222, 222, 212), 0.6
+	text.Parent = sign
+	sign.Parent = main
+	prompt(main, "Resupply", "Supplies", Config.Supply.Time, Config.Supply.Reach).Triggered:Connect(function(player)
+		local unit = Soldiers.forPlayer(player)
+		if not (unit and unit.Alive) then
+			return
+		end
+		local wait = (supplied[unit] or 0) - os.clock()
+		if wait > 0 then
+			Net.Fx:FireClient(player, "Toast", { Text = ("Next resupply in %d s"):format(math.ceil(wait)) })
+			return
+		end
+		supplied[unit] = os.clock() + Config.Supply.Every
+		Soldiers.fill(unit)
+		Net.Fx:FireClient(player, "Kit", {})
+	end)
+	return model
+end
+
+function Support.supplies()
+	local folder = Instance.new("Folder")
+	folder.Name = "Supplies"
+	folder.Parent = workspace
+	local solid = OverlapParams.new()
+	solid.FilterDescendantsInstances = { workspace.Terrain }
+	local rng = Random.new(7) -- same places every battle
+	for _, s in Config.Sectors do
+		for _, side in { -1, 1 } do -- one toward each army
+			for _ = 1, 60 do
+				local from = V(s.X + side * rng:NextNumber(14, 44), 220, s.Z + rng:NextNumber(-34, 34))
+				local hit = workspace:Raycast(from, V(0, -400, 0), Combat.Cover)
+				if hit and hit.Instance == workspace.Terrain and hit.Normal.Y > 0.95 and #workspace:GetPartBoundsInBox(CFrame.new(hit.Position + V(0, 3.5, 0)), V(9, 5, 8), solid) == 0 then
+					crate(hit.Position, rng:NextNumber(0, math.pi)).Parent = folder
+					break
+				end
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Artillery
+----------------------------------------------------------------------------------------------------
+local gunsReady: { [string]: number } = { Red = 0, Blue = 0 }
+
+local function strike(unit: Unit, player: Player, dir: Vector3)
+	local a = Config.Artillery
+	if os.clock() < gunsReady[unit.Team] then
+		Net.Fx:FireClient(player, "Toast", { Text = ("The guns are reloading, %d s"):format(math.ceil(gunsReady[unit.Team] - os.clock())) })
+		return
+	end
+	local hit = workspace:Raycast(unit.Head.Position, dir * a.Range, Combat.Cover)
+	if not hit or hit.Distance < a.Near then
+		Net.Fx:FireClient(player, "Toast", { Text = if hit then "Too close to call artillery" else "Look at the ground you want hit" })
+		return
+	end
+	gunsReady[unit.Team] = os.clock() + a.Every
+	unit.Gadget -= 1
+	Net.Fx:FireClient(player, "Gadget", unit.Gadget)
+	tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay))
+	task.wait(a.Delay)
+	for _ = 1, a.Shells do
+		local r, t = a.Scatter * math.sqrt(math.random()), math.random() * math.pi * 2
+		-- from above, so a roof takes the shell for whoever is under it
+		local lands = workspace:Raycast(V(hit.Position.X + math.cos(t) * r, 260, hit.Position.Z + math.sin(t) * r), V(0, -460, 0), Combat.Cover)
+		if lands and Combat.Live then
+			Net.Fx:FireAllClients("Shell", lands.Position)
+			task.delay(1.3, Combat.blast, lands.Position + V(0, 0.6, 0), a.Radius, a.Damage, unit, "Shell", 1.8)
+		end
+		task.wait(0.5 + math.random() * 0.9)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- FPV drones: flown by the pilot's own machine, watched and ended by the server
+----------------------------------------------------------------------------------------------------
+local flights: { [Unit]: Flight } = {}
+
+local function droneModel(): (Model, BasePart)
+	local model = Instance.new("Model")
+	model.Name = "Drone"
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Size, body.Color, body.Material = V(0.7, 0.35, 1.3), Color3.fromRGB(34, 35, 36), Enum.Material.SmoothPlastic
+	body.Parent = model
+	model.PrimaryPart = body
+	local function add(size: Vector3, offset: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?)
+		local p = Instance.new("Part")
+		p.Shape = shape or Enum.PartType.Block
+		p.Size, p.Color, p.Material, p.CFrame = size, color, material, body.CFrame * offset
+		p.CanCollide, p.Massless = false, true
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1, w.Parent = body, p, p
+		p.Parent = model
+	end
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local source = assets and assets:FindFirstChild("Drone", true)
+	if source and source:IsA("Model") then
+		local shell = source:Clone()
+		shell:PivotTo(body.CFrame)
+		for _, p in shell:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored, p.CanCollide, p.Massless = false, false, true
+				local w = Instance.new("WeldConstraint")
+				w.Part0, w.Part1, w.Parent = body, p, p
+			end
+		end
+		body.Transparency = 1
+		shell.Parent = model
+		return model, body
+	end
+	local black, olive = Color3.fromRGB(24, 24, 25), Color3.fromRGB(74, 76, 52)
+	for _, a in { 45, -45 } do
+		add(V(0.16, 0.1, 2.6), CFrame.Angles(0, math.rad(a), 0), black, Enum.Material.SmoothPlastic)
+	end
+	for _, x in { -0.92, 0.92 } do
+		for _, z in { -0.92, 0.92 } do
+			add(V(0.3, 0.26, 0.26), CFrame.new(x, 0.16, z) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(90, 92, 94), Enum.Material.Metal, Enum.PartType.Cylinder)
+			add(V(0.03, 1.1, 1.1), CFrame.new(x, 0.34, z) * CFrame.Angles(0, 0, math.pi / 2), black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		end
+	end
+	add(V(0.5, 0.3, 0.9), CFrame.new(0, 0.32, 0.1), Color3.fromRGB(60, 62, 70), Enum.Material.SmoothPlastic) -- battery
+	add(V(1.5, 0.42, 0.42), CFrame.new(0, -0.38, -0.25) * CFrame.Angles(0, math.pi / 2, 0), olive, Enum.Material.Metal, Enum.PartType.Cylinder) -- the charge
+	return model, body
+end
+
+local function finish(f: Flight)
+	if flights[f.Unit] == f then
+		flights[f.Unit] = nil
+		if f.Player.Parent and f.Unit.Alive then
+			f.Player.ReplicationFocus = nil
+		end
+		f.Model:Destroy()
+	end
+end
+
+local function launch(unit: Unit, player: Player, dir: Vector3)
+	if flights[unit] then
+		return
+	end
+	local d = Config.Drone
+	local flat = (dir * V(1, 0, 1))
+	flat = if flat.Magnitude > 0.01 then flat.Unit else unit.Root.CFrame.LookVector
+	local from = unit.Head.Position + V(0, 1.2, 0)
+	if workspace:Raycast(from, flat * 5 + V(0, 1, 0), Combat.Cover) then
+		Net.Fx:FireClient(player, "Toast", { Text = "No room to launch here" })
+		return
+	end
+	unit.Gadget -= 1
+	unit.SafeUntil = 0
+	Net.Fx:FireClient(player, "Gadget", unit.Gadget)
+	local model, body = droneModel()
+	model:PivotTo(CFrame.lookAlong(from + flat * 3.5, flat))
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CollisionGroup = "Fallen"
+		end
+	end
+	local hold = Instance.new("Attachment")
+	hold.Name = "Hold"
+	hold.Parent = body
+	local move = Instance.new("LinearVelocity")
+	move.Name = "Move"
+	move.Attachment0, move.MaxForce, move.VectorVelocity = hold, 1e6, Vector3.zero
+	move.Parent = body
+	local turn = Instance.new("AlignOrientation")
+	turn.Name = "Turn"
+	turn.Mode, turn.Attachment0 = Enum.OrientationAlignmentMode.OneAttachment, hold
+	turn.MaxTorque, turn.Responsiveness, turn.CFrame = 1e6, 25, body.CFrame.Rotation
+	turn.Parent = body
+	local hum = Instance.new("Sound")
+	hum.Name = "Hum"
+	hum.SoundId, hum.Volume, hum.Looped = Config.Sounds.Drone.Id, Config.Sounds.Drone.Volume, true
+	hum.RollOffMinDistance, hum.RollOffMaxDistance = 12, 320
+	hum.Parent = body
+	model:SetAttribute("Team", unit.Team)
+	model:SetAttribute("Pilot", player.UserId)
+	model:SetAttribute("Until", workspace:GetServerTimeNow() + d.Battery)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model.Parent = workspace:FindFirstChild("Soldiers")
+	body:SetNetworkOwner(player)
+	hum:Play()
+	unit.Model:AddPersistentPlayer(player) -- the pilot's own body must not stream out while the camera is away
+	player.ReplicationFocus = body
+	local f: Flight = { Unit = unit, Player = player, Model = model, Body = body, Since = os.clock() }
+	flights[unit] = f
+	task.spawn(function()
+		local last, bad = body.Position, 0
+		while flights[unit] == f do
+			local dt = task.wait(0.25)
+			local at = body.Position
+			bad = if (at - last).Magnitude > d.Speed * dt * 2.5 + 6 then bad + 1 else 0
+			last = at
+			if not (unit.Alive and Combat.Live and player.Parent and body.Parent) or bad >= 3 or os.clock() - f.Since > d.Battery or (at - unit.Root.Position).Magnitude > d.Range then
+				finish(f)
+				break
+			end
+			for _, u in Soldiers.Units do -- bots who hear it take a shot
+				if not u.Player and u.Alive and u.Team ~= unit.Team and math.random() < 0.09 and (u.Head.Position - at).Magnitude < d.Heard and Combat.clear(u.Head.Position, at) then
+					Combat.botFire(u, (at - u.Head.Position).Unit)
+					if math.random() < d.BotHit then
+						Support.downDrone(model, u)
+						break
+					end
+				end
+			end
+		end
+		finish(f)
+	end)
+end
+
+function Support.downDrone(model: Instance, by: Unit): boolean
+	for _, f in flights do
+		if f.Model == model and f.Unit.Team ~= by.Team then
+			Net.Fx:FireAllClients("Blast", { At = f.Body.Position, Size = 0.4 })
+			finish(f)
+			if by.Player then
+				local paid = Progress.pay(by.Player, Config.Coins.Assist)
+				Progress.addXp(by.Player, Config.Xp.Assist)
+				Net.Fx:FireClient(by.Player, "Pay", { Text = "DRONE SHOT DOWN", Coins = paid })
+			end
+			return true
+		end
+	end
+	return false
+end
+Combat.downDrone = Support.downDrone
+
+function Combat.requests.Detonate(unit, _, at)
+	local f = flights[unit]
+	if not f or os.clock() - f.Since < 0.5 then
+		return
+	end
+	local here = f.Body.Position
+	-- the pilot sees it a moment ahead of the server; believe that much and no more
+	if Rules.finite(at) and (at - here).Magnitude < Config.Drone.Speed * 0.35 and Combat.clear(here, at) then
+		here = at
+	end
+	finish(f)
+	Combat.blast(here, Config.Drone.Radius, Config.Drone.Damage, unit, "Drone", 1.25)
+end
+
+function Combat.requests.Recall(unit)
+	local f = flights[unit]
+	if f then
+		finish(f)
+	end
+end
+
+function Combat.requests.Gadget(unit, player, dir)
+	if not Rules.finite(dir) or math.abs(dir.Magnitude - 1) > 0.01 or unit.Gadget <= 0 or os.clock() < unit.BusyUntil then
+		return
+	end
+	local kind = Config.Fighters[unit.Slots[1].Id].Gadget
+	if kind == "Drone" then
+		launch(unit, player, dir)
+	elseif kind == "Radio" then
+		strike(unit, player, dir)
+	end
+end
+
+return Support

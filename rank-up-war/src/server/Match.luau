@@ -10,6 +10,7 @@ local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
+local Support = require(script.Parent.Support)
 local WorldBuilder = require(script.Parent.WorldBuilder)
 
 type Unit = Soldiers.Unit
@@ -86,6 +87,9 @@ local function deploy(player: Player)
 	old = Soldiers.forPlayer(player)
 	if player.Parent and Combat.Live and not (old and old.Alive) then
 		player.ReplicationFocus = nil
+		if old then
+			Support.tooLate(old)
+		end
 		Soldiers.spawn(player.Name, team, player, (player:GetAttribute("Primary") :: string?) or "Rifle", at)
 		Progress.funnel(player, 2, "Deployed")
 	end
@@ -109,6 +113,7 @@ Combat.onDeath = function(unit: Unit, by: Unit?)
 	if by and by.Player and by ~= unit then
 		stat(by.Player, "Kills")
 	end
+	Support.fell(unit)
 	local p = unit.Player
 	if p then
 		stat(p, "Deaths")
@@ -120,6 +125,29 @@ Combat.onDeath = function(unit: Unit, by: Unit?)
 		readyAt[p] = os.clock() + Config.Match.RespawnTime
 		Net.Fx:FireClient(p, "Down", { By = if by then by.Name else nil, Team = if by then by.Team else nil, Wait = Config.Match.RespawnTime, Killer = if by and by ~= unit then by.Model else nil })
 	end
+end
+
+-- Revived: the same soldier in the same place in the team.
+Support.back = function(unit: Unit, at: CFrame): Unit?
+	local p = unit.Player
+	if p then
+		if not p.Parent or teams[p] ~= unit.Team or Soldiers.forPlayer(p) ~= unit then
+			return nil
+		end
+		p.ReplicationFocus = nil
+		readyAt[p] = 0
+		return Soldiers.spawn(p.Name, unit.Team, p, unit.Slots[1].Id, at)
+	end
+	local seats = botSeats[unit.Team]
+	for i, seat in seats do
+		if seat == unit or type(seat) == "number" then
+			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Slots[1].Id, at)
+			seats[i] = fresh
+			task.spawn(Bots.run, fresh)
+			return fresh
+		end
+	end
+	return nil
 end
 
 local function humans(team: string): number
@@ -271,6 +299,7 @@ function Match.run()
 	if not workspace:FindFirstChild("Map") then
 		WorldBuilder.build(workspace, workspace.Terrain, ReplicatedStorage:FindFirstChild("Assets"))
 	end
+	Support.supplies()
 	while true do
 		local winner = fight()
 		Combat.Live = false

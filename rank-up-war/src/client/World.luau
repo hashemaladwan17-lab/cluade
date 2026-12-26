@@ -138,15 +138,16 @@ local function impact(hit: RaycastResult)
 	table.insert(holes, hole)
 end
 
-function World.blast(at: Vector3)
-	World.sound("Explosion", at)
-	burst(at, V(0, 1, 0), 10, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(110, 60, 36)), Size = grow(3, 8), Transparency = fade(0.1), Lifetime = NumberRange.new(0.08, 0.2), Speed = NumberRange.new(8, 24), SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, LightInfluence = 0 })
-	burst(at, V(0, 1, 0), 26, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 68, 60)), Size = grow(4, 17), Transparency = fade(0.15), Lifetime = NumberRange.new(1.8, 4.2), Speed = NumberRange.new(8, 34), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = V(0, 2, 0) })
+function World.blast(at: Vector3, size: number?)
+	local k = size or 1
+	World.sound("Explosion", at, 1.1 - k * 0.12, 0.5 + k * 0.5)
+	burst(at, V(0, 1, 0), 10, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(110, 60, 36)), Size = grow(3 * k, 8 * k), Transparency = fade(0.1), Lifetime = NumberRange.new(0.08, 0.2), Speed = NumberRange.new(8, 24), SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, LightInfluence = 0 })
+	burst(at, V(0, 1, 0), 26, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 68, 60)), Size = grow(4 * k, 17 * k), Transparency = fade(0.15), Lifetime = NumberRange.new(1.8, 4.2), Speed = NumberRange.new(8, 34), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = V(0, 2, 0) })
 	burst(at, V(0, 1, 0), 34, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(50, 42, 34)), Size = grow(0.45, 0.25), Transparency = grow(0, 0.2), Lifetime = NumberRange.new(0.8, 1.8), Speed = NumberRange.new(36, 82), SpreadAngle = Vector2.new(48, 48), Acceleration = V(0, -62, 0) })
 	local light = Instance.new("PointLight")
 	light.Color, light.Range, light.Brightness = Color3.fromRGB(255, 176, 100), 50, 8
 	light.Parent = spot(at, 0.1)
-	World.Shake = math.max(World.Shake, math.clamp(1.4 - (at - World.eye()).Magnitude / 130, 0, 1.2))
+	World.Shake = math.max(World.Shake, math.clamp(1.4 * k - (at - World.eye()).Magnitude / 130, 0, 1.6))
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -254,6 +255,9 @@ type Body = { Tracks: { [string]: AnimationTrack }, Now: string, Legs: { [string
 local bodies: { [Model]: Body } = {}
 
 local function adopt(model: Model)
+	if model.Name == "Drone" then
+		return
+	end
 	local humanoid = model:WaitForChild("Humanoid", 10) :: Humanoid?
 	local animator = humanoid and humanoid:WaitForChild("Animator", 10) :: Animator?
 	if not animator or (model.Name == me.Name and not model:GetAttribute("Bot")) then
@@ -288,6 +292,19 @@ for _, m in field:GetChildren() do
 		task.spawn(adopt, m)
 	end
 end
+
+-- Only a living teammate is offered "Revive", and a medic is quicker at it.
+local function offer(p: Instance)
+	if p:IsA("ProximityPrompt") and p.Name == "Revive" then
+		local fallen = p:FindFirstAncestorOfClass("Model")
+		local mine = me.Character
+		p.Enabled = fallen ~= nil and fallen ~= mine and fallen:GetAttribute("Team") == World.side()
+		if mine and Config.Fighters[(mine:GetAttribute("Fighter") :: string?) or "Rifle"].Heals then
+			p.HoldDuration = Config.Revive.Time / 2
+		end
+	end
+end
+field.DescendantAdded:Connect(offer)
 
 -- Bend one arm to the gun. The gun hangs from UpperTorso, so all of this is in UpperTorso's space and
 -- stays exact however fast the soldier moves. `aim` is the gun's own rotation there: -Z is the barrel.

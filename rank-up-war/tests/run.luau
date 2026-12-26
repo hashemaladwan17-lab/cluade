@@ -74,6 +74,11 @@ for _, t in { v3(0.2, 0.3, -1), v3(-0.4, 0.2, -1.6), v3(0, -0.5, -0.3), v3(1, 2,
 	ok((upper * v3(0, 0.5, 0) - s).Magnitude < 0.01 and (upper * v3(0, -0.6, 0) - e).Magnitude < 0.01, "upper arm meets the elbow")
 end
 
+for id, f in Config.Fighters do
+	ok(not f.Gadget or Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
+end
+ok(Config.Revive.Time < Config.Match.RespawnTime, "a revive beats waiting to respawn")
+
 for day = 20000, 20400 do
 	local a = Rules.dailyPick(Config.Quests, day, 3)
 	ok(#a == 3 and a[1] ~= a[2] and a[2] ~= a[3] and a[1] ~= a[3], "assignments repeat on day " .. day)

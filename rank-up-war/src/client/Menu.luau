@@ -179,7 +179,7 @@ function pages.DEPLOY()
 	Ui.text(body, "You fight for the " .. side.Name .. (if World.side() == "Red" then ", in green, against the army in white" else ", in white, against the army in green") .. ". Teammates have a diamond over their heads. Take the sector marked in amber and hold it with more soldiers than the enemy. Each sector you take moves the front toward their headquarters. Take the last one and the battle is won.", 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 66), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	section("CONTROLS")
 	order += 1
-	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 44), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers\nE  revive a teammate, or resupply at a crate      T  drone or artillery, if your fighter has one", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 64), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	section("YOUR FIGHTER")
 	local kitRow = grid(452, 120)
 	local c = card(kitRow)
@@ -222,7 +222,7 @@ function pages.FIGHTERS()
 		put(c, string.upper(w.Class), 20, 140, 10, { FontFace = Ui.Head })
 		put(c, f.Text, 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
 		preview(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(170, 62), UDim2.fromOffset(136, 88))
-		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages), 13, 318, 92, { Size = UDim2.fromOffset(130, 52), TextYAlignment = Enum.TextYAlignment.Top })
+		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. (if f.Gadget then "\n" .. Config.Gadgets[f.Gadget].Name else ""), 13, 318, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
 		if state.Primary == id then
 			status(c, "Selected", C.Accent)
 		elseif open then
@@ -439,6 +439,7 @@ end
 function Menu.down(info: any)
 	readyAt = os.clock() + info.Wait
 	sub.Text = if info.By then "Killed by " .. info.By else "Killed in action"
+	sub.Text ..= ".  A teammate can still revive you"
 end
 
 local fallen: BasePart? = nil

@@ -12,7 +12,12 @@ local Soldiers = require(script.Parent.Soldiers)
 type Unit = Soldiers.Unit
 type Round = { Weapon: string, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean } }
 
-local Combat = { Live = false, onDeath = (function() end) :: (Unit, Unit?) -> () }
+local Combat = {
+	Live = false,
+	onDeath = (function() end) :: (Unit, Unit?) -> (),
+	downDrone = (function() return false end) :: (Instance, Unit) -> boolean, -- set by Support
+	requests = {} :: { [string]: (Unit, Player, any, any, any) -> () }, -- what players may ask for
+}
 
 local rounds: { [Unit]: { [number]: Round } } = setmetatable({}, { __mode = "k" }) :: any
 local rate: { [Unit]: { N: number, T: number } } = setmetatable({}, { __mode = "k" }) :: any
@@ -108,6 +113,18 @@ function Combat.reload(unit: Unit)
 	end)
 end
 
+-- Everyone but the thrower's own side, unless something solid is in between.
+function Combat.blast(at: Vector3, radius: number, damage: number, by: Unit, weapon: string, size: number)
+	Net.Fx:FireAllClients("Blast", { At = at, Size = size })
+	for _, target in Soldiers.Units do
+		local d = (target.Root.Position - at).Magnitude
+		local friendly = target.Team == by.Team and target ~= by
+		if target.Alive and not friendly and d < radius and (Combat.clear(at, target.Head.Position) or Combat.clear(at, target.Root.Position)) then
+			Combat.hurt(target, Rules.blast(damage, radius, d), by, weapon, false, d, (target.Root.Position - at).Unit)
+		end
+	end
+end
+
 function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 	if unit.Frags <= 0 then
 		return
@@ -167,14 +184,7 @@ function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 	task.delay(Config.Frag.Fuse, function()
 		local at = body.Position + Vector3.new(0, 0.6, 0)
 		body:Destroy()
-		Net.Fx:FireAllClients("Blast", { At = at })
-		for _, target in Soldiers.Units do
-			local d = (target.Root.Position - at).Magnitude
-			local friendly = target.Team == unit.Team and target ~= unit
-			if target.Alive and not friendly and d < Config.Frag.Radius and (Combat.clear(at, target.Head.Position) or Combat.clear(at, target.Root.Position)) then
-				Combat.hurt(target, Rules.blast(Config.Frag.Damage, Config.Frag.Radius, d), unit, "Frag", false, d, (target.Root.Position - at).Unit)
-			end
-		end
+		Combat.blast(at, Config.Frag.Radius, Config.Frag.Damage, unit, "Frag", 1)
 	end)
 end
 
@@ -208,7 +218,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Requests from players
 ----------------------------------------------------------------------------------------------------
-local requests: { [string]: (Unit, Player, any, any, any) -> () } = {}
+local requests = Combat.requests
 
 function requests.Fire(unit, player, shotId, origin, dirs)
 	local slot = unit.Slots[unit.Slot]
@@ -259,7 +269,8 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 		return
 	end
 	local target = Soldiers.of(part)
-	if not target or not target.Alive or target.Team == unit.Team then
+	local drone = if target then nil else part:FindFirstAncestor("Drone")
+	if not drone and (not target or not target.Alive or target.Team == unit.Team) then
 		return
 	end
 	round.Used[pellet] = true
@@ -271,6 +282,12 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 		return
 	end
 	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > 13 or not Combat.clear(round.Origin, at) then
+		return
+	end
+	if drone or not target then
+		if drone then
+			Combat.downDrone(drone, unit)
+		end
 		return
 	end
 	local zone = Rules.zone(part.Name)

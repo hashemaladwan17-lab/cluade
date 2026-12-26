@@ -21,6 +21,8 @@ local Gun = {
 	Slots = {} :: { { Id: string, Mag: number, Spare: number } },
 	Frags = 0,
 	Bandages = 0,
+	Gadget = 0,
+	Flying = false, -- the camera is in a drone
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -207,7 +209,7 @@ local function reload()
 end
 
 local function swap(index: number)
-	if not Gun.Alive or index == Gun.Slot or not Gun.Slots[index] then
+	if not Gun.Alive or Gun.Flying or index == Gun.Slot or not Gun.Slots[index] then
 		return
 	end
 	Gun.Slot = index
@@ -326,6 +328,12 @@ local controls: { [string]: (boolean) -> () } = {
 		end
 	end,
 }
+function controls.Gadget(down)
+	local cam, slot = workspace.CurrentCamera, Gun.Slots[1]
+	if down and cam and slot and Gun.Alive and not Gun.Busy and Config.Fighters[slot.Id].Gadget and Gun.Gadget > 0 then
+		combat:FireServer("Gadget", cam.CFrame.LookVector.Unit)
+	end
+end
 local K = Enum.KeyCode
 local KEYS: { [string]: { any } } = {
 	Fire = { Enum.UserInputType.MouseButton1, K.ButtonR2 },
@@ -336,6 +344,7 @@ local KEYS: { [string]: { any } } = {
 	Swap = { K.Q, K.ButtonY },
 	Frag = { K.G, K.ButtonR1 },
 	Bandage = { K.H, K.DPadUp },
+	Gadget = { K.T, K.DPadLeft },
 }
 local TOUCH: { [string]: UDim2 } = {
 	Fire = UDim2.new(1, -150, 1, -190),
@@ -346,6 +355,7 @@ local TOUCH: { [string]: UDim2 } = {
 	Swap = UDim2.new(1, -150, 1, -260),
 	Frag = UDim2.new(1, -220, 1, -210),
 	Bandage = UDim2.new(1, -80, 1, -320),
+	Gadget = UDim2.new(1, -150, 1, -330),
 }
 local function bind(on: boolean)
 	for name, keys in KEYS do
@@ -386,6 +396,13 @@ local function update(dt: number)
 	local cam, w, h = workspace.CurrentCamera, Gun.weapon(), humanoid
 	local root = h and h.RootPart
 	if not (cam and Gun.Alive and h and w and root) then
+		return
+	end
+	if Gun.Flying then
+		if view then
+			view.Model.Parent = nil
+		end
+		h.WalkSpeed = 0
 		return
 	end
 	if Gun.Busy and os.clock() >= Gun.Busy.To + 0.1 then
@@ -499,6 +516,27 @@ local function update(dt: number)
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)
 
+-- Into the drone and back out again.
+function Gun.fly(on: boolean)
+	Gun.Flying = on
+	held.Fire, held.Aim, held.Sprint = false, false, false
+	Gun.Aim, Gun.Scoped = 0, false
+	UserInputService.MouseDeltaSensitivity = 1
+	if Gun.Alive then
+		bind(not on)
+	end
+end
+
+function Gun.fill()
+	local kit = Config.Fighters[Gun.Slots[1].Id]
+	for _, s in Gun.Slots do
+		local w = Config.Weapons[s.Id]
+		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
+	end
+	Gun.Frags, Gun.Bandages = kit.Frags, kit.Bandages
+	Gun.Gadget = if kit.Gadget then Config.Gadgets[kit.Gadget].Count else 0
+end
+
 local function stop()
 	Gun.Alive, held.Fire, held.Aim, held.Sprint, crouched = false, false, false, false, false
 	Gun.Aim, Gun.Scoped, Gun.Busy = 0, false, nil
@@ -515,13 +553,9 @@ local function start(model: Model)
 		return
 	end
 	character, humanoid = model, h
-	local function slot(id: string)
-		local w = Config.Weapons[id]
-		return { Id = id, Mag = w.Mag, Spare = w.Mag * w.Spare }
-	end
-	Gun.Slots = { slot((model:GetAttribute("Fighter") :: string?) or "Rifle"), slot("Pistol") }
-	local kit = Config.Fighters[Gun.Slots[1].Id]
-	Gun.Slot, Gun.Frags, Gun.Bandages, Gun.Stamina = 1, kit.Frags, kit.Bandages, 1
+	Gun.Slots = { { Id = (model:GetAttribute("Fighter") :: string?) or "Rifle", Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } }
+	Gun.fill()
+	Gun.Slot, Gun.Stamina, Gun.Flying = 1, 1, false
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
 	nextShot = 0
 	cam.CameraType = Enum.CameraType.Custom
@@ -552,7 +586,7 @@ local function start(model: Model)
 	RunService:BindToRenderStep("WarHide", Enum.RenderPriority.Last.Value, function()
 		local alive = model.Parent ~= nil and h.Health > 0
 		for _, p in own do
-			p.LocalTransparencyModifier = if alive then 1 else 0
+			p.LocalTransparencyModifier = if alive and not Gun.Flying then 1 else 0
 		end
 		if not alive then
 			RunService:UnbindFromRenderStep("WarHide")

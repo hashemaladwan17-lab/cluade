@@ -15,9 +15,11 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("War"):WaitForChild("Config"))
 local World = require(script.Parent:WaitForChild("World"))
+local Gun = require(script.Parent:WaitForChild("Gun"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local Menu = require(script.Parent:WaitForChild("Menu"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+require(script.Parent:WaitForChild("Drone"))
 
 local net = ReplicatedStorage:WaitForChild("WarNet")
 
@@ -41,7 +43,17 @@ function events.Hurt(info)
 	Hud.hurt(info.From, info.Amount)
 end
 function events.Blast(info)
-	World.blast(info.At)
+	World.blast(info.At, info.Size)
+end
+function events.Shell(at)
+	World.sound("Shell", at)
+end
+function events.Gadget(left)
+	Gun.Gadget = left
+end
+function events.Kit()
+	Gun.fill()
+	Hud.note("Resupplied", Ui.C.Accent)
 end
 function events.Pay(info)
 	Hud.pay(info.Text, info.Coins)

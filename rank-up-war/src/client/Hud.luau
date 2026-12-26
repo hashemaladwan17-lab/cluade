@@ -143,7 +143,7 @@ end
 function Hud.kill(k: any)
 	n += 1
 	local w = Config.Weapons[k.Weapon]
-	local how = (if w then w.Name else "Grenade") .. (if k.Head then ", headshot" else "") .. (if k.Metres > 60 then ", " .. k.Metres .. " m" else "")
+	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" else "Grenade") .. (if k.Head then ", headshot" else "") .. (if k.Metres > 60 then ", " .. k.Metres .. " m" else "")
 	local who = ('<font color="%s">%s</font>'):format(hex(teamColor(k.Team)), clean(k.Who))
 	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Sub), how, who) else who .. " was killed in action"
 	local label = Ui.text(feed, text, 14, { RichText = true, TextXAlignment = X.Right, LayoutOrder = n })
@@ -236,7 +236,7 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
-	field2d.Visible, calls.Enabled = Gun.Alive, Gun.Alive
+	field2d.Visible, calls.Enabled = Gun.Alive and not Gun.Flying, Gun.Alive
 	notes.Position = UDim2.new(0, 28, if Gun.Alive then 0.28 else 0.74, 0)
 	if not (Gun.Alive and cam) then
 		pain = 0
@@ -288,8 +288,16 @@ RunService.RenderStepped:Connect(function(dt)
 			local h = m:FindFirstChildOfClass("Humanoid")
 			local mark = head and head:FindFirstChild("Friend")
 			if head and h and h.Health <= 0 then
-				if mark then
+				local down = m:GetAttribute("Down")
+				if mark and (not down or mark:GetAttribute("Down") == nil) then
 					mark:Destroy()
+				end
+				if down and not (mark and mark:GetAttribute("Down")) then -- a cross: this one can still be saved
+					local cross = Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(22, 22), StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0), AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 260, Parent = head })
+					cross:SetAttribute("Down", true)
+					for _, size in { UDim2.fromOffset(16, 5), UDim2.fromOffset(5, 16) } do
+						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = size, BackgroundColor3 = C.Bad, Parent = cross })
+					end
 				end
 			elseif head then
 				if not mark then
@@ -312,6 +320,10 @@ RunService.RenderStepped:Connect(function(dt)
 		mag.TextColor3 = if slot.Mag <= w.Mag * 0.2 then C.Bad else C.Text
 		gunName.Text = w.Name .. "   " .. slot.Spare
 		kit.Text = "Grenades " .. Gun.Frags .. "   Bandages " .. Gun.Bandages
+		local gadget = Config.Fighters[Gun.Slots[1].Id].Gadget
+		if gadget then
+			kit.Text ..= "   T  " .. Config.Gadgets[gadget].Name .. " " .. Gun.Gadget
+		end
 	end
 	local patient = Gun.patient()
 	state.Text = if patient and not Gun.Busy then "H TO TREAT " .. string.upper(patient.Name) elseif Gun.Busy and Gun.Busy.Kind == "Bandage" then "BANDAGING" elseif health > 0.75 then "" elseif Gun.Bandages > 0 then (if health > 0.4 then "WOUNDED" else "BADLY WOUNDED") .. "   H TO BANDAGE" else "WOUNDED"
