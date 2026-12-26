@@ -36,7 +36,7 @@ function Sights.fit(gun: Model, id: string)
 	local middle = root.CFrame * CF(fit.At)
 	sight.CFrame = (sight.Parent :: BasePart).CFrame:ToObjectSpace(middle)
 	local optic = Instance.new("Model")
-	optic.Name = "Optic"
+	optic.Name = "RedDot" -- some guns have a scope of their own called Optic
 	local function part(size: Vector3, at: CFrame): Part
 		local p = Instance.new("Part")
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false

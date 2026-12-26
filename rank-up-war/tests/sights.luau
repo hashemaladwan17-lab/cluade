@@ -20,7 +20,7 @@ for id, fit in Sights.Fits do
 	-- every part as a box, seen from the eye 0.85 behind the glass: how far below the line of fire it ends, degrees
 	local worst, who = -90, ""
 	for _, p in gun:GetDescendants() do
-		if p:IsA("BasePart") and p ~= root and not p:FindFirstAncestor("Optic") then
+		if p:IsA("BasePart") and p ~= root and not p:FindFirstAncestor("RedDot") then
 			local c, s = root.CFrame:Inverse() * p.CFrame, p.Size
 			local function reach(axis: string)
 				return (math.abs(c.RightVector[axis]) * s.X + math.abs(c.UpVector[axis]) * s.Y + math.abs(c.LookVector[axis]) * s.Z) / 2
