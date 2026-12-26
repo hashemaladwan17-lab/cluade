@@ -86,20 +86,25 @@ local function pickSpot(unit: Unit): Vector3?
 	return if hit and hit.Normal.Y > 0.7 then hit.Position else nil
 end
 
+-- When the front moves every bot wants a new route at once; they get one each tenth of a second.
+local nextRoute = 0
+
 function Bots.run(unit: Unit)
 	unit.Humanoid.AutoRotate = false
 	local anchor = unit.Root:FindFirstChildOfClass("Attachment") or Instance.new("Attachment")
 	anchor.Parent = unit.Root
-	local turn = Instance.new("AlignOrientation")
+	local turn = unit.Root:FindFirstChildOfClass("AlignOrientation") or Instance.new("AlignOrientation")
 	turn.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	turn.Attachment0 = anchor
 	turn.MaxTorque, turn.Responsiveness = 1e6, 18
 	turn.CFrame = unit.Root.CFrame.Rotation * anchor.CFrame.Rotation
+	turn.Enabled = true
 	turn.Parent = unit.Root
 
 	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 6, AgentCanJump = true, WaypointSpacing = 9 })
 	local points: { PathWaypoint } = {}
 	local at, goal, holdUntil, stuckFor, lastPos = 1, nil :: Vector3?, 0, 0, unit.Root.Position
+	local moved = false -- the front has moved on: keep walking until there is a new route
 	local target: Unit?, noticed = nil, 0
 	local saving: Unit?, kneeling = nil, 0 -- a fallen player this bot is going to pick up
 	local rocketAt = os.clock() + 5
@@ -132,7 +137,8 @@ function Bots.run(unit: Unit)
 				task.wait(0.12)
 				continue
 			end
-			if not goal and os.clock() > holdUntil then
+			if (moved or not goal) and os.clock() > math.max(holdUntil, nextRoute) then
+				nextRoute, moved = os.clock() + 0.1, false
 				local spot = if body then body.Position else pickSpot(unit)
 				if spot then
 					local ok = pcall(path.ComputeAsync, path, pos, spot)
@@ -180,7 +186,7 @@ function Bots.run(unit: Unit)
 					far = math.min(far, (going - g.At).Magnitude)
 				end
 				if far > Config.Match.CaptureRadius * 1.6 then
-					goal = nil -- the front has moved
+					moved = true
 				end
 			end
 			task.wait(0.12)

@@ -462,10 +462,12 @@ RunService.PreSimulation:Connect(function(dt)
 			continue
 		end
 		if humanoid.Health <= 0 then
-			for _, t in body.Tracks do
-				t:Stop(0)
+			if body.Now ~= "" then -- limp, until a bot's next life gets it up again
+				for _, t in body.Tracks do
+					t:Stop(0)
+				end
+				body.Now = ""
 			end
-			(bodies :: any)[model] = nil
 			continue
 		end
 		local vel = root.AssemblyLinearVelocity

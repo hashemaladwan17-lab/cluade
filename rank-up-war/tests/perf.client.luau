@@ -64,17 +64,26 @@ for _, signal in { RunService.PreAnimation, RunService.PreSimulation, RunService
 	end)
 end
 
+local function follow(m: Instance)
+	m:GetAttributeChangedSignal("Down"):Connect(function()
+		if m:GetAttribute("Down") then
+			count("soldier falls")
+		end
+	end)
+	m:GetAttributeChangedSignal("SafeUntil"):Connect(function()
+		count("soldier gets up")
+	end)
+end
+for _, m in field:GetChildren() do
+	follow(m)
+end
 field.ChildAdded:Connect(function(m)
 	count(if m:IsA("Model") and m.Name ~= "Drone" then "soldier appears" else "grenade or drone")
+	follow(m)
 end)
 field.ChildRemoved:Connect(function(m)
 	if m:IsA("Model") and m.Name ~= "Drone" then
 		count("soldier removed")
-	end
-end)
-field.DescendantRemoving:Connect(function(d)
-	if d:IsA("Motor6D") and d.Name == "Neck" then
-		count("soldier falls")
 	end
 end)
 field.DescendantAdded:Connect(function(d)

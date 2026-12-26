@@ -485,6 +485,10 @@ RunService.RenderStepped:Connect(function(dt)
 					end
 				end
 			elseif head then
+				if mark and mark:GetAttribute("Down") then -- back on their feet
+					mark:Destroy()
+					mark = nil
+				end
 				if not mark then
 					Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(18, 18), StudsOffsetWorldSpace = Vector3.new(0, 2.3, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = head }, {
 						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45, BackgroundColor3 = if m:GetAttribute("Squad") == (me:GetAttribute("Squad") or 1) then C.Good else teamColor(World.side()) }, { Ui.stroke(C.Ink, 1.5) }),

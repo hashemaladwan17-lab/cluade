@@ -93,6 +93,9 @@ end
 
 function Support.tooLate(unit: Unit)
 	unit.DownUntil = 0
+	if Soldiers.Units[unit.Model] ~= unit then
+		return -- the body is on its next life
+	end
 	unit.Model:SetAttribute("Down", nil)
 	local p = torsoOf(unit):FindFirstChild("Revive")
 	if p then

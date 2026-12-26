@@ -46,11 +46,59 @@ local field = Instance.new("Folder")
 field.Name = "Soldiers"
 field.Parent = workspace
 
+-- Everything a body needs, done once to the model it is copied from. The joints of a limp body are in place
+-- from the start and switched off, so falling and standing up builds and removes nothing.
+local function prepare(model: Model): Model
+	if model:GetAttribute("Ready") then
+		return model
+	end
+	model:SetAttribute("Ready", true)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	humanoid.MaxHealth, humanoid.Health = Config.Health.Max, Config.Health.Max
+	humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
+	humanoid.UseJumpPower, humanoid.JumpHeight = false, 4.6
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	if not humanoid:FindFirstChildOfClass("Animator") then
+		Instance.new("Animator").Parent = humanoid
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CollisionGroup = "Soldiers"
+		elseif d:IsA("Motor6D") and d.Name ~= "Root" and d.Part0 and d.Part1 then
+			local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+			a.CFrame, b.CFrame = d.C0, d.C1
+			a.Parent, b.Parent = d.Part0, d.Part1
+			local limp: Constraint
+			local elbow, knee = d.Name:find("Elbow"), d.Name:find("Knee")
+			if elbow or knee then -- elbows and knees only fold one way
+				local hinge = Instance.new("HingeConstraint")
+				hinge.LimitsEnabled = true
+				hinge.LowerAngle, hinge.UpperAngle = if knee then -125 else -5, if knee then 5 else 125
+				limp = hinge
+			else
+				local socket = Instance.new("BallSocketConstraint")
+				socket.LimitsEnabled, socket.TwistLimitsEnabled = true, true
+				socket.UpperAngle = if d.Name == "Waist" then 20 elseif d.Name == "Neck" then 35 else 65
+				socket.TwistLowerAngle, socket.TwistUpperAngle = -25, 25
+				socket.MaxFrictionTorque = 1.5
+				limp = socket
+			end
+			limp.Name, limp.Enabled = "Limp", false
+			limp.Attachment0, limp.Attachment1 = a, b
+			limp.Parent = d.Part0
+		end
+	end
+	return model
+end
+
 local plain: { [string]: Model } = {}
 local function rig(team: string, fighter: string): Model
 	local made = Models.soldier(team, fighter) or plain[team]
 	if made then
-		return made
+		return prepare(made)
 	end
 	local side = Config.Teams[team]
 	warn("Assets.Soldiers." .. side.Gear .. " is missing; using a plain body")
@@ -65,7 +113,7 @@ local function rig(team: string, fighter: string): Model
 		animate:Destroy()
 	end
 	plain[team] = model
-	return model
+	return prepare(model)
 end
 
 -- A soldier's looks with nobody inside.
@@ -137,27 +185,75 @@ function Soldiers.fill(unit: Unit)
 	unit.Gadget = gadget.Count
 end
 
-function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?): Unit
+-- Can this fallen bot's body be used again? Not once a part of it has dropped out of the world.
+local function whole(body: Unit): boolean
+	if body.Alive or body.Player or body.Model.Parent ~= field then
+		return false
+	end
+	for _, p in rig(body.Team, body.Fighter):GetChildren() do
+		if p:IsA("BasePart") and not body.Model:FindFirstChild(p.Name) then
+			return false
+		end
+	end
+	local gun = body.Model:FindFirstChild("Gun") :: Model?
+	return gun ~= nil and gun.PrimaryPart ~= nil
+end
+
+-- Put a fallen bot's body back together and on its feet.
+local function raise(model: Model, at: CFrame)
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	local joints: { Motor6D } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("Motor6D") then
+			table.insert(joints, d)
+		elseif d:IsA("Constraint") and d.Name == "Limp" then
+			d.Enabled = false
+		elseif d:IsA("ProximityPrompt") then
+			d:Destroy()
+		elseif d:IsA("BasePart") and d.CollisionGroup == "Fallen" then
+			d.CollisionGroup = "Soldiers"
+			d.CanCollide = d == root or d.Name == "Head" or d.Name == "UpperTorso" or d.Name == "LowerTorso"
+			d.Massless = d.Parent ~= model -- the gun
+			d.AssemblyLinearVelocity, d.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+		end
+	end
+	root.CFrame = at * root.PivotOffset:Inverse()
+	local placed: { [any]: boolean } = { [root] = true }
+	repeat -- from the hips outward, each part back to where its joint holds it
+		local found = false
+		for i = #joints, 1, -1 do
+			local j = joints[i]
+			if placed[j.Part0] and j.Part1 then
+				(j.Part1 :: BasePart).CFrame = (j.Part0 :: BasePart).CFrame * j.C0 * j.C1:Inverse()
+				j.Enabled = true
+				placed[j.Part1], found = true, true
+				table.remove(joints, i)
+			end
+		end
+	until not found
+	for _, name in { "Down", "Pitch", "Crouch", "Reloading" } do
+		model:SetAttribute(name, nil)
+	end
+end
+
+-- `body` is the last life of the same bot. Its body is used again when it can be: building a new one for every
+-- life is what made the game stutter.
+function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?, body: Unit?): Unit
 	local kit: Config.Setup = setup or { Gun = fighter, Gadget = Config.Fighters[fighter].Gadget, Vest = "Standard" }
-	local model = rig(team, fighter):Clone()
+	local again = body ~= nil and not player and body.Fighter == fighter and whole(body)
+	local model = if again and body then body.Model else rig(team, fighter):Clone()
 	model.Name = name
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
-	humanoid.MaxHealth, humanoid.Health = Config.Health.Max, Config.Health.Max
-	humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
+	if again then
+		raise(model, at)
+		humanoid.Health = humanoid.MaxHealth
+		humanoid.EvaluateStateMachine = true
+		humanoid:Move(Vector3.zero)
+	else
+		model:PivotTo(at)
+	end
 	humanoid.WalkSpeed = Config.Move.Walk
-	humanoid.UseJumpPower, humanoid.JumpHeight = false, 4.6
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	if not humanoid:FindFirstChildOfClass("Animator") then
-		Instance.new("Animator").Parent = humanoid
-	end
-	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.Anchored = false
-			p.CollisionGroup = "Soldiers"
-		end
-	end
 	local unit: Unit = {
 		Name = name,
 		Team = team,
@@ -183,7 +279,6 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Stats = { Kills = 0, Deaths = 0 },
 	}
 	Soldiers.fill(unit)
-	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("SafeUntil", workspace:GetServerTimeNow() + Config.Match.SpawnProtection)
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Fighter", fighter)
@@ -192,9 +287,10 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 	model:SetAttribute("Vest", kit.Vest)
 	model:SetAttribute("Squad", squad)
 	model:SetAttribute("Bot", player == nil)
-	model:PivotTo(at)
 	Soldiers.Units[model] = unit
-	holdGun(unit)
+	if not again then
+		holdGun(unit)
+	end
 	if player then
 		player.Character = model
 	end
@@ -225,43 +321,23 @@ end
 function Soldiers.fall(unit: Unit, push: Vector3)
 	unit.Alive = false
 	local model = unit.Model
-	for _, joint in model:GetDescendants() do
-		if joint:IsA("Motor6D") and joint.Part0 and joint.Part1 then
-			if joint.Name == "GunMount" then
-				joint:Destroy()
-			elseif joint.Part0 ~= unit.Root and joint.Part1 ~= unit.Root then
-				local a, b = Instance.new("Attachment"), Instance.new("Attachment")
-				a.CFrame, b.CFrame = joint.C0, joint.C1
-				a.Parent, b.Parent = joint.Part0, joint.Part1
-				local elbow, knee = joint.Name:find("Elbow"), joint.Name:find("Knee")
-				if elbow or knee then -- elbows and knees only fold one way
-					local hinge = Instance.new("HingeConstraint")
-					hinge.Attachment0, hinge.Attachment1 = a, b
-					hinge.LimitsEnabled = true
-					hinge.LowerAngle, hinge.UpperAngle = if knee then -125 else -5, if knee then 5 else 125
-					hinge.Parent = joint.Part0
-				else
-					local socket = Instance.new("BallSocketConstraint")
-					socket.Attachment0, socket.Attachment1 = a, b
-					socket.LimitsEnabled, socket.TwistLimitsEnabled = true, true
-					socket.UpperAngle = if joint.Name == "Waist" then 20 elseif joint.Name == "Neck" then 35 else 65
-					socket.TwistLowerAngle, socket.TwistUpperAngle = -25, 25
-					socket.MaxFrictionTorque = 1.5
-					socket.Parent = joint.Part0
-				end
-				joint:Destroy()
-			end
-		elseif joint:IsA("BasePart") then
-			joint.CollisionGroup = "Fallen"
-			joint.CanCollide = joint.Parent == model and joint ~= unit.Root
+	local gun = model:FindFirstChild("Gun") :: Model?
+	local handle = gun and gun.PrimaryPart
+	for _, d in model:GetDescendants() do
+		if d:IsA("Motor6D") then
+			d.Enabled = d.Name == "Root"
+		elseif d:IsA("Constraint") then
+			d.Enabled = d.Name == "Limp" -- and not what turns a bot, or it would hold the hips upright
+		elseif d:IsA("BasePart") and (d.Parent == model or d == handle) then
+			d.CollisionGroup = "Fallen"
+			d.CanCollide = d ~= unit.Root
+			d.Massless = false
 		end
 	end
-	local gun = model:FindFirstChild("Gun") :: Model?
-	if gun and gun.PrimaryPart then
-		gun.PrimaryPart.CanCollide = true
-		gun.PrimaryPart.Massless = false
-	end
 	unit.Root:SetNetworkOwner(nil)
+	if not unit.Player then -- a humanoid that has died stays dead, so a bot's never gets to notice
+		unit.Humanoid.EvaluateStateMachine = false
+	end
 	unit.Humanoid.Health = 0
 	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
 	if torso and push.Magnitude > 0 then
@@ -272,8 +348,10 @@ end
 
 function Soldiers.remove(unit: Unit)
 	unit.Alive = false
-	Soldiers.Units[unit.Model] = nil
-	unit.Model:Destroy()
+	if Soldiers.Units[unit.Model] == unit then -- not when the body is already on its next life
+		Soldiers.Units[unit.Model] = nil
+		unit.Model:Destroy()
+	end
 end
 
 return Soldiers

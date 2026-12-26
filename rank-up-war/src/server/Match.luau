@@ -32,6 +32,7 @@ local photo: buffer? = nil
 local teams: { [Player]: string } = {}
 local readyAt: { [Player]: number } = {}
 local botSeats: { [string]: { [number]: Unit | number } } = { Red = {}, Blue = {} } -- a body, or when to send the next
+local lastLife: { [string]: { [number]: Unit } } = { Red = {}, Blue = {} } -- who had that seat last
 
 local function sectorPos(i: number): Vector3
 	local s = Config.Sectors[i]
@@ -292,8 +293,8 @@ local function back(unit: Unit, at: CFrame): Unit?
 	local seats = botSeats[unit.Team]
 	for i, seat in seats do
 		if seat == unit or type(seat) == "number" then
-			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup)
-			seats[i] = fresh
+			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup, unit)
+			seats[i], lastLife[unit.Team][i] = fresh, fresh
 			task.spawn(Bots.run, fresh)
 			return fresh
 		end
@@ -356,8 +357,9 @@ local function fillBots()
 				end
 				seats[i] = nil
 			elseif seat == nil or (type(seat) == "number" and now >= seat) then
-				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, Bots.weapon(), botPoint(team), (i - 1) % #Config.Squads + 1)
-				seats[i] = unit
+				local last = lastLife[team][i] -- the same fighter every life, so that the body can be used again
+				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, if last then last.Fighter else Bots.weapon(), botPoint(team), (i - 1) % #Config.Squads + 1, nil, last)
+				seats[i], lastLife[team][i] = unit, unit
 				task.spawn(Bots.run, unit)
 				return
 			end
@@ -591,7 +593,7 @@ function Match.run()
 		for _, unit in table.clone(Soldiers.Units) :: any do
 			Soldiers.remove(unit)
 		end
-		botSeats = { Red = {}, Blue = {} }
+		botSeats, lastLife = { Red = {}, Blue = {} }, { Red = {}, Blue = {} }
 		table.clear(Bots.orders)
 		table.clear(readyAt)
 	end

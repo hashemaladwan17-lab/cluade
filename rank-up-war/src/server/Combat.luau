@@ -41,14 +41,16 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 	end
 	local h = target.Humanoid
 	amount = math.min(amount, h.Health)
-	h.Health -= amount
+	local killed = h.Health - amount <= 0.5
+	if not killed then -- Soldiers.fall does the rest
+		h.Health -= amount
+	end
 	if by and by ~= target then
 		target.Hurt[by] = (target.Hurt[by] or 0) + amount
 	end
 	if target.Player then
 		Net.Fx:FireClient(target.Player, "Hurt", { From = if by then by.Root.Position else target.Root.Position, Amount = amount })
 	end
-	local killed = h.Health <= 0.5
 	if by and by.Player and by ~= target then
 		Net.Fx:FireClient(by.Player, "Struck", { Kill = killed })
 	end
