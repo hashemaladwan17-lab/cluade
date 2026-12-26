@@ -139,17 +139,20 @@ local function buildView()
 	holder.Parent = workspace.CurrentCamera
 end
 
-local function bendArm(arm: Arm, shoulder: Vector3, hand: Vector3, cam: CFrame)
+local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame)
 	local right = arm.Sign > 0
 	local side = if right then "Right" else "Left"
 	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
+	local wrist = joint(arm.Hand, side .. "WristRigAttachment", 1)
+	local point = aim:VectorToWorldSpace(if right then V(0, 0.1, -1) else V(0.3, 0.3, -1)).Unit
+	-- the palm, not the wrist, belongs on the hold
+	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) else V(0, arm.Hand.Size.Z * 0.35, 0))
 	local elbow, from = Arms.bend(shoulder, hand, arm.L1, arm.L2, pole)
 	local fore = (hand - elbow).Unit
-	local back = if right then -cam.UpVector else cam.RightVector -- right palm inward, left palm up
+	local back = if right then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
 	arm.Upper.CFrame = Arms.lay(joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), from, (elbow - from).Unit, pole)
 	arm.Lower.CFrame = Arms.lay(joint(arm.Lower, side .. "ElbowRigAttachment", 1), joint(arm.Lower, side .. "WristRigAttachment", -1), elbow, fore, back)
-	local wrist = joint(arm.Hand, side .. "WristRigAttachment", 1)
-	arm.Hand.CFrame = Arms.lay(wrist, Vector3.zero, hand, fore, back)
+	arm.Hand.CFrame = Arms.lay(wrist, Vector3.zero, hand, point, back)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -461,7 +464,7 @@ local function update(dt: number)
 	local pistol = Gun.Slots[Gun.Slot].Id == "Pistol"
 
 	local hip = CF(if pistol then 0.34 else 0.46, -0.62, if pistol then -1.55 else -0.92) * CFrame.Angles(rad(1.5), rad(3), rad(-2)) * v.Grip:Inverse()
-	local ads = CF(0, 0, if pistol then -1.7 else -0.95) * v.Sight:Inverse()
+	local ads = CF(0, 0, if pistol then -1.7 else -1.2) * v.Sight:Inverse()
 	local pose = hip:Lerp(ads, aim)
 	pose = CF(math.cos(bob) * 0.035 * swing, -math.abs(math.sin(bob)) * 0.04 * swing + math.sin(breath * 1.4) * 0.006, 0) * pose
 	pose = CFrame.Angles(-sway.Y * (1 - aim * 0.7), -sway.X * (1 - aim * 0.7), sway.X * 0.8) * pose
@@ -495,8 +498,7 @@ local function update(dt: number)
 		local right = arm.Sign > 0
 		local shoulder = look:PointToWorldSpace(if right then V(0.62, -1.05, 0.45) else V(-0.62, -1.1, 0.25))
 		local hand = gunCf * (if right then v.Grip else leftTo)
-		-- the wrist sits behind the point the palm holds
-		bendArm(arm, shoulder, hand.Position + gunCf:VectorToWorldSpace(if right then V(0.04, -0.08, 0.2) else V(-0.06, -0.16, 0.16)), look)
+		bendArm(arm, shoulder, hand.Position, gunCf, look)
 	end
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)

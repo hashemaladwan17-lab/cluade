@@ -296,7 +296,7 @@ local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
 	end
 	local right = side == "Right"
 	local point = aim:VectorToWorldSpace(if right then V(0, -0.2, -1) else V(0.3, 0.3, -1)).Unit
-	local wrist = grip - point * w.C1.Position.Magnitude * 0.85 - aim:VectorToWorldSpace(V(0, if right then 0 else hand.Size.Z * 0.4, 0))
+	local wrist = grip - point * w.C1.Position.Magnitude * 0.85 - aim:VectorToWorldSpace(V(0, if right then 0 else hand.Size.Z * 0.25, 0))
 	local pole = V(if right then 0.7 else -0.5, -1, 0.2)
 	local elbow, from = Arms.bend(s.C0.Position, wrist, (e.C0.Position - s.C1.Position).Magnitude, (w.C0.Position - e.C1.Position).Magnitude, pole)
 	local back = aim:VectorToWorldSpace(if right then V(0, -1, 0) else V(1, 0, 0)) -- right palm inward, left palm up

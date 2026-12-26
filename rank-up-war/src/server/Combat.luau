@@ -140,6 +140,23 @@ function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 	body.AssemblyAngularVelocity = Vector3.new(9, 4, 6)
 	body.Parent = workspace:FindFirstChild("Soldiers")
 	body:SetNetworkOwner(nil)
+	-- something this small can pass through the ground between two physics steps, so catch it
+	local last = from
+	local watch: RBXScriptConnection
+	watch = game:GetService("RunService").Heartbeat:Connect(function()
+		if not body.Parent then
+			watch:Disconnect()
+			return
+		end
+		local move = body.Position - last
+		local hit = if move.Magnitude > 0.01 then workspace:Raycast(last, move, cover) else nil
+		if hit then
+			local v = body.AssemblyLinearVelocity
+			body.Position = hit.Position + hit.Normal * 0.3
+			body.AssemblyLinearVelocity = (v - hit.Normal * v:Dot(hit.Normal) * 1.25) * 0.6
+		end
+		last = body.Position
+	end)
 	task.delay(Config.Frag.Fuse, function()
 		local at = body.Position + Vector3.new(0, 0.6, 0)
 		body:Destroy()

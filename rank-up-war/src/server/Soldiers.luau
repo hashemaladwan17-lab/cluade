@@ -107,7 +107,7 @@ local function holdGun(unit: Unit)
 		end
 	end
 	middle /= math.max(count, 1)
-	mount.C0 = CFrame.new(middle + (if id == "Pistol" then Vector3.new(0, -0.05, -1.2) else Vector3.new(0.25, -0.2, -0.45)))
+	mount.C0 = CFrame.new(middle + (if id == "Pistol" then Vector3.new(0, -0.05, -1.2) else Vector3.new(0.3, -0.05, -0.68)))
 	mount.C1 = CFrame.new(gripAt) * handle.CFrame:ToObjectSpace(gun:GetPivot()).Rotation
 	mount.Parent = handle
 	gun.Parent = unit.Model
