@@ -72,11 +72,11 @@ local function weapon(w: any): Weapon
 end
 Config.Weapons = {
 	Rifle = weapon({ Name = "R4 Carbine", Class = "Rifleman", Level = 1, Damage = 36, MinDamage = 24, Range = 260, MaxRange = 1100, Velocity = 2700, Rpm = 720, Auto = true, Mag = 30, Spare = 5, Reload = 2.6, Pellets = 1, Spread = 3.4, AimSpread = 0.06, Kick = 0.85, Drift = 0.3, AimFov = 48, AimTime = 0.24, Weight = 1, Length = 3.1, Sound = "Rifle", Pitch = 1 }),
-	Smg = weapon({ Name = "V9 Submachine Gun", Class = "Assault", Level = 3, Damage = 27, MinDamage = 14, Range = 110, MaxRange = 500, Velocity = 1300, Rpm = 850, Auto = true, Mag = 30, Spare = 5, Reload = 2.2, Pellets = 1, Spread = 2.6, AimSpread = 0.2, Kick = 0.55, Drift = 0.28, AimFov = 54, AimTime = 0.18, Weight = 1.05, Length = 2.3, Sound = "Pistol", Pitch = 1.12 }),
+	Smg = weapon({ Name = "V9 Submachine Gun", Class = "Assault", Level = 3, Damage = 27, MinDamage = 14, Range = 110, MaxRange = 500, Velocity = 1300, Rpm = 850, Auto = true, Mag = 30, Spare = 5, Reload = 2.2, Pellets = 1, Spread = 2.6, AimSpread = 0.2, Kick = 0.55, Drift = 0.28, AimFov = 54, AimTime = 0.18, Weight = 1.05, Length = 2.3, Sound = "Smg", Pitch = 1 }),
 	Shotgun = weapon({ Name = "S12 Pump", Class = "Breacher", Level = 6, Damage = 17, MinDamage = 4, Range = 40, MaxRange = 190, Velocity = 1350, Rpm = 65, Auto = false, Mag = 7, Spare = 4, Reload = 3.6, Pellets = 9, Spread = 4, AimSpread = 2.6, Kick = 4, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 1, Length = 3.4, Sound = "Shotgun", Pitch = 1 }),
-	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 9, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 26, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Rifle", Pitch = 0.84 }),
+	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 9, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 26, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
 	Lmg = weapon({ Name = "MG-240", Class = "Machine gunner", Level = 13, Damage = 40, MinDamage = 28, Range = 300, MaxRange = 1200, Velocity = 2800, Rpm = 650, Auto = true, Mag = 100, Spare = 2, Reload = 6.2, Pellets = 1, Spread = 6, AimSpread = 0.14, Kick = 0.95, Drift = 0.5, AimFov = 52, AimTime = 0.42, Weight = 0.82, Length = 4.2, Sound = "Lmg", Pitch = 1 }),
-	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 18, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Rifle", Pitch = 0.66 }),
+	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 18, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1 }),
 	Pistol = weapon({ Name = "P17 Sidearm", Class = "Sidearm", Level = 1, Damage = 30, MinDamage = 15, Range = 70, MaxRange = 350, Velocity = 1250, Rpm = 380, Auto = false, Mag = 17, Spare = 3, Reload = 1.8, Pellets = 1, Spread = 2.4, AimSpread = 0.3, Kick = 1.5, Drift = 0.4, AimFov = 60, AimTime = 0.15, Weight = 1.05, Length = 0.75, Sound = "Pistol", Pitch = 1 }),
 } :: { [string]: Weapon }
 Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
@@ -149,15 +149,21 @@ Config.FriendBonus = 0.1
 local function id(n: number): string
 	return "rbxassetid://" .. n
 end
--- Recordings by Pro Sound Effects from the Creator Store; confirmed to load in Studio.
+-- Creator Store recordings; confirmed to load in Studio, not yet judged by ear.
 Config.Sounds = {
 	Rifle = { Id = id(9113028250), Volume = 0.9 },
 	Pistol = { Id = id(9117396996), Volume = 0.8 },
 	Shotgun = { Id = id(9112910429), Volume = 1 },
 	Lmg = { Id = id(9114701324), Volume = 0.9 },
 	Explosion = { Id = id(9114224354), Volume = 1.6 },
-	Reload = { Id = id(9113104176), Volume = 0.6 },
-	Crack = { Id = id(9117396996), Volume = 0.55 }, -- a round passing close: the pistol's snap, pitched up
+	Reload = { Id = id(5652257395), Volume = 0.6 },
+	Smg = { Id = id(80438596065725), Volume = 0.8 },
+	Sniper = { Id = id(98063753863205), Volume = 1 },
+	Dmr = { Id = id(133904008738767), Volume = 0.9 },
+	Crack = { Id = id(5689401424), Volume = 0.7 },
+	Whiz = { Id = id(7842439101), Volume = 0.6 },
+	Battle = { Id = id(9116353775), Volume = 0.22 },
+	Wind = { Id = id(5516579371), Volume = 0.25 },
 	Click = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.25 },
 	Hit = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },
 } :: { [string]: { Id: string, Volume: number } }

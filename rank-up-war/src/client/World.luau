@@ -183,7 +183,7 @@ RunService.RenderStepped:Connect(function(dt)
 			local miss = (r.P + step * t - eye).Magnitude
 			if t > 0 and t < 1 and miss < 14 then
 				r.Passed = true
-				World.sound("Crack", r.P + step * t, 1.7 + math.random() * 0.4, 1.2 - miss / 16)
+				World.sound(if miss < 5 then "Whiz" else "Crack", r.P + step * t, 1, 1.2 - miss / 16)
 				World.Shake = math.max(World.Shake, 0.16 * (1 - miss / 14))
 			end
 		end
@@ -355,6 +355,12 @@ RunService.PreSimulation:Connect(function(dt)
 end)
 
 -- The war goes on beyond the hills.
+for _, name in { "Wind", "Battle" } do
+	local s = Instance.new("Sound")
+	s.SoundId, s.Volume, s.Looped = Config.Sounds[name].Id, Config.Sounds[name].Volume, true
+	s.Parent = fx
+	s:Play()
+end
 task.spawn(function()
 	while true do
 		task.wait(9 + math.random() * 22)
