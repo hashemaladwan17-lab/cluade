@@ -492,7 +492,7 @@ local function update(dt: number)
 	end
 	for _, arm in v.Arms do
 		local right = arm.Sign > 0
-		local shoulder = look:PointToWorldSpace(if right then V(0.62, -1.05, 0.45) else V(-0.62, -1.1, 0.25))
+		local shoulder = look:PointToWorldSpace(if right then V(0.62, -1.05, 0.45) elseif Gun.Busy and Gun.Busy.Kind == "Reload" then V(-0.75, -1.45, 0.5) else V(-0.62, -1.1, 0.25))
 		local hand = gunCf * (if right then v.Grip else leftTo)
 		bendArm(arm, shoulder, hand.Position, gunCf, look)
 	end

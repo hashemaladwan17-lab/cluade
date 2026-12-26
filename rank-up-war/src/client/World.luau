@@ -390,7 +390,7 @@ RunService.PreSimulation:Connect(function(dt)
 			if waist then
 				waist.Transform = waist.Transform * CFrame.Angles(0, -blade, 0)
 			end
-			mount.Transform = CFrame.Angles(0, blade, 0) * CFrame.Angles(body.Pitch - (if reloading then 0.35 else 0) - (if want == "Run" then 0.45 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
+			mount.Transform = CFrame.Angles(0, blade, 0) * CFrame.Angles(body.Pitch - (if reloading then 0.35 else 0) - (if want == "Run" then 0.18 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
 			local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
 			holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
 			holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)

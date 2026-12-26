@@ -132,10 +132,22 @@ local function humans(team: string): number
 	return n
 end
 
+-- Humans who are on the field or about to return. Someone sitting in the menu leaves a place for a bot.
+local function fighting(team: string): number
+	local n = 0
+	for player, t in teams do
+		local unit = Soldiers.forPlayer(player)
+		if t == team and ((unit and unit.Alive) or os.clock() < (readyAt[player] or 0) + 12) then
+			n += 1
+		end
+	end
+	return n
+end
+
 local function fillBots()
 	local now = os.clock()
 	for team, seats in botSeats do
-		local want = math.max(0, Config.Match.TeamSize - humans(team))
+		local want = math.max(0, Config.Match.TeamSize - fighting(team))
 		for i = 1, Config.Match.TeamSize do
 			local seat = seats[i]
 			if type(seat) == "table" and not seat.Alive then
