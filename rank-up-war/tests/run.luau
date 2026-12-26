@@ -74,6 +74,18 @@ for _, t in { v3(0.2, 0.3, -1), v3(-0.4, 0.2, -1.6), v3(0, -0.5, -0.3), v3(1, 2,
 	ok((upper * v3(0, 0.5, 0) - s).Magnitude < 0.01 and (upper * v3(0, -0.6, 0) - e).Magnitude < 0.01, "upper arm meets the elbow")
 end
 
+-- tanks: turning the short way, and a barrel that points where it is told
+local Drive = load("src/shared/Drive.luau", { require = function() return Config end, script = { Parent = {} } })
+ok(math.abs(Drive.turnTo(3, -3, 1) - (3 + 2 * math.pi - 6)) < 1e-6, "turret goes the short way round")
+eq(Drive.turnTo(0, 1, 0.1), 0.1, "turret swings at its own pace")
+for _, target in { v3(100, 5, -200), v3(-150, 2, 80), v3(0, 10, 300) } do
+	local hull, from = rbx.CFrame.new(10, 3, -5) * rbx.CFrame.Angles(0, 0.7, 0), v3(0, 3, 0.5)
+	local yaw, pitch = Drive.aimAt({ CFrame = hull }, from, target)
+	local dir = (hull * rbx.CFrame.new(from) * rbx.CFrame.Angles(0, yaw, 0) * rbx.CFrame.Angles(pitch, 0, 0)).LookVector
+	ok(dir:Dot((target - hull * from).Unit) > 0.9999, `barrel on {target}`)
+end
+ok(Config.Tank.Hurt.Rocket * 2 < Config.Tank.Health and Config.Tank.Hurt.Rocket * 3 >= Config.Tank.Health, "a tank takes three rockets from the front")
+
 for id, f in Config.Fighters do
 	ok(not f.Gadget or Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
 end

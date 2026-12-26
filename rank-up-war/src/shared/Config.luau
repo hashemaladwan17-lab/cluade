@@ -71,7 +71,18 @@ Config.Revive = { Window = 20, Time = 4, Reach = 9, Health = 45 }
 Config.Supply = { Time = 1.2, Reach = 11, Every = 25 }
 Config.Drone = { Speed = 62, Battery = 40, Range = 850, Radius = 24, Damage = 190, Heard = 130, BotHit = 0.22 }
 Config.Artillery = { Range = 1300, Near = 70, Delay = 5, Shells = 6, Scatter = 34, Radius = 34, Damage = 170, Every = 75 }
+Config.Tank = {
+	Health = 1000, Speed = 30, Accel = 12, Turn = 0.65, Swing = 0.75, Reload = 5,
+	Low = -0.14, High = 0.32, -- how far the barrel tips, radians
+	Ride = 3, -- the hull frame's height over the ground
+	First = 20, Respawn = 100, -- seconds
+	BotAfter = 40, BotStop = 95, BotSight = 420, -- a tank nobody wants goes to a bot crew
+	Hurt = { Rocket = 400, Cannon = 420, Drone = 450, Shell = 500, Frag = 40 } :: { [string]: number }, -- out of Health; half as much again from behind
+}
+Config.Cannon = { Velocity = 1300, Drop = 20, Range = 1600, Radius = 20, Damage = 210, Size = 1.4 }
+Config.Rocket = { Velocity = 420, Drop = 14, Range = 1100, Radius = 15, Damage = 150, Size = 1 }
 Config.Gadgets = {
+	Launcher = { Name = "Rocket", Count = 2 },
 	Drone = { Name = "FPV drone", Count = 1 },
 	Radio = { Name = "Artillery call", Count = 2 },
 } :: { [string]: { Name: string, Count: number } }
@@ -95,9 +106,9 @@ Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
 Config.Fighters = {
 	Rifle = { Text = "The all-rounder. Good at any range, and the one to be while you learn the ground. Carries an FPV drone: press T to fly it.", Frags = 2, Bandages = 2, Gadget = "Drone" },
 	Smg = { Text = "Keeps the squad alive. Look at a wounded teammate up close and press H to treat them.", Frags = 1, Bandages = 6, Heals = true },
-	Shotgun = { Text = "First through the door. Deadly inside houses and trenches, weak in the open.", Frags = 4, Bandages = 2 },
+	Shotgun = { Text = "First through the door. Deadly inside houses and trenches, weak in the open. Press T to fire a rocket at a tank.", Frags = 4, Bandages = 2, Gadget = "Launcher" },
 	Dmr = { Text = "Follows the squad and picks off targets at long range, shot after shot. Look at a target and press T to call artillery on it.", Frags = 1, Bandages = 2, Gadget = "Radio" },
-	Lmg = { Text = "A hundred rounds without stopping. Slow to move, but nobody wants to cross your lane.", Frags = 1, Bandages = 2 },
+	Lmg = { Text = "A hundred rounds without stopping. Slow to move, but nobody wants to cross your lane. Press T to fire a rocket at a tank.", Frags = 1, Bandages = 2, Gadget = "Launcher" },
 	Sniper = { Text = "One round, one enemy. Works alone from far away and moves after every shot. Press T to call artillery where you look.", Frags = 0, Bandages = 2, Gadget = "Radio" },
 } :: { [string]: { Text: string, Frags: number, Bandages: number, Heals: boolean?, Gadget: string? } }
 Config.Treat = { Reach = 10, Heal = 60, Time = 2 } -- a medic helping someone else
@@ -120,8 +131,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Win = 150, Loss = 75 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Hold = 30, Win = 500, Loss = 250 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Win = 150, Loss = 75 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Hold = 30, Win = 500, Loss = 250 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {
@@ -186,6 +197,9 @@ Config.Sounds = {
 	Battle = { Id = id(9116353775), Volume = 0.22 },
 	Drone = { Id = "", Volume = 0.6 }, -- still to be chosen by ear
 	Shell = { Id = "", Volume = 1 },
+	TankEngine = { Id = "", Volume = 0.7 },
+	Cannon = { Id = "", Volume = 1.4 },
+	Rocket = { Id = "", Volume = 1 },
 	Wind = { Id = id(5516579371), Volume = 0.25 },
 	Click = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.25 },
 	Hit = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },

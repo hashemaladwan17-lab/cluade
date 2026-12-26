@@ -143,7 +143,7 @@ end
 function Hud.kill(k: any)
 	n += 1
 	local w = Config.Weapons[k.Weapon]
-	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" else "Grenade") .. (if k.Head then ", headshot" else "") .. (if k.Metres > 60 then ", " .. k.Metres .. " m" else "")
+	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Tank" then "Run over" else "Grenade") .. (if k.Head then ", headshot" else "") .. (if k.Metres > 60 then ", " .. k.Metres .. " m" else "")
 	local who = ('<font color="%s">%s</font>'):format(hex(teamColor(k.Team)), clean(k.Who))
 	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Sub), how, who) else who .. " was killed in action"
 	local label = Ui.text(feed, text, 14, { RichText = true, TextXAlignment = X.Right, LayoutOrder = n })
@@ -236,7 +236,8 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
-	field2d.Visible, calls.Enabled = Gun.Alive and not Gun.Flying, Gun.Alive
+	field2d.Visible, calls.Enabled = Gun.Alive and Gun.Flying ~= "Drone", Gun.Alive
+	ammo.Visible, cond.Visible = not Gun.Flying, not Gun.Flying
 	notes.Position = UDim2.new(0, 28, if Gun.Alive then 0.28 else 0.74, 0)
 	if not (Gun.Alive and cam) then
 		pain = 0

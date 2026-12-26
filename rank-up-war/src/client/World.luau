@@ -126,7 +126,7 @@ local function impact(hit: RaycastResult)
 	if hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.CorrodedMetal or hit.Material == Enum.Material.DiamondPlate then
 		burst(hit.Position, hit.Normal, 5, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 208, 140)), Size = grow(0.14, 0.02), Lifetime = NumberRange.new(0.1, 0.3), Speed = NumberRange.new(16, 36), SpreadAngle = Vector2.new(50, 50), Acceleration = V(0, -60, 0), LightEmission = 1, LightInfluence = 0 })
 	end
-	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored then
+	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored or hit.Instance:FindFirstAncestor("Vehicles") then
 		return
 	end
 	local hole = if #holes >= 80 then table.remove(holes, 1) :: Part else Instance.new("Part")
@@ -220,6 +220,45 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 end)
+
+-- A tank shell or rocket on its way. The server decides where it lands; this only draws it.
+function World.missile(weapon: string, from: Vector3, dir: Vector3)
+	local spec = if weapon == "Cannon" then Config.Cannon else Config.Rocket
+	World.sound(weapon, from)
+	World.flash(from, dir, false)
+	if weapon == "Cannon" then
+		dust(from, dir, Color3.fromRGB(140, 132, 118), 9)
+		World.Shake = math.max(World.Shake, math.clamp(0.8 - (from - World.eye()).Magnitude / 120, 0, 0.8))
+	end
+	local p = spot(from, spec.Range / spec.Velocity + 1)
+	p.Size, p.Transparency, p.Material, p.Color = V(0.3, 0.3, 2.2), 0, Enum.Material.Neon, Color3.fromRGB(255, 170, 96)
+	if weapon == "Rocket" then
+		local e: any = Instance.new("ParticleEmitter")
+		e.Texture, e.Rate, e.Lifetime, e.Speed = SMOKE, 90, NumberRange.new(0.8, 1.6), NumberRange.new(0, 2)
+		e.Size, e.Transparency, e.Color = grow(0.5, 2.6), fade(0.35), ColorSequence.new(Color3.fromRGB(150, 148, 142))
+		e.Parent = p
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { fx, workspace.CurrentCamera :: any }
+	local at, vel, went = from, dir * spec.Velocity, 0
+	local fly: RBXScriptConnection
+	fly = RunService.RenderStepped:Connect(function(dt)
+		vel -= V(0, spec.Drop * dt, 0)
+		went += spec.Velocity * dt
+		local hit = if went > 12 then workspace:Raycast(at, vel * dt, params) else nil -- let it clear the barrel first
+		if hit or went > spec.Range or not p.Parent then
+			fly:Disconnect()
+			p.Transparency = 1
+			local e = p:FindFirstChildOfClass("ParticleEmitter")
+			if e then
+				e.Enabled = false
+			end
+			return
+		end
+		at += vel * dt
+		p.CFrame = CFrame.lookAlong(at, vel)
+	end)
+end
 
 -- Another soldier fired.
 local count = 0

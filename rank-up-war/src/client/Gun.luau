@@ -22,7 +22,7 @@ local Gun = {
 	Frags = 0,
 	Bandages = 0,
 	Gadget = 0,
-	Flying = false, -- the camera is in a drone
+	Flying = nil :: string?, -- "Drone" or "Tank": the camera and controls are there, not here
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -516,14 +516,14 @@ local function update(dt: number)
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)
 
--- Into the drone and back out again.
-function Gun.fly(on: boolean)
-	Gun.Flying = on
+-- Into the drone or tank and back out again.
+function Gun.fly(what: string?)
+	Gun.Flying = what
 	held.Fire, held.Aim, held.Sprint = false, false, false
 	Gun.Aim, Gun.Scoped = 0, false
 	UserInputService.MouseDeltaSensitivity = 1
 	if Gun.Alive then
-		bind(not on)
+		bind(what == nil)
 	end
 end
 
@@ -555,7 +555,7 @@ local function start(model: Model)
 	character, humanoid = model, h
 	Gun.Slots = { { Id = (model:GetAttribute("Fighter") :: string?) or "Rifle", Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } }
 	Gun.fill()
-	Gun.Slot, Gun.Stamina, Gun.Flying = 1, 1, false
+	Gun.Slot, Gun.Stamina, Gun.Flying = 1, 1, nil
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
 	nextShot = 0
 	cam.CameraType = Enum.CameraType.Custom

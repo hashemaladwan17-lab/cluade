@@ -16,6 +16,7 @@ local Combat = {
 	Live = false,
 	onDeath = (function() end) :: (Unit, Unit?) -> (),
 	downDrone = (function() return false end) :: (Instance, Unit) -> boolean, -- set by Support
+	onBlast = (function() end) :: (Vector3, Unit, string) -> (), -- set by Tanks
 	requests = {} :: { [string]: (Unit, Player, any, any, any) -> () }, -- what players may ask for
 }
 
@@ -34,7 +35,7 @@ function Combat.clear(from: Vector3, to: Vector3): boolean
 end
 
 function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, head: boolean, distance: number, dir: Vector3)
-	if not (target.Alive and Combat.Live) or os.clock() < target.SafeUntil then
+	if not (target.Alive and Combat.Live) or target.Riding or os.clock() < target.SafeUntil then
 		return
 	end
 	local h = target.Humanoid
@@ -116,6 +117,7 @@ end
 -- Everyone but the thrower's own side, unless something solid is in between.
 function Combat.blast(at: Vector3, radius: number, damage: number, by: Unit, weapon: string, size: number)
 	Net.Fx:FireAllClients("Blast", { At = at, Size = size })
+	Combat.onBlast(at, by, weapon)
 	for _, target in Soldiers.Units do
 		local d = (target.Root.Position - at).Magnitude
 		local friendly = target.Team == by.Team and target ~= by
@@ -359,7 +361,7 @@ local budget: { [Player]: { N: number, T: number } } = setmetatable({}, { __mode
 Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, a: any, b: any, c: any)
 	local fn = type(name) == "string" and requests[name]
 	local unit = Soldiers.forPlayer(player)
-	if not (fn and unit and unit.Alive and Combat.Live) then
+	if not (fn and unit and unit.Alive and Combat.Live) or (unit.Riding and not (name :: string):find("^Tank")) then
 		return
 	end
 	local now = os.clock()

@@ -20,6 +20,7 @@ local Hud = require(script.Parent:WaitForChild("Hud"))
 local Menu = require(script.Parent:WaitForChild("Menu"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 require(script.Parent:WaitForChild("Drone"))
+require(script.Parent:WaitForChild("Tank"))
 
 local net = ReplicatedStorage:WaitForChild("WarNet")
 
@@ -47,6 +48,9 @@ function events.Blast(info)
 end
 function events.Shell(at)
 	World.sound("Shell", at)
+end
+function events.Missile(info)
+	World.missile(info.Weapon, info.From, info.Dir)
 end
 function events.Gadget(left)
 	Gun.Gadget = left

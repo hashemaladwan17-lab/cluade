@@ -1,6 +1,6 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Deploy" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall"
+--  Combat (client -> server): "Deploy" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankLeave"
 --  Action (client -> server): menu requests, see Progress
 --  Fx     (server -> client): one-off events (kill feed, explosions, pay...)
 --  Shot   (server -> client, unreliable): other soldiers' rounds

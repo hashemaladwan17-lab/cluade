@@ -197,6 +197,35 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Artillery
 ----------------------------------------------------------------------------------------------------
+-- A tank shell or a rocket: slow enough to see, so the server flies it itself.
+type Shot = { Velocity: number, Drop: number, Range: number, Radius: number, Damage: number, Size: number }
+function Support.shoot(by: Unit, weapon: string, from: Vector3, dir: Vector3, spec: Shot, ignore: { Instance })
+	Net.Fx:FireAllClients("Missile", { Weapon = weapon, From = from, Dir = dir })
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = ignore
+	task.spawn(function()
+		local at, vel, went = from, dir * spec.Velocity, 0
+		while went < spec.Range and Combat.Live do
+			local dt = task.wait()
+			vel -= V(0, spec.Drop * dt, 0)
+			local hit = workspace:Raycast(at, vel * dt, params)
+			if hit then
+				Combat.blast(hit.Position + hit.Normal * 0.4, spec.Radius, spec.Damage, by, weapon, spec.Size)
+				return
+			end
+			at += vel * dt
+			went += spec.Velocity * dt
+		end
+	end)
+end
+
+function Support.rocket(unit: Unit, dir: Vector3)
+	unit.Gadget -= 1
+	unit.SafeUntil = 0
+	unit.BusyUntil = os.clock() + 1.4
+	Support.shoot(unit, "Rocket", unit.Head.Position + dir * 3, dir, Config.Rocket, { unit.Model })
+end
+
 local gunsReady: { [string]: number } = { Red = 0, Blue = 0 }
 
 local function strike(unit: Unit, player: Player, dir: Vector3)
@@ -410,6 +439,9 @@ function Combat.requests.Gadget(unit, player, dir)
 	local kind = Config.Fighters[unit.Slots[1].Id].Gadget
 	if kind == "Drone" then
 		launch(unit, player, dir)
+	elseif kind == "Launcher" then
+		Support.rocket(unit, dir)
+		Net.Fx:FireClient(player, "Gadget", unit.Gadget)
 	elseif kind == "Radio" then
 		strike(unit, player, dir)
 	end

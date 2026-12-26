@@ -25,6 +25,7 @@ export type Unit = {
 	Frags: number,
 	Bandages: number,
 	Gadget: number, -- drones or artillery calls left
+	Riding: Model?, -- the tank this soldier is inside
 	DownUntil: number, -- fallen, but can still be revived until then
 	Hurt: { [any]: number }, -- damage taken per attacker, for assists
 	Stats: { Kills: number, Deaths: number },
@@ -164,6 +165,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 		Bandages = 0,
 		Gadget = 0,
 		DownUntil = 0,
+		Riding = nil,
 		Hurt = {},
 		Stats = { Kills = 0, Deaths = 0 },
 	}

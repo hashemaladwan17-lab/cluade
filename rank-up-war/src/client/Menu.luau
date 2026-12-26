@@ -179,7 +179,7 @@ function pages.DEPLOY()
 	Ui.text(body, "You fight for the " .. side.Name .. (if World.side() == "Red" then ", in green, against the army in white" else ", in white, against the army in green") .. ". Teammates have a diamond over their heads. Take the sector marked in amber and hold it with more soldiers than the enemy. Each sector you take moves the front toward their headquarters. Take the last one and the battle is won.", 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 66), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	section("CONTROLS")
 	order += 1
-	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers\nE  revive a teammate, or resupply at a crate      T  drone or artillery, if your fighter has one", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 64), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers\nE  revive, resupply at a crate, or drive a tank      T  drone, artillery or rocket, whichever your fighter carries", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 64), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	section("YOUR FIGHTER")
 	local kitRow = grid(452, 120)
 	local c = card(kitRow)

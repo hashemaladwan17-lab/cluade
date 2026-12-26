@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local Combat = require(script.Parent.Combat)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
+local Tanks = require(script.Parent.Tanks)
 
 type Unit = Soldiers.Unit
 
@@ -31,7 +32,7 @@ local function seeEnemy(unit: Unit): Unit?
 	local facing = unit.Root.CFrame.LookVector
 	local near: { { U: Unit, D: number } } = {}
 	for _, other in Soldiers.Units do
-		if other.Alive and other.Team ~= unit.Team then
+		if other.Alive and other.Team ~= unit.Team and not other.Riding then
 			local to = other.Head.Position - eye
 			local d = to.Magnitude
 			-- outside the field of view only close enemies are heard
@@ -76,6 +77,7 @@ function Bots.run(unit: Unit)
 	local at, goal, holdUntil, stuckFor, lastPos = 1, nil :: Vector3?, 0, 0, unit.Root.Position
 	local target: Unit?, noticed = nil, 0
 	local saving: Unit?, kneeling = nil, 0 -- a fallen player this bot is going to pick up
+	local rocketAt = os.clock() + 5
 	local skill = 0.7 + math.random() * 0.7 -- aim error multiplier
 
 	local function face(dir: Vector3)
@@ -160,6 +162,20 @@ function Bots.run(unit: Unit)
 		if slot.Mag == 0 then
 			slot.Spare = math.max(slot.Spare, w.Mag) -- bots don't run dry
 			Combat.reload(unit)
+		end
+		local armour = if rocketAt < os.clock() and Config.Fighters[unit.Slots[1].Id].Gadget == "Launcher" then Tanks.target(unit) else nil
+		if armour then
+			rocketAt = os.clock() + 14 + math.random() * 10
+			local to = armour.Position - unit.Head.Position
+			face(to)
+			task.wait(1.2) -- shoulder it; time for the crew to notice
+			if unit.Alive and armour.Parent then
+				local d = armour.Position - unit.Head.Position
+				local lead = armour.AssemblyLinearVelocity * (d.Magnitude / Config.Rocket.Velocity) + Vector3.new(0, 0.5 * Config.Rocket.Drop * (d.Magnitude / Config.Rocket.Velocity) ^ 2, 0)
+				local miss = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * d.Magnitude * 0.05
+				unit.Gadget = 1
+				Support.rocket(unit, (d + lead + miss).Unit)
+			end
 		end
 		local seen = if Combat.Live then seeEnemy(unit) else nil
 		if seen ~= target then

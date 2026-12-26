@@ -39,7 +39,7 @@ local function fly(model: Model)
 	end
 	local jump = h.JumpHeight
 	h.WalkSpeed, h.JumpHeight = 0, 0
-	Gun.fly(true)
+	Gun.fly("Drone")
 	cam.CameraSubject = body
 	gui.Enabled = true
 	for _, p in model:GetDescendants() do
@@ -120,7 +120,7 @@ local function fly(model: Model)
 	end
 	gui.Enabled = false
 	h.JumpHeight = jump
-	Gun.fly(false)
+	Gun.fly(nil)
 	if Gun.Alive then
 		cam.CameraSubject = h
 	end

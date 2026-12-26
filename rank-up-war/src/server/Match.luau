@@ -11,6 +11,7 @@ local Net = require(script.Parent.Net)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
+local Tanks = require(script.Parent.Tanks)
 local WorldBuilder = require(script.Parent.WorldBuilder)
 
 type Unit = Soldiers.Unit
@@ -37,6 +38,7 @@ focus.CanCollide, focus.CanQuery, focus.CanTouch = false, false, false
 focus.Parent = workspace
 
 local function publish()
+	Tanks.objective = Bots.objective
 	focus.Position = Bots.objective + Vector3.new(0, 45, 0)
 	battle:SetAttribute("Active", active)
 	battle:SetAttribute("Progress", progress)
@@ -72,6 +74,20 @@ local function spawnPoint(team: string): CFrame
 		end
 	end
 	return CFrame.lookAt(best, Vector3.new(here.X, best.Y, here.Z))
+end
+
+-- Level ground behind the lines with room for a tank.
+local solid = OverlapParams.new()
+solid.FilterDescendantsInstances = { workspace.Terrain }
+Tanks.place = function(team: string): CFrame
+	local at = spawnPoint(team)
+	for _ = 1, 30 do
+		if #workspace:GetPartBoundsInBox(at + Vector3.new(0, 1.5, 0), Vector3.new(16, 8, 28), solid) == 0 then
+			break
+		end
+		at = spawnPoint(team)
+	end
+	return at - Vector3.new(0, 4, 0)
 end
 
 local function deploy(player: Player)
@@ -239,6 +255,7 @@ local function fight(): string?
 	battle:SetAttribute("Phase", "Live")
 	publish()
 	Combat.Live = true
+	task.spawn(Tanks.run)
 	local ends = os.clock() + Config.Match.Length
 	local opens = os.clock() + Config.Match.Regroup
 	while os.clock() < ends do
@@ -317,6 +334,7 @@ function Match.run()
 			Net.Fx:FireClient(player, "Result", { Won = won, Draw = winner == nil, Coins = paid })
 		end
 		task.wait(Config.Match.Intermission)
+		Tanks.clear()
 		for _, unit in table.clone(Soldiers.Units) :: any do
 			Soldiers.remove(unit)
 		end
