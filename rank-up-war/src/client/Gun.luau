@@ -449,11 +449,7 @@ local function update(dt: number)
 	if not v then
 		return
 	end
-	for _, p in v.Model:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.LocalTransparencyModifier = if Gun.Scoped then 1 else 0
-		end
-	end
+	v.Model.Parent = if Gun.Scoped then nil else cam :: any -- nothing of the gun shows through the scope
 	kickVel += (-kick * 260 - kickVel * 24) * dt
 	kick += kickVel * dt
 	local rx, ry = lastLook:ToObjectSpace(look):ToOrientation()
@@ -477,7 +473,7 @@ local function update(dt: number)
 		local t = math.clamp((os.clock() - b.From) / (b.To - b.From), 0, 1)
 		if b.Kind == "Reload" then
 			local tilt = ease(math.clamp(t * 6, 0, 1)) * ease(math.clamp((1 - t) * 6, 0, 1))
-			pose = CF(0.02 * tilt, -0.05 * tilt, 0.05 * tilt) * CFrame.Angles(0.16 * tilt, 0.1 * tilt, -0.42 * tilt) * pose
+			pose = CF(-0.12 * tilt, 0.2 * tilt, -0.1 * tilt) * CFrame.Angles(0.2 * tilt, 0.12 * tilt, -0.55 * tilt) * pose
 			-- left hand: down to the magazine, away with it, back with a fresh one, then the bolt
 			magOut = if t > 0.2 and t < 0.68 then math.sin((t - 0.2) / 0.48 * math.pi) else 0
 			local at = v.MagAt.Position - V(0, 0.15 + magOut * 1.5, -magOut * 0.5)

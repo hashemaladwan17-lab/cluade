@@ -221,7 +221,7 @@ local function fight(): string?
 			end
 			active = nxt :: number
 			opens = os.clock() + Config.Match.Regroup
-			progress = if by == "Red" then 0.35 else -0.35 -- the defenders start with a hold on it
+			progress = 0 -- even: a head start for the defenders made the front flip straight back
 			Bots.objective = sectorPos(active)
 			publish()
 			Net.Fx:FireAllClients("Sector", { Name = fell, Team = by, Next = Config.Sectors[active].Name })
