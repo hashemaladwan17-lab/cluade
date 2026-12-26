@@ -10,7 +10,8 @@ export type Data = {
 	V: number,
 	Coins: number,
 	Xp: number,
-	Primary: string,
+	Primary: string, -- the fighter
+	Setups: { [string]: any }, -- by fighter, see Rules.setup
 	Skin: string,
 	Owned: { [string]: boolean },
 	Stats: { [string]: number },
@@ -42,6 +43,7 @@ local function fresh(): Data
 		Coins = 0,
 		Xp = 0,
 		Primary = "Rifle",
+		Setups = {},
 		Skin = "Standard",
 		Owned = { Standard = true },
 		Stats = {},

@@ -96,6 +96,11 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 	Combat.onDeath(target, by)
 end
 
+-- Hit multiplier, vest included.
+local function soft(target: Unit, zone: string): number
+	return Config.Body[zone] * (if zone == "Torso" then Config.Vests[target.Setup.Vest].Torso else 1)
+end
+
 function Combat.reload(unit: Unit)
 	local slot = unit.Slots[unit.Slot]
 	local w = Config.Weapons[slot.Id]
@@ -213,7 +218,7 @@ function Combat.botRound(unit: Unit, id: string, origin: Vector3, dir: Vector3)
 		if hit and target and target.Team ~= unit.Team then
 			local zone = Rules.zone(hit.Instance.Name)
 			task.delay(hit.Distance / w.Velocity, function()
-				Combat.hurt(target, Rules.damage(w, hit.Distance, Config.Body[zone]), unit, id, zone == "Head", hit.Distance, d)
+				Combat.hurt(target, Rules.damage(w, hit.Distance, soft(target, zone)), unit, id, zone == "Head", hit.Distance, d)
 			end)
 		elseif hit and not target then
 			Combat.onBullet(hit.Instance, unit, Rules.damage(w, hit.Distance, 1))
@@ -307,7 +312,7 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 		return
 	end
 	local zone = Rules.zone(part.Name)
-	Combat.hurt(target, Rules.damage(w, distance, Config.Body[zone]), unit, round.Weapon, zone == "Head", distance, round.Dirs[pellet])
+	Combat.hurt(target, Rules.damage(w, distance, soft(target, zone)), unit, round.Weapon, zone == "Head", distance, round.Dirs[pellet])
 end
 
 requests.TankHit = requests.Hit -- from the gun on a truck
@@ -336,7 +341,7 @@ end
 function requests.Bandage(unit, player, mate)
 	if mate ~= nil then -- a medic treating a teammate
 		local patient = typeof(mate) == "Instance" and Soldiers.Units[mate :: any]
-		if not patient or patient == unit or patient.Team ~= unit.Team or not Config.Fighters[unit.Slots[1].Id].Heals or unit.Bandages <= 0 or os.clock() < unit.BusyUntil then
+		if not patient or patient == unit or patient.Team ~= unit.Team or not Config.Fighters[unit.Fighter].Heals or unit.Bandages <= 0 or os.clock() < unit.BusyUntil then
 			return
 		end
 		unit.BusyUntil = os.clock() + Config.Treat.Time * 0.94

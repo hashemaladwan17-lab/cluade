@@ -6,7 +6,8 @@ three modes (Capture the Points with tickets, Frontline, Random Point), with rev
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
 
-- `Guns`: `Rifle Smg Shotgun Lmg Sniper Dmr Pistol`. Model pivot: barrel along -Z, up +Y. `PrimaryPart` set.
+- `Guns`: `Rifle Smg Shotgun Lmg Sniper Dmr Pistol`. Second guns, offered once their model is there:
+  `Battle Compact AutoShotgun HeavyDmr LightLmg Precision`. Model pivot: barrel along -Z, up +Y. `PrimaryPart` set.
   Attachments `Muzzle Sight Grip Foregrip`; a part named `Mag` moves during reloads.
 - `Soldiers`: `A` (white uniform) and `B` (green), dressed R15 rigs with Motor6D joints and rig attachments. Optional
   looks per fighter: `A_Sniper`, `B_Smg` and so on, named by weapon.

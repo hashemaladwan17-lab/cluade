@@ -14,6 +14,8 @@ export type Unit = {
 	Team: string,
 	Squad: number, -- into Config.Squads
 	Player: Player?,
+	Fighter: string,
+	Setup: Config.Setup,
 	Model: Model,
 	Humanoid: Humanoid,
 	Root: BasePart,
@@ -129,13 +131,15 @@ function Soldiers.fill(unit: Unit)
 		local w = Config.Weapons[s.Id]
 		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
 	end
-	local kit = Config.Fighters[unit.Slots[1].Id]
-	unit.Frags, unit.Bandages = kit.Frags, kit.Bandages
-	unit.Gadget = if kit.Gadget then Config.Gadgets[kit.Gadget].Count else 0
+	local kit = Config.Fighters[unit.Fighter]
+	local gadget = Config.Gadgets[unit.Setup.Gadget]
+	unit.Frags, unit.Bandages = kit.Frags + (gadget.Frags or 0), kit.Bandages
+	unit.Gadget = gadget.Count
 end
 
-function Soldiers.spawn(name: string, team: string, player: Player?, primary: string, at: CFrame, squad: number): Unit
-	local model = rig(team, primary):Clone()
+function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?): Unit
+	local kit: Config.Setup = setup or { Gun = fighter, Gadget = Config.Fighters[fighter].Gadget, Vest = "Standard" }
+	local model = rig(team, fighter):Clone()
 	model.Name = name
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -159,13 +163,15 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 		Team = team,
 		Squad = squad,
 		Player = player,
+		Fighter = fighter,
+		Setup = kit,
 		Model = model,
 		Humanoid = humanoid,
 		Root = root,
 		Head = model:FindFirstChild("Head") :: BasePart,
 		Alive = true,
 		SafeUntil = os.clock() + Config.Match.SpawnProtection,
-		Slots = { { Id = primary, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } },
+		Slots = { { Id = kit.Gun, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } },
 		Slot = 1,
 		BusyUntil = 0,
 		Frags = 0,
@@ -180,7 +186,10 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("SafeUntil", workspace:GetServerTimeNow() + Config.Match.SpawnProtection)
 	model:SetAttribute("Team", team)
-	model:SetAttribute("Fighter", primary)
+	model:SetAttribute("Fighter", fighter)
+	model:SetAttribute("Main", kit.Gun)
+	model:SetAttribute("Kit", kit.Gadget)
+	model:SetAttribute("Vest", kit.Vest)
 	model:SetAttribute("Squad", squad)
 	model:SetAttribute("Bot", player == nil)
 	model:PivotTo(at)

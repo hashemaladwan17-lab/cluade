@@ -24,6 +24,8 @@ local Gun = {
 	Gadget = 0,
 	Flying = nil :: string?, -- "Drone", "Tank" or "Truck": the camera and controls are there, not here
 	Quiet = true, -- nothing fired or thrown since deploying: spawn protection still holds
+	Fighter = "Rifle",
+	Kit = "Drone", -- the gadget, into Config.Gadgets
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -185,7 +187,7 @@ end
 -- The wounded teammate a medic is looking at, close enough to treat.
 function Gun.patient(): Model?
 	local cam, slot = workspace.CurrentCamera, Gun.Slots[1]
-	if not (Gun.Alive and cam and slot and Config.Fighters[slot.Id].Heals and Gun.Bandages > 0) then
+	if not (Gun.Alive and cam and slot and Config.Fighters[Gun.Fighter].Heals and Gun.Bandages > 0) then
 		return nil
 	end
 	for _, m in field:GetChildren() do
@@ -343,7 +345,7 @@ local controls: { [string]: (boolean) -> () } = {
 }
 function controls.Gadget(down)
 	local cam, slot = workspace.CurrentCamera, Gun.Slots[1]
-	if down and cam and slot and Gun.Alive and not Gun.Busy and Config.Fighters[slot.Id].Gadget and Gun.Gadget > 0 then
+	if down and cam and slot and Gun.Alive and not Gun.Busy and Gun.Gadget > 0 then
 		Gun.Quiet = false
 		combat:FireServer("Gadget", cam.CFrame.LookVector.Unit)
 	end
@@ -456,7 +458,7 @@ local function update(dt: number)
 		held.Sprint = false
 	end
 	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants then -1 else Config.Move.StaminaBack), 0, 1)
-	h.WalkSpeed = (if wants then Config.Move.Run elseif crouched then Config.Move.Crouch else Config.Move.Walk) * w.Weight * (1 - 0.35 * Gun.Aim)
+	h.WalkSpeed = (if wants then Config.Move.Run elseif crouched then Config.Move.Crouch else Config.Move.Walk) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim)
 	sprinting += ((if wants and speed > 4 then 1 else 0) - sprinting) * math.min(1, dt * 8)
 
 	-- sights
@@ -559,13 +561,13 @@ function Gun.fly(what: string?)
 end
 
 function Gun.fill()
-	local kit = Config.Fighters[Gun.Slots[1].Id]
+	local kit = Config.Fighters[Gun.Fighter]
 	for _, s in Gun.Slots do
 		local w = Config.Weapons[s.Id]
 		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
 	end
-	Gun.Frags, Gun.Bandages = kit.Frags, kit.Bandages
-	Gun.Gadget = if kit.Gadget then Config.Gadgets[kit.Gadget].Count else 0
+	local gadget = Config.Gadgets[Gun.Kit]
+	Gun.Frags, Gun.Bandages, Gun.Gadget = kit.Frags + (gadget.Frags or 0), kit.Bandages, gadget.Count
 end
 
 local function stop()
@@ -584,7 +586,8 @@ local function start(model: Model)
 		return
 	end
 	character, humanoid = model, h
-	Gun.Slots = { { Id = (model:GetAttribute("Fighter") :: string?) or "Rifle", Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } }
+	Gun.Fighter, Gun.Kit = (model:GetAttribute("Fighter") :: string?) or "Rifle", (model:GetAttribute("Kit") :: string?) or "Drone"
+	Gun.Slots = { { Id = (model:GetAttribute("Main") :: string?) or Gun.Fighter, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } }
 	Gun.fill()
 	Gun.Slot, Gun.Stamina, Gun.Flying, Gun.Quiet = 1, 1, nil, true
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0

@@ -195,7 +195,7 @@ function Bots.run(unit: Unit)
 			slot.Spare = math.max(slot.Spare, w.Mag) -- bots don't run dry
 			Combat.reload(unit)
 		end
-		local armour = if rocketAt < os.clock() and Config.Fighters[unit.Slots[1].Id].Gadget == "Launcher" then Tanks.target(unit) else nil
+		local armour = if rocketAt < os.clock() and unit.Setup.Gadget == "Launcher" then Tanks.target(unit) else nil
 		if armour then
 			rocketAt = os.clock() + 14 + math.random() * 10
 			local to = armour.Position - unit.Head.Position

@@ -310,15 +310,15 @@ end
 
 -- The five things you carry, the gun in your hands drawn large.
 local function carry()
-	local gadget = Config.Fighters[Gun.Slots[1].Id].Gadget
+	local gadget = Config.Gadgets[Gun.Kit]
 	for i, row in rows do
 		local slot = Gun.Slots[i]
 		local held = i == Gun.Slot
 		local count = if slot then nil elseif i == 3 then Gun.Frags elseif i == 4 then Gun.Bandages else Gun.Gadget
-		row.Frame.Visible = i < 5 or gadget ~= nil
+		row.Frame.Visible = i < 5 or gadget.Count > 0
 		row.Frame.Size = UDim2.new(1, 0, 0, if held then 78 else 30)
 		row.Edge.Color = if held then teamColor(World.side()) else C.Line
-		row.Name.Text = string.upper(if slot then Config.Weapons[slot.Id].Name elseif i == 3 then "Grenade" elseif i == 4 then "Bandage" elseif gadget then Config.Gadgets[gadget].Name else "")
+		row.Name.Text = string.upper(if slot then Config.Weapons[slot.Id].Name elseif i == 3 then "Grenade" elseif i == 4 then "Bandage" else gadget.Name)
 		row.Name.Position = if held then UDim2.new(0, 8, 1, -4) else UDim2.new(0, 29, 1, -7)
 		row.Name.TextTransparency = if count == 0 then 0.6 else 0
 		row.Count.Text = if count then tostring(count) else ""
@@ -491,7 +491,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if slot and w then
 		carry()
 		fireEdge.BackgroundColor3 = teamColor(side)
-		mode.Text = if w.Auto then "AUTO" elseif slot.Id == "Sniper" then "BOLT" elseif slot.Id == "Shotgun" then "PUMP" else "SEMI"
+		mode.Text = if w.Auto then "AUTO" else w.Works or "SEMI"
 		mag.Text = if Gun.Busy and Gun.Busy.Kind == "Reload" then "--" else tostring(slot.Mag)
 		mag.TextColor3 = if slot.Mag <= w.Mag * 0.2 then C.Bad else C.Text
 		spare.Text = "/ " .. slot.Spare

@@ -12,4 +12,11 @@ function Models.soldier(team: string, weapon: string): Model?
 	return if model and model:IsA("Model") then model else nil
 end
 
+-- Second guns are only offered once their model is in the place.
+function Models.hasGun(id: string): boolean
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local guns = assets and assets:FindFirstChild("Guns")
+	return guns ~= nil and guns:FindFirstChild(id) ~= nil
+end
+
 return Models

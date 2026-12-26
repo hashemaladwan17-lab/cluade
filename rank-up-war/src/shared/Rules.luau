@@ -18,6 +18,18 @@ function Rules.damage(w: any, distance: number, part: number): number
 	return (w.Damage + (w.MinDamage - w.Damage) * t) * part
 end
 
+-- What a fighter goes out with: the saved choice where it is allowed, his own kit where it isn't.
+function Rules.setup(config: any, fighter: string, saved: any, level: number, exists: (string) -> boolean): any
+	local f = config.Fighters[fighter]
+	local s = if type(saved) == "table" then saved else {}
+	local gun = if table.find(f.Guns, s.Gun) and level >= config.Weapons[s.Gun].Level and exists(s.Gun) then s.Gun else fighter
+	return {
+		Gun = gun,
+		Gadget = if type(s.Gadget) == "string" and config.Gadgets[s.Gadget] then s.Gadget else f.Gadget,
+		Vest = if type(s.Vest) == "string" and config.Vests[s.Vest] then s.Vest else "Standard",
+	}
+end
+
 -- "Head" | "Torso" | "Limb" for an R15 part name.
 function Rules.zone(partName: string): string
 	if partName == "Head" then

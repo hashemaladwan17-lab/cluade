@@ -100,9 +100,21 @@ for _, id in Config.ModeOrder do
 	ok(Config.Modes[id].CaptureTime > 0 and Config.Modes[id].Text, id .. " is a complete mode")
 end
 for id, f in Config.Fighters do
-	ok(not f.Gadget or Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
+	ok(Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
+	ok(f.Guns[1] == id, id .. " starts with his own gun")
+	for _, gun in f.Guns do
+		ok(Config.Weapons[gun] and Config.Weapons[gun].Class == Config.Weapons[id].Class, gun .. " belongs to " .. id)
+	end
 end
 ok(Config.Revive.Time < Config.Match.RespawnTime, "a revive beats waiting to respawn")
+
+local function yes() return true end
+local setup = Rules.setup(Config, "Rifle", { Gun = "Battle", Gadget = "Radio", Vest = "Heavy" }, 3, yes)
+ok(setup.Gun == "Battle" and setup.Gadget == "Radio" and setup.Vest == "Heavy", "a saved loadout is used")
+eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 2, yes).Gun, "Rifle", "not before its level")
+eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 9, function() return false end).Gun, "Rifle", "not without its model")
+eq(Rules.setup(Config, "Rifle", { Gun = "Sniper", Gadget = 5, Vest = "Gold" }, 99, yes).Gun, "Rifle", "not another fighter's gun")
+eq(Rules.setup(Config, "Smg", "junk", 1, yes).Vest, "Standard", "junk falls back")
 
 for day = 20000, 20400 do
 	local a = Rules.dailyPick(Config.Quests, day, 3)
@@ -118,7 +130,9 @@ skinOk(Config.VipSkin)
 for id in Config.Skins do ok(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") end
 for _, id in Config.PrimaryOrder do ok(Config.Fighters[id], id .. " has no fighter") end
 for id, w in Config.Weapons do
-	ok(id == "Pistol" or id == "Heavy" or table.find(Config.PrimaryOrder, id), id .. " not in PrimaryOrder")
+	local carried = id == "Pistol" or id == "Heavy"
+	for _, f in Config.Fighters do carried = carried or table.find(f.Guns, id) ~= nil end
+	ok(carried, id .. " is carried by nobody")
 	ok(Config.Sounds[w.Sound], id .. " sound")
 end
 

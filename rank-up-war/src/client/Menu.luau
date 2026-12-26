@@ -233,31 +233,72 @@ local function updateMap()
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
 
-function pages.DEPLOYMENT()
-	local mode = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string]
-	rulesText.Text = mode.Name .. "\n\n" .. mode.Text
-	for _, child in kitCard:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-	local fighter = Config.Fighters[state.Primary]
-	put(kitCard, string.upper(Config.Weapons[state.Primary].Class), 20, 12, 8, { FontFace = Ui.Head })
-	put(kitCard, Config.Weapons[state.Primary].Name, 13, 12, 34, { TextColor3 = C.Sub })
-	Ui.gun(kitCard, state.Primary, state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
-	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags, fighter.Bandages) .. (if fighter.Gadget then "\n" .. Config.Gadgets[fighter.Gadget].Name .. " " .. Config.Gadgets[fighter.Gadget].Count else ""), 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
-	Ui.button(kitCard, "CHANGE FIGHTER", UDim2.new(1, -24, 0, 30), false, function()
-		Menu.go("FIGHTERS")
-	end).Position = UDim2.fromOffset(12, 180)
-	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint          C  crouch\nR  reload              Q  switch gun\nG  grenade          H  bandage\nM  map                Tab  soldiers\nE  revive, resupply, enter a tank\nT  your fighter's gadget\nV  mark a spot for your squad", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
-	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads, green for your squad. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+local function setup(): Config.Setup
+	return Rules.setup(Config, state.Primary, state.Setups and state.Setups[state.Primary], (Rules.level(state.Xp)), Models.hasGun)
 end
 
+-- One gun with bars, each compared with the gun you carry: green is what you would gain, red what you'd lose.
+local STATS: { { Name: string, Of: (Config.Weapon) -> number } } = {
+	{ Name = "DAMAGE", Of = function(w) return math.min(1, w.Damage * w.Pellets / 110) end },
+	{ Name = "RANGE", Of = function(w) return math.min(1, w.Range / 600) end },
+	{ Name = "RATE OF FIRE", Of = function(w) return math.min(1, w.Rpm / 850) end },
+	{ Name = "CONTROL", Of = function(w) return math.clamp(1 - w.Kick / 5, 0.05, 1) end },
+	{ Name = "HANDLING", Of = function(w) return math.clamp(1 - (w.AimTime - 0.12) / 0.36, 0.05, 1) end },
+	{ Name = "MOVEMENT", Of = function(w) return math.clamp((w.Weight - 0.7) / 0.36, 0.05, 1) end },
+}
+local function gunCard(parent: Instance, id: string, using: string, level: number)
+	local w, now = Config.Weapons[id], Config.Weapons[using]
+	local c = card(parent, id == using)
+	put(c, w.Name, 18, 12, 8, { FontFace = Ui.Head })
+	put(c, ("%d rounds, %s"):format(w.Mag, if w.Auto then "automatic" elseif w.Works == "BOLT" then "bolt action" elseif w.Works == "PUMP" then "pump action" else "semi-automatic"), 13, 12, 32, { TextColor3 = C.Sub })
+	Ui.gun(c, id, state.Skin, UDim2.fromOffset(250, 90), UDim2.fromOffset(6, 48))
+	for i, stat in STATS do
+		local y = 14 + (i - 1) * 22
+		put(c, stat.Name, 11, 270, y - 3, { Size = UDim2.fromOffset(96, 15), TextColor3 = C.Sub })
+		local a, b = stat.Of(w), stat.Of(now)
+		local bar = Ui.new("Frame", { Size = UDim2.fromOffset(180, 5), Position = UDim2.fromOffset(370, y + 2), BackgroundColor3 = C.Line, Parent = c })
+		Ui.new("Frame", { Size = UDim2.fromScale(math.min(a, b), 1), Parent = bar })
+		if a ~= b then
+			Ui.new("Frame", { Size = UDim2.fromScale(math.abs(a - b), 1), Position = UDim2.fromScale(math.min(a, b), 0), BackgroundColor3 = if a > b then C.Good else C.Bad, Parent = bar })
+		end
+	end
+	if id == using then
+		status(c, "Carried", C.Accent)
+	elseif level >= w.Level then
+		footer(c, "CARRY", false, function()
+			action:FireServer("Setup", { Gun = id })
+		end)
+	else
+		status(c, "Issued at level " .. w.Level)
+	end
+end
+local function choices(parent: Instance, title: string, part: string, order: { string }, using: string, text: (string) -> (string, string))
+	local c = card(parent)
+	put(c, title, 14, 12, 8, { FontFace = Ui.Head })
+	for i, id in order do
+		local name, note = text(id)
+		local b = Ui.button(c, "", UDim2.new(1, -20, 0, 34), false, function()
+			World.sound("Click")
+			action:FireServer("Setup", { [part] = id })
+		end)
+		b.Position = UDim2.fromOffset(10, 34 + (i - 1) * 40)
+		Ui.text(b, name, 14, { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), FontFace = Ui.Head, TextColor3 = if id == using then C.Good else C.Text })
+		Ui.text(b, note, 13, { Position = UDim2.fromOffset(180, 0), Size = UDim2.new(1, -190, 1, 0), TextXAlignment = X.Right, TextColor3 = C.Sub })
+		if id == using then
+			(b:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = C.Good
+		end
+	end
+end
+local GADGET_TEXT = {
+	Drone = "Fly it into a target, one a life",
+	Launcher = "Two rockets, for tanks and trucks",
+	Radio = "Two artillery strikes where you look",
+	Frags = "Two more hand grenades",
+}
 local function skinCard(parent: Instance, id: string)
 	local skin = Config.Skins[id]
 	local c = card(parent, state.Skin == id)
-	Ui.gun(c, state.Primary, id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
+	Ui.gun(c, setup().Gun, id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
 	put(c, skin.Name, 15, 12, 92, { FontFace = Ui.Head })
 	if state.Skin == id then
 		status(c, "In use", C.Accent)
@@ -276,6 +317,57 @@ local function skinCard(parent: Instance, id: string)
 	end
 end
 
+function pages.LOADOUT()
+	local level, kit = Rules.level(state.Xp), setup()
+	section(string.upper(Config.Weapons[state.Primary].Class) .. "'S LOADOUT, KEPT FOR EVERY DEPLOYMENT AS THIS FIGHTER")
+	local g = grid(574, 206)
+	for _, id in Config.Fighters[state.Primary].Guns do
+		if id == state.Primary or Models.hasGun(id) then
+			gunCard(g, id, kit.Gun, level)
+		end
+	end
+	choices(g, "GADGET, KEY T", "Gadget", Config.GadgetOrder, kit.Gadget, function(id)
+		return Config.Gadgets[id].Name, (GADGET_TEXT :: any)[id]
+	end)
+	choices(g, "VEST", "Vest", Config.VestOrder, kit.Vest, function(id)
+		local v = Config.Vests[id]
+		local armour, speed = math.round((1 - v.Torso) * 100), math.round((v.Speed - 1) * 100)
+		return v.Name, if armour == 0 then "Neither slows nor exposes you" else ("Body hits %+d%%, speed %+d%%"):format(-armour, speed)
+	end)
+	section("FINISHES YOU OWN")
+	local s = grid(176, 164)
+	for _, id in Config.SkinOrder do
+		if state.Owned[id] then
+			skinCard(s, id)
+		end
+	end
+end
+
+function pages.DEPLOYMENT()
+	local mode = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string]
+	rulesText.Text = mode.Name .. "\n\n" .. mode.Text
+	for _, child in kitCard:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local fighter, kit = Config.Fighters[state.Primary], setup()
+	local gadget = Config.Gadgets[kit.Gadget]
+	put(kitCard, string.upper(Config.Weapons[state.Primary].Class), 20, 12, 8, { FontFace = Ui.Head })
+	put(kitCard, Config.Weapons[kit.Gun].Name, 13, 12, 34, { TextColor3 = C.Sub })
+	Ui.gun(kitCard, kit.Gun, state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
+	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags + (gadget.Frags or 0), fighter.Bandages) .. "\n" .. (if gadget.Count > 0 then gadget.Name .. " " .. gadget.Count .. "     " else "") .. Config.Vests[kit.Vest].Name, 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
+	Ui.button(kitCard, "FIGHTER", UDim2.fromOffset(104, 30), false, function()
+		Menu.go("FIGHTERS")
+	end).Position = UDim2.fromOffset(12, 180)
+	Ui.button(kitCard, "LOADOUT", UDim2.fromOffset(104, 30), false, function()
+		Menu.go("LOADOUT")
+	end).Position = UDim2.fromOffset(124, 180)
+	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
+	put(kitCard, "Shift  sprint          C  crouch\nR  reload              Q  switch gun\nG  grenade          H  bandage\nM  map                Tab  soldiers\nE  revive, resupply, enter a tank\nT  your fighter's gadget\nV  mark a spot for your squad", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads, green for your squad. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+end
+
 function pages.FIGHTERS()
 	local level = Rules.level(state.Xp)
 	section("CHOOSE YOUR FIGHTER FOR THE NEXT DEPLOYMENT")
@@ -288,9 +380,11 @@ function pages.FIGHTERS()
 		put(c, string.upper(w.Class), 20, 140, 10, { FontFace = Ui.Head })
 		put(c, f.Text, 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
 		Ui.gun(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(260, 66), UDim2.fromOffset(136, 86))
-		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. (if f.Gadget then "\n" .. Config.Gadgets[f.Gadget].Name else ""), 13, 430, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
+		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. "\n" .. Config.Gadgets[f.Gadget].Name, 13, 430, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
 		if state.Primary == id then
-			status(c, "Selected", C.Accent)
+			footer(c, "SELECTED, OPEN LOADOUT", false, function()
+				Menu.go("LOADOUT")
+			end)
 		elseif open then
 			footer(c, "SELECT", false, function()
 				action:FireServer("Primary", id)
@@ -303,13 +397,6 @@ function pages.FIGHTERS()
 				o.Position += UDim2.fromOffset(130, 0)
 				o.Size -= UDim2.fromOffset(130, 0)
 			end
-		end
-	end
-	section("FINISHES YOU OWN")
-	local s = grid(176, 164)
-	for _, id in Config.SkinOrder do
-		if state.Owned[id] then
-			skinCard(s, id)
 		end
 	end
 end
@@ -447,7 +534,7 @@ function pages.CAMPAIGN()
 end
 
 ----------------------------------------------------------------------------------------------------
-local TABS = { "DEPLOYMENT", "FIGHTERS", "STORE", "REWARDS", "CAMPAIGN" }
+local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "STORE", "REWARDS", "CAMPAIGN" }
 local render: () -> ()
 local tabs: { [string]: TextButton } = {}
 function Menu.go(name: string)
@@ -457,7 +544,7 @@ function Menu.go(name: string)
 	render()
 end
 for i, name in TABS do
-	local b = Ui.new("TextButton", { Text = name, TextSize = 14, FontFace = Ui.Head, Size = UDim2.fromOffset(108, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
+	local b = Ui.new("TextButton", { Text = name, TextSize = 14, FontFace = Ui.Head, Size = UDim2.fromOffset(94, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
 	b.Activated:Connect(function()
 		Menu.go(name)
 	end)

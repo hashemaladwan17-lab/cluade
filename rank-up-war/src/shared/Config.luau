@@ -28,7 +28,9 @@ export type Weapon = {
 	Length: number, -- overall length in studs
 	Sound: string,
 	Pitch: number,
+	Works: string?, -- "BOLT" or "PUMP", where SEMI is not the word
 }
+export type Setup = { Gun: string, Gadget: string, Vest: string }
 export type Skin = { Name: string, Price: number, Tint: Color3 }
 export type Reward = { Coins: number?, Skin: string? }
 
@@ -113,7 +115,15 @@ Config.Gadgets = {
 	Launcher = { Name = "Rocket", Count = 2 },
 	Drone = { Name = "FPV drone", Count = 1 },
 	Radio = { Name = "Artillery call", Count = 2 },
-} :: { [string]: { Name: string, Count: number } }
+	Frags = { Name = "Extra grenades", Count = 0, Frags = 2 },
+} :: { [string]: { Name: string, Count: number, Frags: number? } }
+Config.GadgetOrder = { "Drone", "Launcher", "Radio", "Frags" }
+Config.Vests = { -- Torso: how much of a body hit gets through. Speed: on foot
+	Light = { Name = "Light rig", Torso = 1.15, Speed = 1.06 },
+	Standard = { Name = "Plate carrier", Torso = 1, Speed = 1 },
+	Heavy = { Name = "Heavy armour", Torso = 0.78, Speed = 0.92 },
+} :: { [string]: { Name: string, Torso: number, Speed: number } }
+Config.VestOrder = { "Light", "Standard", "Heavy" }
 Config.Gravity = 35 -- real gravity at this scale, for bullets
 
 local function weapon(w: any): Weapon
@@ -122,24 +132,32 @@ end
 Config.Weapons = {
 	Rifle = weapon({ Name = "R4 Carbine", Class = "Rifleman", Level = 1, Damage = 36, MinDamage = 24, Range = 260, MaxRange = 1100, Velocity = 2700, Rpm = 720, Auto = true, Mag = 30, Spare = 5, Reload = 2.6, Pellets = 1, Spread = 3.4, AimSpread = 0.06, Kick = 0.85, Drift = 0.3, AimFov = 48, AimTime = 0.24, Weight = 1, Length = 3.1, Sound = "Rifle", Pitch = 1 }),
 	Smg = weapon({ Name = "V9 Submachine Gun", Class = "Medic", Level = 1, Damage = 27, MinDamage = 14, Range = 110, MaxRange = 500, Velocity = 1300, Rpm = 850, Auto = true, Mag = 30, Spare = 5, Reload = 2.2, Pellets = 1, Spread = 2.6, AimSpread = 0.2, Kick = 0.55, Drift = 0.28, AimFov = 54, AimTime = 0.18, Weight = 1.05, Length = 2.3, Sound = "Smg", Pitch = 1 }),
-	Shotgun = weapon({ Name = "S12 Pump", Class = "Breacher", Level = 2, Damage = 17, MinDamage = 4, Range = 40, MaxRange = 190, Velocity = 1350, Rpm = 65, Auto = false, Mag = 7, Spare = 4, Reload = 3.6, Pellets = 9, Spread = 4, AimSpread = 2.6, Kick = 4, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 1, Length = 3.4, Sound = "Shotgun", Pitch = 1 }),
+	Shotgun = weapon({ Name = "S12 Pump", Class = "Breacher", Level = 2, Damage = 17, MinDamage = 4, Range = 40, MaxRange = 190, Velocity = 1350, Rpm = 65, Auto = false, Mag = 7, Spare = 4, Reload = 3.6, Pellets = 9, Spread = 4, AimSpread = 2.6, Kick = 4, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 1, Length = 3.4, Sound = "Shotgun", Pitch = 1, Works = "PUMP" }),
 	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 4, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 26, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
 	Lmg = weapon({ Name = "MG-240", Class = "Machine Gunner", Level = 6, Damage = 40, MinDamage = 28, Range = 300, MaxRange = 1200, Velocity = 2800, Rpm = 650, Auto = true, Mag = 100, Spare = 2, Reload = 6.2, Pellets = 1, Spread = 6, AimSpread = 0.14, Kick = 0.95, Drift = 0.5, AimFov = 52, AimTime = 0.42, Weight = 0.82, Length = 4.2, Sound = "Lmg", Pitch = 1 }),
 	Heavy = weapon({ Name = "Truck gun", Class = "Vehicle", Level = 1, Damage = 46, MinDamage = 34, Range = 450, MaxRange = 1500, Velocity = 2900, Rpm = 480, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.8 }),
-	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1 }),
+	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
+	-- second guns: each trades something for what it gains
+	Battle = weapon({ Name = "B7 Battle Rifle", Class = "Rifleman", Level = 3, Damage = 50, MinDamage = 36, Range = 340, MaxRange = 1300, Velocity = 2800, Rpm = 520, Auto = true, Mag = 20, Spare = 5, Reload = 2.8, Pellets = 1, Spread = 4.2, AimSpread = 0.05, Kick = 1.5, Drift = 0.45, AimFov = 44, AimTime = 0.3, Weight = 0.96, Length = 3.5, Sound = "Rifle", Pitch = 0.88 }),
+	Compact = weapon({ Name = "K4 Compact", Class = "Medic", Level = 5, Damage = 32, MinDamage = 20, Range = 170, MaxRange = 800, Velocity = 2300, Rpm = 760, Auto = true, Mag = 30, Spare = 5, Reload = 2.4, Pellets = 1, Spread = 3, AimSpread = 0.12, Kick = 0.85, Drift = 0.4, AimFov = 52, AimTime = 0.2, Weight = 1.02, Length = 2.6, Sound = "Rifle", Pitch = 1.1 }),
+	AutoShotgun = weapon({ Name = "S8 Automatic", Class = "Breacher", Level = 7, Damage = 12, MinDamage = 3, Range = 34, MaxRange = 170, Velocity = 1350, Rpm = 200, Auto = false, Mag = 8, Spare = 4, Reload = 3.2, Pellets = 9, Spread = 5, AimSpread = 3.4, Kick = 3, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 0.98, Length = 3.5, Sound = "Shotgun", Pitch = 1.08 }),
+	HeavyDmr = weapon({ Name = "MK-11", Class = "Marksman", Level = 9, Damage = 70, MinDamage = 54, Range = 480, MaxRange = 1500, Velocity = 2700, Rpm = 190, Auto = false, Mag = 10, Spare = 5, Reload = 3, Pellets = 1, Spread = 5.4, AimSpread = 0.02, Kick = 2.7, Drift = 0.55, AimFov = 22, AimTime = 0.36, Weight = 0.92, Length = 3.9, Sound = "Dmr", Pitch = 0.9 }),
+	LightLmg = weapon({ Name = "RP-74", Class = "Machine Gunner", Level = 11, Damage = 35, MinDamage = 24, Range = 280, MaxRange = 1100, Velocity = 2750, Rpm = 620, Auto = true, Mag = 60, Spare = 3, Reload = 3.8, Pellets = 1, Spread = 4.6, AimSpread = 0.1, Kick = 0.85, Drift = 0.42, AimFov = 48, AimTime = 0.32, Weight = 0.92, Length = 3.9, Sound = "Lmg", Pitch = 1.12 }),
+	Precision = weapon({ Name = "TR-10 Precision", Class = "Sniper", Level = 13, Damage = 76, MinDamage = 62, Range = 560, MaxRange = 1500, Velocity = 2850, Rpm = 95, Auto = false, Mag = 10, Spare = 4, Reload = 3, Pellets = 1, Spread = 7, AimSpread = 0.01, Kick = 3.4, Drift = 0.7, AimFov = 13, AimTime = 0.38, Weight = 0.94, Length = 3.8, Sound = "Sniper", Pitch = 1.1 }),
 	Pistol = weapon({ Name = "P17 Sidearm", Class = "Sidearm", Level = 1, Damage = 30, MinDamage = 15, Range = 70, MaxRange = 350, Velocity = 1250, Rpm = 380, Auto = false, Mag = 17, Spare = 3, Reload = 1.8, Pellets = 1, Spread = 2.4, AimSpread = 0.3, Kick = 1.5, Drift = 0.4, AimFov = 60, AimTime = 0.15, Weight = 1.05, Length = 0.75, Sound = "Pistol", Pitch = 1 }),
 } :: { [string]: Weapon }
 Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
 
--- Six fighters. Each is built around one weapon, so the weapon's id is also the fighter's id.
+-- Six fighters. Each is built around one weapon, so that weapon's id is also the fighter's id.
+-- Guns: what this fighter may carry, his own first. Gadget: what he brings unless you choose another.
 Config.Fighters = {
-	Rifle = { Text = "The all-rounder. Good at any range, and the one to be while you learn the ground. Carries an FPV drone: press T to fly it.", Frags = 2, Bandages = 2, Gadget = "Drone" },
-	Smg = { Text = "Keeps the squad alive. Look at a wounded teammate up close and press H to treat them.", Frags = 1, Bandages = 6, Heals = true },
-	Shotgun = { Text = "First through the door. Deadly inside houses and trenches, weak in the open. Press T to fire a rocket at a tank.", Frags = 4, Bandages = 2, Gadget = "Launcher" },
-	Dmr = { Text = "Follows the squad and picks off targets at long range, shot after shot. Look at a target and press T to call artillery on it.", Frags = 1, Bandages = 2, Gadget = "Radio" },
-	Lmg = { Text = "A hundred rounds without stopping. Slow to move, but nobody wants to cross your lane. Press T to fire a rocket at a tank.", Frags = 1, Bandages = 2, Gadget = "Launcher" },
-	Sniper = { Text = "One round, one enemy. Works alone from far away and moves after every shot. Press T to call artillery where you look.", Frags = 0, Bandages = 2, Gadget = "Radio" },
-} :: { [string]: { Text: string, Frags: number, Bandages: number, Heals: boolean?, Gadget: string? } }
+	Rifle = { Text = "The all-rounder. Good at any range, and the one to be while you learn the ground. Carries an FPV drone: press T to fly it.", Frags = 2, Bandages = 2, Gadget = "Drone", Guns = { "Rifle", "Battle" } },
+	Smg = { Text = "Keeps the squad alive. Look at a wounded teammate up close and press H to treat them.", Frags = 1, Bandages = 6, Heals = true, Gadget = "Frags", Guns = { "Smg", "Compact" } },
+	Shotgun = { Text = "First through the door. Deadly inside houses and trenches, weak in the open. Press T to fire a rocket at a tank.", Frags = 4, Bandages = 2, Gadget = "Launcher", Guns = { "Shotgun", "AutoShotgun" } },
+	Dmr = { Text = "Follows the squad and picks off targets at long range, shot after shot. Look at a target and press T to call artillery on it.", Frags = 1, Bandages = 2, Gadget = "Radio", Guns = { "Dmr", "HeavyDmr" } },
+	Lmg = { Text = "A hundred rounds without stopping. Slow to move, but nobody wants to cross your lane. Press T to fire a rocket at a tank.", Frags = 1, Bandages = 2, Gadget = "Launcher", Guns = { "Lmg", "LightLmg" } },
+	Sniper = { Text = "One round, one enemy. Works alone from far away and moves after every shot. Press T to call artillery where you look.", Frags = 0, Bandages = 2, Gadget = "Radio", Guns = { "Sniper", "Precision" } },
+} :: { [string]: { Text: string, Frags: number, Bandages: number, Heals: boolean?, Gadget: string, Guns: { string } } }
 Config.Treat = { Reach = 10, Heal = 60, Time = 2 } -- a medic helping someone else
 
 -- Finishes tint the whole gun. Muted, real-world paint jobs only.

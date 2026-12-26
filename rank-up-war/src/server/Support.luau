@@ -444,7 +444,7 @@ function Combat.requests.Gadget(unit, player, dir)
 	if not Rules.finite(dir) or math.abs(dir.Magnitude - 1) > 0.01 or unit.Gadget <= 0 or os.clock() < unit.BusyUntil then
 		return
 	end
-	local kind = Config.Fighters[unit.Slots[1].Id].Gadget
+	local kind = unit.Setup.Gadget
 	if kind == "Drone" then
 		launch(unit, player, dir)
 	elseif kind == "Launcher" then

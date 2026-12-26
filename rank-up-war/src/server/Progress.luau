@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Models = require(ReplicatedStorage.War.Models)
 local Net = require(script.Parent.Net)
 local Profile = require(script.Parent.Profile)
 
@@ -32,6 +33,10 @@ local function price(skinId: string): number
 		return Rules.salePrice(p)
 	end
 	return p
+end
+
+function Progress.setup(d: Profile.Data): Config.Setup
+	return Rules.setup(Config, d.Primary, d.Setups[d.Primary], Rules.level(d.Xp), Models.hasGun)
 end
 
 function Progress.push(player: Player)
@@ -205,9 +210,22 @@ function actions.Equip(_, d, id)
 end
 function actions.Primary(_, d, id)
 	local w = type(id) == "string" and Config.Weapons[id]
-	if w and id ~= "Pistol" and Rules.level(d.Xp) >= w.Level then
+	if w and Config.Fighters[id] and Rules.level(d.Xp) >= w.Level then
 		d.Primary = id
 	end
+end
+-- One change to the chosen fighter's kit: { Gun = id } or { Gadget = id } or { Vest = id }.
+function actions.Setup(_, d, change)
+	if type(change) ~= "table" then
+		return
+	end
+	local want: any = table.clone(Progress.setup(d))
+	for _, part in { "Gun", "Gadget", "Vest" } do
+		if type(change[part]) == "string" then
+			want[part] = change[part]
+		end
+	end
+	d.Setups[d.Primary] = Rules.setup(Config, d.Primary, want, Rules.level(d.Xp), Models.hasGun)
 end
 function actions.Daily(player, d)
 	local day = today()

@@ -8,6 +8,7 @@ local Rules = require(ReplicatedStorage.War.Rules)
 local Bots = require(script.Parent.Bots)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
+local Profile = require(script.Parent.Profile)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
@@ -179,7 +180,8 @@ local function deploy(player: Player, where: unknown)
 		if old then
 			Support.tooLate(old)
 		end
-		Soldiers.spawn(player.Name, team, player, (player:GetAttribute("Primary") :: string?) or "Rifle", spot, squadOf(player))
+		local saved = Profile.get(player)
+		Soldiers.spawn(player.Name, team, player, if saved then saved.Primary else "Rifle", spot, squadOf(player), if saved then Progress.setup(saved) else nil)
 		Progress.funnel(player, 2, "Deployed")
 	end
 end
@@ -277,12 +279,12 @@ local function back(unit: Unit, at: CFrame): Unit?
 		end
 		p.ReplicationFocus = nil
 		readyAt[p] = 0
-		return Soldiers.spawn(p.Name, unit.Team, p, unit.Slots[1].Id, at, unit.Squad)
+		return Soldiers.spawn(p.Name, unit.Team, p, unit.Fighter, at, unit.Squad, unit.Setup)
 	end
 	local seats = botSeats[unit.Team]
 	for i, seat in seats do
 		if seat == unit or type(seat) == "number" then
-			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Slots[1].Id, at, unit.Squad)
+			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup)
 			seats[i] = fresh
 			task.spawn(Bots.run, fresh)
 			return fresh
