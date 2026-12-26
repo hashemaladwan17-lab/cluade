@@ -124,6 +124,9 @@ Config.Vests = { -- Torso: how much of a body hit gets through. Speed: on foot
 	Heavy = { Name = "Heavy armour", Torso = 0.78, Speed = 0.92 },
 } :: { [string]: { Name: string, Torso: number, Speed: number } }
 Config.VestOrder = { "Light", "Standard", "Heavy" }
+-- Looking and aiming. Steady: the share of the recoil the shoulder takes once the sights are up. Breath: how far
+-- the sights wander, degrees. Focus: Shift with the sights up holds your breath and narrows the view to this share.
+Config.Aim = { Fov = 74, Steady = 0.6, Breath = 0.25, Focus = 0.72 }
 Config.Gravity = 35 -- real gravity at this scale, for bullets
 
 local function weapon(w: any): Weapon

@@ -46,6 +46,18 @@ end
 for i = 1, 4 do -- holdover marks
 	Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5 + i * 0.05), Size = UDim2.fromOffset(16 - i * 2, 1), BackgroundColor3 = Color3.new(), Parent = glass })
 end
+for _, l in { { 0.5, 0.11 }, { 0.5, 0.89 }, { 0.11, 0.5 }, { 0.89, 0.5 } } do -- thick posts lead the eye in
+	local tall = l[1] == 0.5
+	Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(l[1], l[2]), Size = if tall then UDim2.new(0, 5, 0.22, 0) else UDim2.new(0.22, 0, 0, 5), BackgroundColor3 = Color3.new(), Parent = glass })
+end
+-- A lit dot marks where the round goes: alone in a scope, inside a ring in a red-dot sight.
+local RED = Color3.fromRGB(255, 52, 36)
+local function lit(parent: Instance): Frame
+	return Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = RED, BorderSizePixel = 0, Parent = parent }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+end
+lit(glass)
+local reticle = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.03, 0.03), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1, Visible = false, Parent = field2d }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.new("UIStroke", { Color = RED, Thickness = 1.5, Transparency = 0.25 }) })
+lit(reticle)
 
 ----------------------------------------------------------------------------------------------------
 -- Top: tickets, clock, the sectors, a compass, and what is happening to the ground you stand on
@@ -153,11 +165,11 @@ end
 local friend = Ui.text(field2d, "", 14, { Size = UDim2.fromOffset(200, 18), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), TextXAlignment = X.Center, TextColor3 = Color3.fromRGB(150, 176, 196) })
 local tick = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Rotation = 45, Visible = false, Parent = field2d })
 for _, p in { { 0.5, 0, 0 }, { 0.5, 1, 1 }, { 0, 0.5, 2 }, { 1, 0.5, 3 } } do
-	Ui.new("Frame", { AnchorPoint = V2(p[1], p[2]), Position = UDim2.fromScale(p[1], p[2]), Size = if p[3] < 2 then UDim2.fromOffset(1, 6) else UDim2.fromOffset(6, 1), BackgroundColor3 = C.Text, Parent = tick })
+	Ui.new("Frame", { AnchorPoint = V2(p[1], p[2]), Position = UDim2.fromScale(p[1], p[2]), Size = if p[3] < 2 then UDim2.fromOffset(2, 7) else UDim2.fromOffset(7, 2), BackgroundColor3 = C.Text, Parent = tick })
 end
 local tickUntil = 0
 function Hud.struck(info: any)
-	tickUntil = os.clock() + (if info.Kill then 0.32 else 0.12)
+	tickUntil = os.clock() + (if info.Kill then 0.4 else 0.2)
 	for _, f in tick:GetChildren() do
 		if f:IsA("Frame") then
 			f.BackgroundColor3 = if info.Kill then Color3.fromRGB(196, 84, 68) else C.Text
@@ -355,7 +367,7 @@ RunService.RenderStepped:Connect(function(dt)
 	for _, w in wounds do
 		w.BackgroundTransparency = 1 - math.clamp((1 - health) * 0.6 + pain * 0.45, 0, 0.9)
 	end
-	scope.Visible = Gun.Scoped
+	scope.Visible, reticle.Visible = Gun.Scoped, Gun.Dot
 	tick.Visible = os.clock() < tickUntil
 
 	-- the score

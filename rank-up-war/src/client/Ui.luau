@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.War.Config)
+local Sights = require(script.Parent.Sights)
 local rgb = Color3.fromRGB
 
 local Ui = {}
@@ -136,10 +137,8 @@ end
 
 -- A gun seen from its left side.
 function Ui.gun(parent: Instance, weaponId: string, skinId: string, size: UDim2, pos: UDim2): ViewportFrame?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local guns = assets and assets:FindFirstChild("Guns")
-	local source = guns and guns:FindFirstChild(weaponId)
-	if not (source and source:IsA("Model")) then
+	local source = Sights.gun(weaponId)
+	if not source then
 		return nil
 	end
 	local vf = Ui.new("ViewportFrame", { Size = size, Position = pos, BackgroundTransparency = 1, Ambient = rgb(150, 150, 146), LightColor = rgb(255, 246, 230), LightDirection = Vector3.new(-1, -1.4, -0.4), Parent = parent })

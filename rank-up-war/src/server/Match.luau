@@ -114,18 +114,26 @@ local function spawnPoint(team: string): CFrame
 	return CFrame.lookAt(best, Vector3.new(here.X, best.Y, here.Z))
 end
 
--- Level ground behind the lines with room for a tank.
+-- The road behind the lines, where there is room for a tank: across country it could start in a trench.
 local solid = OverlapParams.new()
 solid.FilterDescendantsInstances = { workspace.Terrain }
+local function roadPoint(team: string): CFrame
+	local near, goal = spawnPoint(team).Position, Tanks.objective
+	local x, z = Rules.byRoad(Config.Road, near.X, near.Z, near.X, near.Z, 0)
+	local toX, toZ = Rules.byRoad(Config.Road, x, z, goal.X, goal.Z, 20)
+	local hit = workspace:Raycast(Vector3.new(x, 220, z), Vector3.new(0, -400, 0), Combat.Cover)
+	local at = Vector3.new(x, if hit then hit.Position.Y else near.Y - 4, z)
+	return CFrame.lookAt(at, Vector3.new(toX, at.Y, toZ))
+end
 Tanks.place = function(team: string): CFrame
-	local at = spawnPoint(team)
+	local at = roadPoint(team)
 	for _ = 1, 30 do
-		if #workspace:GetPartBoundsInBox(at + Vector3.new(0, 1.5, 0), Vector3.new(16, 8, 28), solid) == 0 then
+		if #workspace:GetPartBoundsInBox(at + Vector3.new(0, 5.5, 0), Vector3.new(16, 8, 28), solid) == 0 then
 			break
 		end
-		at = spawnPoint(team)
+		at = roadPoint(team)
 	end
-	return at - Vector3.new(0, 4, 0)
+	return at
 end
 
 local function squadOf(player: Player): number

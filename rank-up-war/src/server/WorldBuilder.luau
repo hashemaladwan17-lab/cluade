@@ -176,6 +176,8 @@ end
 local BUNKERS = { { -462, -40 }, { -470, -84 }, { -190, -4 }, { -166, -92 }, { -372, 128 } } -- slits face the centre (+X)
 -- Bombed-out apartment blocks around the village (solid: cover and skyline, not rooms)
 local RUINS = { { Name = "Ruin1", X = 4, Z = -160, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -80, Z = -222, Yaw = math.pi / 2 }, { Name = "Ruin4", X = -20, Z = 252, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
+-- Their two windowless end walls: how far out, window spacing, floors.
+local BLANK: { [string]: { number } } = { Ruin1 = { 50, 10.5, 4 }, Ruin2 = { 29.4, 7.5, 2 }, Ruin3 = { 36.7, 10.5, 4 } }
 local MAIN_ROAD = table.move(Config.Road, 1, (#Config.Road + 1) // 2, 1, {}) -- the west half; everything here is mirrored
 local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -60, -120 }, { -12, -20 } }
 local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 60, 300 } }
@@ -314,6 +316,7 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, 
 	if ghost then
 		p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
 	end
+	p.CastShadow = not ghost and size.X * size.Y * size.Z > 1.5 -- nobody misses the shadow of a bolt
 	p.Parent = parent
 	return p
 end
@@ -699,7 +702,21 @@ local function furnish()
 	h(-96, -84, 0, 24, 16, 1, 0.75)
 	for _, r in RUINS do
 		both(r.X, r.Z, r.Yaw, function(x, z, yaw)
-			place("Buildings", r.Name, x, z, yaw, 1, 2)
+			local blank = place("Buildings", r.Name, x, z, yaw, 1, 2) and BLANK[r.Name]
+			if not blank then
+				return
+			end
+			for _, turn in { 0, pi } do
+				local face = onGround(x, z, yaw) * CFrame.Angles(0, turn, 0) * CF(0, -6, blank[1])
+				for floor = 1, blank[3] do
+					for i = 1, 4 do
+						local at = face * CF((i - 2.5) * blank[2], floor * 11, 0)
+						local bricked = (i * 3 + floor * 2 + blank[3]) % 5 == 0
+						part(root, V(4.6, 7, 0.8), at, rgb(150, 146, 136), M.Concrete, true)
+						part(root, V(3.6, 6, 1), at, if bricked then BRICK[1] else rgb(20, 21, 22), if bricked then M.Brick else M.SmoothPlastic, true)
+					end
+				end
+			end
 		end)
 	end
 	-- farm on the north track, chapel hill to the south

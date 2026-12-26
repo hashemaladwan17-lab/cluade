@@ -46,6 +46,11 @@ function Rules.drop(distance: number, velocity: number, gravity: number): number
 	return 0.5 * gravity * t * t
 end
 
+-- Mouse speed for a narrowed view, so the picture moves past the sights as fast as it did before.
+function Rules.lookSpeed(fov: number, normal: number): number
+	return math.min(1, math.tan(math.rad(fov / 2)) / math.tan(math.rad(normal / 2)))
+end
+
 function Rules.blast(maxDamage: number, radius: number, distance: number): number
 	if distance >= radius then
 		return 0

@@ -69,6 +69,8 @@ rx, rz = Rules.byRoad(bend, 100, 60, 10, 0, 30)
 ok(rx == 100 and rz == 30, "and back the other way")
 rx, rz = Rules.byRoad(bend, 50, 9, 60, 9, 30)
 ok(rx == 60 and rz == 0, "and stops beside the goal")
+eq(Rules.lookSpeed(74, 74), 1, "full mouse speed from the hip")
+ok(math.abs(Rules.lookSpeed(11, 74) - 0.128) < 0.001, "a 7x scope slows the mouse sevenfold")
 eq(Rules.finite(rbx.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
 eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")
@@ -143,10 +145,14 @@ local World = load("src/server/WorldBuilder.luau", {
 })
 local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end }
 local map = World.build(rbx.Instance.new("Folder"), terrain, nil)
-local dump, parts, solid = {}, 0, {}
+local dump, parts, solid, shadows, walls = {}, 0, {}, 0, {}
 for _, q in map:GetDescendants() do
 	if q:IsA("BasePart") then
 		parts += 1
+		shadows += if q.CastShadow then 1 else 0
+		if q.CanCollide and q.Name ~= "Border" then
+			table.insert(walls, { Part = q, At = q.CFrame.Position })
+		end
 		if q.Transparency < 1 then
 			local s, c, cf = q.Size, q.Color, q.CFrame
 			table.insert(solid, { cf.Position, s.Magnitude / 2 })
@@ -214,8 +220,9 @@ for i = 2, #Config.Road do
 	for t = 0, 1, 4 / (b3 - a3).Magnitude do
 		local p = a3:Lerp(b3, t)
 		local y = World.height(p.X, p.Z)
-		for _, q in map:GetDescendants() do
-			if q:IsA("BasePart") and q.CanCollide and q.Name ~= "Border" and not crushed(q) and (q.CFrame.Position - p).Magnitude < 120 then
+		for _, w in walls do
+			local q = w.Part
+			if (w.At - p).Magnitude < 120 and not crushed(q) then
 				local size = q.Size / 2
 				local near = q.CFrame:PointToObjectSpace(v3(p.X, y + 3, p.Z))
 				local gap = v3(math.max(0, math.abs(near.X) - size.X), math.max(0, math.abs(near.Y) - size.Y), math.max(0, math.abs(near.Z) - size.Z))
@@ -235,4 +242,4 @@ if process.args[1] then
 	end
 	fs.writeFile(process.args[1], serde.encode("json", { parts = dump, grid = grid }))
 end
-print("ok", n, "checks,", parts, "parts on the battlefield")
+print("ok", n, "checks,", parts, "parts on the battlefield,", shadows, "cast shadows")

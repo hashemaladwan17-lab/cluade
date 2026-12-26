@@ -8,6 +8,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
+local Rules = require(ReplicatedStorage.War.Rules)
+local Sights = require(script.Parent.Sights)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -29,6 +31,7 @@ local Gun = {
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
+	Dot = false, -- looking through a red-dot sight: the Hud draws the dot
 	Busy = nil :: { Kind: string, From: number, To: number }?,
 }
 local held = { Fire = false, Aim = false, Sprint = false }
@@ -41,7 +44,7 @@ local humanoid: Humanoid? = nil
 -- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
 type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, L1: number, L2: number, Sign: number }
-type View = { Model: Model, Gun: Model, Grip: CFrame, Fore: CFrame, Sight: CFrame, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
+type View = { Model: Model, Gun: Model, Grip: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
 local view: View? = nil
 
 local function pointOf(model: Model, name: string): CFrame?
@@ -64,10 +67,8 @@ end
 local function buildView()
 	dropView()
 	local slot, body = Gun.Slots[Gun.Slot], character
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local guns = assets and assets:FindFirstChild("Guns")
-	local source = slot and guns and guns:FindFirstChild(slot.Id)
-	if not (body and source and source:IsA("Model")) then
+	local source = slot and Sights.gun(slot.Id)
+	if not (body and source) then
 		return
 	end
 	local holder = Instance.new("Model")
@@ -146,6 +147,7 @@ local function buildView()
 		Grip = grip,
 		Fore = pointOf(gun, "Foregrip") or grip * CF(-0.1, 0.1, -1),
 		Sight = pointOf(gun, "Sight") or grip * CF(0, 0.6, 0),
+		Optic = gun:FindFirstChild("Optic") ~= nil,
 		Muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle else nil,
 		Arms = arms,
 		Mag = if mag and mag:IsA("BasePart") then mag else nil,
@@ -252,7 +254,8 @@ local function shoot()
 	end
 	combat:FireServer("Fire", shotId, origin, dirs)
 	local muzzle = view and view.Muzzle
-	local from = if muzzle and Gun.Aim < 0.9 then muzzle.WorldPosition else origin + cam.CFrame.LookVector * 3 - cam.CFrame.UpVector * 0.2
+	-- the flash and smoke stay at the muzzle, below the line of sight; a scope hides the gun, so there it is a guess
+	local from = if muzzle and not Gun.Scoped then muzzle.WorldPosition else origin + cam.CFrame.LookVector * 3 - cam.CFrame.UpVector * 0.9
 	World.sound(w.Sound, nil, w.Pitch)
 	World.flash(from, cam.CFrame.LookVector, true)
 	local id = shotId
@@ -267,7 +270,7 @@ local function shoot()
 			end
 		end)
 	end
-	local steady = (1 - 0.3 * Gun.Aim) * (if crouched then 0.8 else 1)
+	local steady = (1 - Config.Aim.Steady * Gun.Aim) * (if crouched then 0.8 else 1)
 	push += Vector2.new((math.random() - 0.5) * 2 * w.Drift, w.Kick) * steady
 	kickVel += 3.4 + w.Kick
 end
@@ -417,7 +420,7 @@ end)
 ----------------------------------------------------------------------------------------------------
 -- Every frame
 ----------------------------------------------------------------------------------------------------
-local sway, bob, sprinting, breath = Vector2.zero, 0, 0, 0
+local sway, bob, sprinting, breath, focus = Vector2.zero, 0, 0, 0, 0
 local lastLook = CFrame.identity
 local sent, sentAt = 0, 0
 
@@ -457,7 +460,9 @@ local function update(dt: number)
 	if held.Sprint and Gun.Stamina <= 0.02 then
 		held.Sprint = false
 	end
-	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants then -1 else Config.Move.StaminaBack), 0, 1)
+	local holds = held.Sprint and held.Aim and Gun.Aim > 0.8
+	focus += ((if holds then 1 else 0) - focus) * math.min(1, dt * 9)
+	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants or holds then -1 else Config.Move.StaminaBack), 0, 1)
 	h.WalkSpeed = (if wants then Config.Move.Run elseif crouched then Config.Move.Crouch else Config.Move.Walk) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim)
 	sprinting += ((if wants and speed > 4 then 1 else 0) - sprinting) * math.min(1, dt * 8)
 
@@ -466,8 +471,12 @@ local function update(dt: number)
 	Gun.Aim = math.clamp(Gun.Aim + dt / w.AimTime * (if canAim then 1 else -1.3), 0, 1)
 	local aim = ease(Gun.Aim)
 	Gun.Scoped = w.AimFov < 30 and aim > 0.92
-	cam.FieldOfView = 74 + (w.AimFov - 74) * aim + sprinting * 3
-	UserInputService.MouseDeltaSensitivity = 1 - (1 - math.sqrt(w.AimFov / 74)) * aim
+	Gun.Dot = view ~= nil and view.Optic and aim > 0.9
+	local wide = Config.Aim.Fov
+	local fov = (wide + (w.AimFov - wide) * aim) * (1 - (1 - Config.Aim.Focus) * focus * aim)
+	local zoom = Rules.lookSpeed(fov, wide)
+	cam.FieldOfView = fov + sprinting * 3
+	UserInputService.MouseDeltaSensitivity = zoom
 
 	-- recoil turns the camera itself, then you settle most of the way back
 	local step = push * math.min(1, dt * 20)
@@ -476,8 +485,9 @@ local function update(dt: number)
 	local back = if os.clock() - lastShot > 0.09 then debt * math.min(1, dt * 6) else Vector2.zero
 	debt -= back
 	breath += dt
-	local winded = 1 + (1 - Gun.Stamina) * 2.5
-	local drift = Vector2.new(math.sin(breath * 0.9), math.sin(breath * 1.7) * 0.7) * 0.045 * dt * winded * aim * (if crouched then 0.5 else 1) * 60 / 10
+	-- the sights trace a small slow loop, no bigger on the screen through a scope than without one
+	local roam = Config.Aim.Breath * math.sqrt(zoom) * (1 + (1 - Gun.Stamina) * 1.5) * aim * (1 - focus) * (if crouched then 0.5 else 1)
+	local drift = Vector2.new(math.sin(breath * 0.9) * 0.9, math.sin(breath * 1.7) * 0.9) * roam * dt
 	local turn = step - back
 	local look = cam.CFrame * CFrame.Angles(rad(turn.Y), rad(-turn.X), 0) * CFrame.Angles(rad(drift.Y), rad(drift.X), 0)
 	if World.Shake > 0.01 then
@@ -510,10 +520,10 @@ local function update(dt: number)
 	local pistol = Gun.Slots[Gun.Slot].Id == "Pistol"
 
 	local hip = CF(if pistol then 0.34 else 0.46, if pistol then -0.62 else -0.68, if pistol then -1.55 else -1.2) * CFrame.Angles(rad(1.5), rad(3), rad(-2)) * v.Grip:Inverse()
-	local ads = CF(0, 0, if pistol then -1.7 else -1.2) * v.Sight:Inverse()
+	local ads = CF(0, 0, if pistol then -1.7 elseif v.Optic then -0.85 else -1.2) * v.Sight:Inverse()
 	local pose = hip:Lerp(ads, aim)
 	pose = CF(math.cos(bob) * 0.035 * swing, -math.abs(math.sin(bob)) * 0.04 * swing + math.sin(breath * 1.4) * 0.006, 0) * pose
-	pose = CFrame.Angles(-sway.Y * (1 - aim * 0.7), -sway.X * (1 - aim * 0.7), sway.X * 0.8) * pose
+	pose = CFrame.Angles(-sway.Y * (1 - aim * 0.9), -sway.X * (1 - aim * 0.9), sway.X * 0.8 * (1 - aim * 0.7)) * pose
 	pose = CF(0, kick * 0.02 * (1 - aim * 0.6), kick * 0.22) * CFrame.Angles(kick * 0.09 * (1 - aim * 0.7), 0, 0) * pose
 	pose = CF(-0.1 * sprinting, -0.12 * sprinting, 0.1 * sprinting) * CFrame.Angles(-0.35 * sprinting, 0.75 * sprinting, 0.15 * sprinting) * pose
 	local dip, leftTo = 0, v.Fore
@@ -553,7 +563,7 @@ RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, upda
 function Gun.fly(what: string?)
 	Gun.Flying = what
 	held.Fire, held.Aim, held.Sprint = false, false, false
-	Gun.Aim, Gun.Scoped = 0, false
+	Gun.Aim, Gun.Scoped, Gun.Dot = 0, false, false
 	UserInputService.MouseDeltaSensitivity = 1
 	if Gun.Alive then
 		bind(what == nil)
@@ -572,7 +582,7 @@ end
 
 local function stop()
 	Gun.Alive, held.Fire, held.Aim, held.Sprint, crouched = false, false, false, false, false
-	Gun.Aim, Gun.Scoped, Gun.Busy = 0, false, nil
+	Gun.Aim, Gun.Scoped, Gun.Dot, Gun.Busy = 0, false, false, nil
 	UserInputService.MouseDeltaSensitivity = 1
 	bind(false)
 	dropView()
