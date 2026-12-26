@@ -175,7 +175,7 @@ end
 
 local BUNKERS = { { -462, -20 }, { -470, -84 }, { -190, 24 }, { -166, -92 }, { -372, 128 } } -- slits face the centre (+X)
 -- Bombed-out apartment blocks around the village (solid: cover and skyline, not rooms)
-local RUINS = { { Name = "Ruin1", X = -36, Z = -158, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -100, Z = -196, Yaw = 0.3 }, { Name = "Ruin4", X = -34, Z = 162, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
+local RUINS = { { Name = "Ruin1", X = 4, Z = -160, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -80, Z = -222, Yaw = math.pi / 2 }, { Name = "Ruin4", X = -20, Z = 252, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
 local MAIN_ROAD = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
 local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -60, -120 }, { -12, -20 } }
 local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 60, 300 } }
@@ -197,8 +197,8 @@ local function shapeGround()
 	pad(-150, -300, 40) -- farm
 	pad(-440, 280, 38) -- chapel hill
 	for _, r in RUINS do
-		pad(r.X, r.Z, 46, M.Ground)
-		reserve(r.X, r.Z, 50)
+		pad(r.X, r.Z, 56, M.Ground)
+		reserve(r.X, r.Z, 64)
 	end
 	road(TRACK_N, 6, M.Mud)
 	road(TRACK_S, 6, M.Mud)
@@ -665,7 +665,7 @@ local function furnish()
 	h(-96, -84, 0, 24, 16, 1, 0.75)
 	for _, r in RUINS do
 		both(r.X, r.Z, r.Yaw, function(x, z, yaw)
-			place("Buildings", r.Name, x, z, yaw, 1, 0.6)
+			place("Buildings", r.Name, x, z, yaw, 1, 2)
 		end)
 	end
 	-- farm on the north track, chapel hill to the south
@@ -727,7 +727,7 @@ local function furnish()
 		rubble(root, onGround(x, z, yaw), 8, 24)
 	end)
 	props("Tower", { { -502, 44, 0 }, { -610, -40, 0 } })
-	for _, w in { { -122, 262, 0.2, 60 }, { -200, -230, 1.3, 48 }, { -280, -200, 0.4, 56 }, { -360, 230, 0.9, 48 }, { -420, -190, 0.1, 60 }, { -80, -190, 0.6, 44 }, { -60, 150, 0.1, 48 }, { -220, -90, 1.4, 52 }, { -300, 10, 0.2, 48 }, { -240, -20, 1.2, 40 } } do
+	for _, w in { { -122, 262, 0.2, 60 }, { -200, -230, 1.3, 48 }, { -280, -200, 0.4, 56 }, { -360, 230, 0.9, 48 }, { -420, -190, 0.1, 60 }, { -220, -90, 1.4, 52 }, { -300, 10, 0.2, 48 }, { -240, -20, 1.2, 40 } } do
 		reserve(w[1], w[2], w[4] / 2)
 		both(w[1], w[2], w[3], function(x, z, yaw)
 			fence(x, z, yaw, w[4])

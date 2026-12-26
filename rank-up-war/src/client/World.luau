@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
 
 local me = Players.LocalPlayer
@@ -246,7 +247,7 @@ for name, id in ANIM do
 	a.AnimationId = id
 	clips[name] = a
 end
-type Body = { Tracks: { [string]: AnimationTrack }, Now: string, Legs: { [string]: Motor6D }, Mount: Motor6D?, Low: number, Pitch: number }
+type Body = { Tracks: { [string]: AnimationTrack }, Now: string, Legs: { [string]: Motor6D }, Mount: Motor6D?, Right: Vector3, Left: Vector3, Low: number, Pitch: number }
 local bodies: { [Model]: Body } = {}
 
 local function adopt(model: Model)
@@ -255,7 +256,7 @@ local function adopt(model: Model)
 	if not animator or (model.Name == me.Name and not model:GetAttribute("Bot")) then
 		return
 	end
-	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Low = 0, Pitch = 0 }
+	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Right = Vector3.zero, Left = Vector3.zero, Low = 0, Pitch = 0 }
 	for name, clip in clips :: { [string]: Animation } do
 		local ok, track = pcall(animator.LoadAnimation, animator, clip)
 		if ok then
@@ -283,6 +284,28 @@ for _, m in field:GetChildren() do
 	if m:IsA("Model") then
 		task.spawn(adopt, m)
 	end
+end
+
+-- Bend one arm to the gun. The gun hangs from UpperTorso, so all of this is in UpperTorso's space and
+-- stays exact however fast the soldier moves. `aim` is the gun's own rotation there: -Z is the barrel.
+local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
+	local s, e, w = body.Legs[side .. "Shoulder"], body.Legs[side .. "Elbow"], body.Legs[side .. "Wrist"]
+	local hand = w and w.Part1
+	if not (s and e and w and hand) then
+		return
+	end
+	local right = side == "Right"
+	local point = aim:VectorToWorldSpace(if right then V(0, -0.2, -1) else V(0.3, 0.3, -1)).Unit
+	local wrist = grip - point * w.C1.Position.Magnitude * 0.85 - aim:VectorToWorldSpace(V(0, if right then 0 else hand.Size.Z * 0.4, 0))
+	local pole = V(if right then 0.7 else -0.5, -1, 0.2)
+	local elbow, from = Arms.bend(s.C0.Position, wrist, (e.C0.Position - s.C1.Position).Magnitude, (w.C0.Position - e.C1.Position).Magnitude, pole)
+	local back = aim:VectorToWorldSpace(if right then V(0, -1, 0) else V(1, 0, 0)) -- right palm inward, left palm up
+	local upper = Arms.lay(s.C1.Position, e.C0.Position, from, (elbow - from).Unit, pole)
+	local lower = Arms.lay(e.C1.Position, w.C0.Position, elbow, (wrist - elbow).Unit, back)
+	local palm = Arms.lay(w.C1.Position, Vector3.zero, wrist, point, back)
+	s.Transform = s.C0:Inverse() * upper * s.C1
+	e.Transform = e.C0:Inverse() * upper:Inverse() * lower * e.C1
+	w.Transform = w.C0:Inverse() * lower:Inverse() * palm * w.C1
 end
 
 RunService.PreSimulation:Connect(function(dt)
@@ -342,13 +365,37 @@ RunService.PreSimulation:Connect(function(dt)
 			local gun = model:FindFirstChild("Gun")
 			mount = gun and gun:FindFirstChild("GunMount", true) :: Motor6D?
 			body.Mount = mount
+			local handle = mount and mount.Part1
+			if gun and handle then
+				local function hold(name: string): Vector3
+					for _, a in gun:GetDescendants() do
+						if a.Name == name and a:IsA("Attachment") then
+							return (handle.CFrame:PointToObjectSpace(a.WorldPosition))
+						end
+					end
+					return Vector3.zero
+				end
+				local grip, fore = hold("Grip"), hold("Foregrip")
+				local far = fore - grip
+				-- no arm reaches the end of a long pump or rifle stock, so take it where the hand can get to
+				body.Right, body.Left = grip, grip + far * math.min(1, 1.35 / math.max(far.Magnitude, 0.01))
+			end
 		end
 		if mount then
 			local reloading = model:GetAttribute("Reloading") ~= nil
 			local neck = body.Legs.Neck
-			mount.Transform = CFrame.Angles(body.Pitch - (if reloading then 0.35 else 0) - (if want == "Run" then 0.45 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
+			-- stand side-on behind a long gun: torso turned right, gun and head turned back to the front
+			local blade = if model:GetAttribute("Weapon") == "Pistol" then 0 else 0.42
+			local waist = body.Legs.Waist
+			if waist then
+				waist.Transform = waist.Transform * CFrame.Angles(0, -blade, 0)
+			end
+			mount.Transform = CFrame.Angles(0, blade, 0) * CFrame.Angles(body.Pitch - (if reloading then 0.35 else 0) - (if want == "Run" then 0.45 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
+			local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
+			holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
+			holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)
 			if neck then
-				neck.Transform = neck.Transform * CFrame.Angles(body.Pitch * 0.6, 0, 0)
+				neck.Transform = neck.Transform * CFrame.Angles(0, blade, 0) * CFrame.Angles(body.Pitch * 0.6, 0, 0)
 			end
 		end
 	end

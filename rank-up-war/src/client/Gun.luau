@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
 local World = require(script.Parent.World)
 
@@ -138,33 +139,17 @@ local function buildView()
 	holder.Parent = workspace.CurrentCamera
 end
 
--- Lay a limb part so that its own joint-to-joint line runs from `a` along `dir`.
-local function lay(part: BasePart, top: Vector3, bottom: Vector3, a: Vector3, dir: Vector3, up: Vector3)
-	local own = CFrame.lookAlong(top, (bottom - top).Unit, V(0, 0, 1))
-	part.CFrame = CFrame.lookAlong(a, dir, up) * own:Inverse()
-end
-
 local function bendArm(arm: Arm, shoulder: Vector3, hand: Vector3, cam: CFrame)
-	local side = if arm.Sign > 0 then "Right" else "Left"
-	local reach = (arm.L1 + arm.L2) * 0.985
-	local to = hand - shoulder
-	if to.Magnitude > reach then -- slide the unseen shoulder forward rather than stretch the arm
-		shoulder = hand - to.Unit * reach
-		to = hand - shoulder
-	end
-	local d = math.max(to.Magnitude, 0.2)
-	local along = math.clamp((arm.L1 ^ 2 - arm.L2 ^ 2 + d * d) / (2 * d), -arm.L1, arm.L1)
-	local out = math.sqrt(math.max(0, arm.L1 ^ 2 - along ^ 2))
+	local right = arm.Sign > 0
+	local side = if right then "Right" else "Left"
 	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
-	local dir = to / d
-	pole = (pole - dir * pole:Dot(dir)).Unit
-	local elbow = shoulder + dir * along + pole * out
-	local palm = cam.UpVector
-	lay(arm.Upper, joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), shoulder, (elbow - shoulder).Unit, palm)
+	local elbow, from = Arms.bend(shoulder, hand, arm.L1, arm.L2, pole)
 	local fore = (hand - elbow).Unit
-	lay(arm.Lower, joint(arm.Lower, side .. "ElbowRigAttachment", 1), joint(arm.Lower, side .. "WristRigAttachment", -1), elbow, fore, palm)
+	local back = if right then -cam.UpVector else cam.RightVector -- right palm inward, left palm up
+	arm.Upper.CFrame = Arms.lay(joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), from, (elbow - from).Unit, pole)
+	arm.Lower.CFrame = Arms.lay(joint(arm.Lower, side .. "ElbowRigAttachment", 1), joint(arm.Lower, side .. "WristRigAttachment", -1), elbow, fore, back)
 	local wrist = joint(arm.Hand, side .. "WristRigAttachment", 1)
-	lay(arm.Hand, wrist, wrist - V(0, 1, 0), hand, fore, palm)
+	arm.Hand.CFrame = Arms.lay(wrist, Vector3.zero, hand, fore, back)
 end
 
 ----------------------------------------------------------------------------------------------------

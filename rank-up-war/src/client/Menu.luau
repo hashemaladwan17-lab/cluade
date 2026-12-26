@@ -30,8 +30,8 @@ local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, Ignore
 -- A visible Modal button frees the mouse, which first person otherwise locks to the centre.
 Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.45, 0.4), NumberSequenceKeypoint.new(1, 0.72) }) }) })
 local page = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1180, 660))
-Ui.text(page, Config.Title, 44, { FontFace = Ui.Head })
-local sub = Ui.text(page, "", 16, { Position = UDim2.fromOffset(2, 48), TextColor3 = C.Sub })
+Ui.text(page, Config.Title, 44, { Position = UDim2.fromOffset(0, 18), FontFace = Ui.Head })
+local sub = Ui.text(page, "", 16, { Position = UDim2.fromOffset(2, 66), TextColor3 = C.Sub })
 local money = Ui.text(page, "", 16, { Position = UDim2.fromOffset(0, 14), TextXAlignment = X.Right, TextColor3 = C.Sub })
 local nav = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(190, 300), Position = UDim2.fromOffset(0, 104), Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 4) })
 local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(940, 460), Position = UDim2.fromOffset(240, 104), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.Line, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 8), Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }) })

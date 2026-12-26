@@ -58,7 +58,8 @@
         "EnvironmentDiffuseScale": 1,
         "EnvironmentSpecularScale": 1,
         "ExposureCompensation": 0.1,
-        "ShadowSoftness": 0.35
+        "ShadowSoftness": 0.35,
+        "GlobalShadows": true
       },
       "Atmosphere": {
         "$className": "Atmosphere",

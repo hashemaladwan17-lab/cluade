@@ -64,6 +64,16 @@ eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")
 eq(Rules.finite(rbx.Vector3.new(1, 2, 3)), true, "good vector")
 
+-- arms: whatever the target, the bones keep their length and the wrist lands on it
+local Arms = load("src/shared/Arms.luau")
+local v3 = rbx.Vector3.new
+for _, t in { v3(0.2, 0.3, -1), v3(-0.4, 0.2, -1.6), v3(0, -0.5, -0.3), v3(1, 2, -6) } do
+	local e, s = Arms.bend(v3(1, 0.5, 0), t, 1.1, 1, v3(0.7, -1, 0.2))
+	ok(math.abs((e - s).Magnitude - 1.1) < 0.01 and math.abs((t - e).Magnitude - 1) < 0.01, `arm length to {t}`)
+	local upper = Arms.lay(v3(0, 0.5, 0), v3(0, -0.6, 0), s, (e - s).Unit, v3(0.7, -1, 0.2))
+	ok((upper * v3(0, 0.5, 0) - s).Magnitude < 0.01 and (upper * v3(0, -0.6, 0) - e).Magnitude < 0.01, "upper arm meets the elbow")
+end
+
 for day = 20000, 20400 do
 	local a = Rules.dailyPick(Config.Quests, day, 3)
 	ok(#a == 3 and a[1] ~= a[2] and a[2] ~= a[3] and a[1] ~= a[3], "assignments repeat on day " .. day)

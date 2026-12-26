@@ -92,32 +92,25 @@ local function holdGun(unit: Unit)
 			end
 		end
 	end
-	-- clients pitch this joint with the soldier's aim and put both hands on the gun
+	-- clients pitch this joint with the soldier's aim and bend both arms to the gun (client World)
 	local mount = Instance.new("Motor6D")
 	mount.Name = "GunMount"
 	mount.Part0, mount.Part1 = torso, handle
 	local grip = gun:FindFirstChild("Grip", true)
 	local gripAt = if grip and grip:IsA("Attachment") then handle.CFrame:ToObjectSpace(grip.WorldCFrame).Position else Vector3.zero
-	mount.C0 = CFrame.new(if id == "Pistol" then Vector3.new(0.25, 0.55, -1.75) else Vector3.new(0.45, 0.35, -1.05))
+	-- measured from between the shoulders, because a body's torso mesh is not always centred on it
+	local middle, count = Vector3.zero, 0
+	for _, j in unit.Model:GetDescendants() do
+		if j:IsA("Motor6D") and (j.Name == "RightShoulder" or j.Name == "LeftShoulder") then
+			middle += j.C0.Position
+			count += 1
+		end
+	end
+	middle /= math.max(count, 1)
+	mount.C0 = CFrame.new(middle + (if id == "Pistol" then Vector3.new(0, -0.05, -1.2) else Vector3.new(0.25, -0.2, -0.45)))
 	mount.C1 = CFrame.new(gripAt) * handle.CFrame:ToObjectSpace(gun:GetPivot()).Rotation
 	mount.Parent = handle
 	gun.Parent = unit.Model
-	for _, side in { "Right", "Left" } do
-		local hold = gun:FindFirstChild(if side == "Right" then "Grip" else "Foregrip", true) or grip
-		local upper, hand = unit.Model:FindFirstChild(side .. "UpperArm"), unit.Model:FindFirstChild(side .. "Hand")
-		local ik = unit.Humanoid:FindFirstChild(side .. "Hold") :: IKControl?
-		if hold and upper and hand then
-			if not ik then
-				ik = Instance.new("IKControl")
-				ik.Name = side .. "Hold"
-				ik.Type = Enum.IKControlType.Position
-				ik.ChainRoot, ik.EndEffector = upper, hand
-				ik.SmoothTime = 0
-				ik.Parent = unit.Humanoid
-			end
-			(ik :: IKControl).Target = hold
-		end
-	end
 end
 Soldiers.holdGun = holdGun
 
@@ -200,11 +193,6 @@ end
 function Soldiers.fall(unit: Unit, push: Vector3)
 	unit.Alive = false
 	local model = unit.Model
-	for _, ik in unit.Humanoid:GetChildren() do
-		if ik:IsA("IKControl") then
-			ik:Destroy()
-		end
-	end
 	for _, joint in model:GetDescendants() do
 		if joint:IsA("Motor6D") and joint.Part0 and joint.Part1 then
 			if joint.Name == "GunMount" then
