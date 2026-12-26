@@ -338,6 +338,12 @@ function controls.Gadget(down)
 		combat:FireServer("Gadget", cam.CFrame.LookVector.Unit)
 	end
 end
+function controls.Mark(down)
+	local cam = workspace.CurrentCamera
+	if down and cam and Gun.Alive then
+		combat:FireServer("Mark", cam.CFrame.LookVector.Unit)
+	end
+end
 local K = Enum.KeyCode
 local KEYS: { [string]: { any } } = {
 	Fire = { Enum.UserInputType.MouseButton1, K.ButtonR2 },
@@ -349,6 +355,7 @@ local KEYS: { [string]: { any } } = {
 	Frag = { K.G, K.ButtonR1 },
 	Bandage = { K.H, K.DPadUp },
 	Gadget = { K.T, K.DPadLeft },
+	Mark = { K.V, K.DPadRight, Enum.UserInputType.MouseButton3 },
 }
 local TOUCH: { [string]: UDim2 } = {
 	Fire = UDim2.new(1, -150, 1, -190),
@@ -360,6 +367,7 @@ local TOUCH: { [string]: UDim2 } = {
 	Frag = UDim2.new(1, -220, 1, -210),
 	Bandage = UDim2.new(1, -80, 1, -320),
 	Gadget = UDim2.new(1, -150, 1, -330),
+	Mark = UDim2.new(1, -220, 1, -290),
 }
 local function bind(on: boolean)
 	for name, keys in KEYS do

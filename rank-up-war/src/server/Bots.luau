@@ -13,7 +13,10 @@ local Tanks = require(script.Parent.Tanks)
 type Unit = Soldiers.Unit
 
 -- every sector being fought over: who holds it, and whether his enemies are on it
-local Bots = { goals = {} :: { { At: Vector3, Owner: string, Hot: boolean } } }
+local Bots = {
+	goals = {} :: { { At: Vector3, Owner: string, Hot: boolean } },
+	orders = {} :: { [string]: { At: Vector3, Until: number } }, -- what a player marked, by team and squad
+}
 
 local NAMES = { "Kovac", "Hale", "Orlov", "Mercer", "Dragan", "Pike", "Sorin", "Walsh", "Petrov", "Reyes", "Novak", "Briggs", "Stoica", "Tanner", "Milan", "Grant", "Vasil", "Cole", "Anton", "Decker", "Ilya", "Marsh", "Lazar", "Quinn" }
 local KIT = { "Rifle", "Rifle", "Rifle", "Smg", "Lmg", "Dmr", "Shotgun", "Sniper" }
@@ -54,8 +57,19 @@ local function seeEnemy(unit: Unit): Unit?
 	return best
 end
 
+local function order(unit: Unit): Vector3?
+	local o = Bots.orders[unit.Team .. unit.Squad]
+	return if o and os.clock() < o.Until then o.At else nil
+end
+
 -- Somewhere to fight from, near the sector, on open ground or a floor.
 local function pickSpot(unit: Unit): Vector3?
+	local told = order(unit)
+	if told then
+		local a, r = math.random() * math.pi * 2, 4 + math.random() * 16
+		local hit = workspace:Raycast(told + Vector3.new(math.cos(a) * r, 40, math.sin(a) * r), Vector3.new(0, -120, 0), Combat.Cover)
+		return if hit and hit.Normal.Y > 0.7 then hit.Position else told
+	end
 	local best, bestAt: number = nil, math.huge
 	for _, g in Bots.goals do -- the nearest work: a point to take or save, now and then one to guard
 		local score = (g.At - unit.Root.Position).Magnitude + math.random() * 300 + (if g.Owner == unit.Team and not g.Hot then 450 else 0)
@@ -160,8 +174,9 @@ function Bots.run(unit: Unit)
 			end
 			local going = goal
 			if going and not saving then
-				local far = math.huge
-				for _, g in Bots.goals do
+				local told = order(unit)
+				local far = if told then (going - told).Magnitude else math.huge
+				for _, g in if told then {} else Bots.goals do
 					far = math.min(far, (going - g.At).Magnitude)
 				end
 				if far > Config.Match.CaptureRadius * 1.6 then

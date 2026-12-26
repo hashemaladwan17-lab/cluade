@@ -77,6 +77,8 @@ Config.Move = { Walk = 11, Run = 21, Crouch = 6, Stamina = 9, StaminaBack = 0.7 
 Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 }
 -- Anyone can get a fallen teammate back on their feet; a medic does it in half the time.
 Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 18 } -- Bodies: seconds a bot's body stays
+Config.Squads = { "ALPHA", "BRAVO", "CHARLIE" }
+Config.Mark = { Range = 900, Lasts = 45, Every = 1.5 } -- a marked spot is an order to the bots of your squad
 Config.Supply = { Time = 1.2, Reach = 11, Every = 25 }
 Config.Drone = { Speed = 62, Battery = 40, Range = 850, Radius = 24, Damage = 190, Heard = 130, BotHit = 0.22 }
 Config.Artillery = { Range = 1300, Near = 70, Delay = 5, Shells = 6, Scatter = 34, Radius = 34, Damage = 170, Every = 75 }

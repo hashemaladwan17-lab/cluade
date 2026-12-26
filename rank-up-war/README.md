@@ -1,7 +1,7 @@
 # Black Ridge (working title)
 
 A realistic Roblox war shooter for ages 16+. Two armies of 12 fight over a 1440 x 960 stud valley in
-three modes (Capture the Points with tickets, Frontline, Random Point), with revives, supply crates, FPV drones, artillery and tanks; bots fill empty places and are labelled `[BOT]`.
+three modes (Capture the Points with tickets, Frontline, Random Point), with revives, supply crates, FPV drones, artillery, tanks and three squads a side (spawn on your squad, V marks a spot its bots go to); bots fill empty places and are labelled `[BOT]`.
 
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:

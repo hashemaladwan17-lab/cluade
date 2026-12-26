@@ -47,6 +47,10 @@ local events: { [string]: (any) -> () } = {
 function events.Hurt(info)
 	Hud.hurt(info.From, info.Amount)
 end
+function events.Mark(info)
+	Chart.mark(info.At)
+	Hud.mark(info)
+end
 function events.Blast(info)
 	World.blast(info.At, info.Size)
 end

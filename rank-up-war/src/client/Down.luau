@@ -14,7 +14,7 @@ local C, V2 = Ui.C, Vector2.new
 
 local Down = {
 	Open = false,
-	Where = 0, -- where you deploy: 0 the rear, 1..5 a sector you hold
+	Where = 0, -- where you deploy: -1 with your squad, 0 the rear, 1..5 a sector you hold
 	ReadyAt = 0, -- when you may deploy again
 }
 local ends, window = 0, 1

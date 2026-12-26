@@ -12,6 +12,7 @@ export type Weapon = { Id: string, Mag: number, Spare: number }
 export type Unit = {
 	Name: string,
 	Team: string,
+	Squad: number, -- into Config.Squads
 	Player: Player?,
 	Model: Model,
 	Humanoid: Humanoid,
@@ -128,7 +129,7 @@ function Soldiers.fill(unit: Unit)
 	unit.Gadget = if kit.Gadget then Config.Gadgets[kit.Gadget].Count else 0
 end
 
-function Soldiers.spawn(name: string, team: string, player: Player?, primary: string, at: CFrame): Unit
+function Soldiers.spawn(name: string, team: string, player: Player?, primary: string, at: CFrame, squad: number): Unit
 	local model = rig(team, primary):Clone()
 	model.Name = name
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
@@ -151,6 +152,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 	local unit: Unit = {
 		Name = name,
 		Team = team,
+		Squad = squad,
 		Player = player,
 		Model = model,
 		Humanoid = humanoid,
@@ -174,6 +176,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 	model:SetAttribute("SafeUntil", workspace:GetServerTimeNow() + Config.Match.SpawnProtection)
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Fighter", primary)
+	model:SetAttribute("Squad", squad)
 	model:SetAttribute("Bot", player == nil)
 	model:PivotTo(at)
 	Soldiers.Units[model] = unit

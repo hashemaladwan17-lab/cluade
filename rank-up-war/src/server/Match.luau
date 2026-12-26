@@ -127,6 +127,30 @@ Tanks.place = function(team: string): CFrame
 	return at - Vector3.new(0, 4, 0)
 end
 
+local function squadOf(player: Player): number
+	return (player:GetAttribute("Squad") :: number?) or 1
+end
+
+-- Behind a living squadmate who has no enemy near him, whoever is closest to the fighting.
+local function atSquad(player: Player, team: string): CFrame?
+	local best: Vector3?, bestAt = nil, math.huge
+	for _, u in Soldiers.Units do
+		if u.Alive and u.Team == team and u.Squad == squadOf(player) and not u.Riding and clear(u.Root.Position, team, Config.Match.Safe) then
+			local back = u.Root.Position - u.Root.CFrame.LookVector * Vector3.new(6, 0, 6)
+			local hit = workspace:Raycast(back + Vector3.new(0, 4, 0), Vector3.new(0, -14, 0), Combat.Cover)
+			local d = math.huge
+			for _, g in Bots.goals do
+				d = math.min(d, (g.At - u.Root.Position).Magnitude)
+			end
+			if hit and hit.Normal.Y > 0.7 and d < bestAt and Combat.clear(u.Root.Position, hit.Position + Vector3.new(0, 3, 0)) then
+				best, bestAt = hit.Position + Vector3.new(0, 4, 0), d
+			end
+		end
+	end
+	local at = best
+	return if at then CFrame.lookAt(at, at + Vector3.new(if team == "Red" then 1 else -1, 0, 0)) else nil
+end
+
 local function deploy(player: Player, where: unknown)
 	local team = teams[player]
 	local old = Soldiers.forPlayer(player)
@@ -134,7 +158,12 @@ local function deploy(player: Player, where: unknown)
 		return
 	end
 	local at: CFrame? = nil
-	if type(where) == "number" and Config.Sectors[where] then
+	if where == -1 then
+		at = atSquad(player, team)
+		if not at then
+			Net.Fx:FireClient(player, "Toast", { Text = "Nobody in your squad is in a safe place. You came in from the rear" })
+		end
+	elseif type(where) == "number" and Config.Sectors[where] then
 		at = if canDeploy(team, where) then atSector(team, where) else nil
 		if not at then
 			Net.Fx:FireClient(player, "Toast", { Text = Config.Sectors[where].Name .. " is under attack. You came in from the rear" })
@@ -150,13 +179,56 @@ local function deploy(player: Player, where: unknown)
 		if old then
 			Support.tooLate(old)
 		end
-		Soldiers.spawn(player.Name, team, player, (player:GetAttribute("Primary") :: string?) or "Rifle", spot)
+		Soldiers.spawn(player.Name, team, player, (player:GetAttribute("Primary") :: string?) or "Rifle", spot, squadOf(player))
 		Progress.funnel(player, 2, "Deployed")
 	end
 end
 
+-- For the whole squad: a place to go, or an enemy that was seen.
+local markedAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local function mark(player: Player, unit: Unit, dir: unknown)
+	if not Rules.finite(dir) or math.abs((dir :: Vector3).Magnitude - 1) > 0.01 or os.clock() < (markedAt[player] or 0) then
+		return
+	end
+	markedAt[player] = os.clock() + Config.Mark.Every
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { unit.Model }
+	local hit = workspace:Raycast(unit.Head.Position, (dir :: Vector3) * Config.Mark.Range, params)
+	if not hit then
+		return
+	end
+	local seen = Soldiers.of(hit.Instance)
+	local enemy = seen ~= nil and seen.Alive and seen.Team ~= unit.Team
+	Bots.orders[unit.Team .. unit.Squad] = { At = hit.Position, Until = os.clock() + Config.Mark.Lasts }
+	for p, team in teams do
+		if team == unit.Team and squadOf(p) == unit.Squad then
+			Net.Fx:FireClient(p, "Mark", { At = hit.Position, By = unit.Name, Enemy = enemy })
+		end
+	end
+end
+
+local function joinSquad(player: Player, squad: unknown)
+	if type(squad) ~= "number" or not Config.Squads[squad] then
+		return
+	end
+	local n = 0
+	for p, team in teams do
+		n += if p ~= player and team == teams[player] and squadOf(p) == squad then 1 else 0
+	end
+	if n >= Config.Match.TeamSize // #Config.Squads then
+		Net.Fx:FireClient(player, "Toast", { Text = Config.Squads[squad] .. " is full" })
+		return
+	end
+	player:SetAttribute("Squad", squad)
+end
+
 Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: unknown)
 	local unit = Soldiers.forPlayer(player)
+	if name == "Squad" then
+		joinSquad(player, where)
+	elseif name == "Mark" and unit and unit.Alive and Combat.Live then
+		mark(player, unit, where)
+	end
 	if name == "Deploy" then
 		deploy(player, where)
 	elseif unit and not unit.Alive and name == "Medic" then
@@ -205,12 +277,12 @@ local function back(unit: Unit, at: CFrame): Unit?
 		end
 		p.ReplicationFocus = nil
 		readyAt[p] = 0
-		return Soldiers.spawn(p.Name, unit.Team, p, unit.Slots[1].Id, at)
+		return Soldiers.spawn(p.Name, unit.Team, p, unit.Slots[1].Id, at, unit.Squad)
 	end
 	local seats = botSeats[unit.Team]
 	for i, seat in seats do
 		if seat == unit or type(seat) == "number" then
-			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Slots[1].Id, at)
+			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Slots[1].Id, at, unit.Squad)
 			seats[i] = fresh
 			task.spawn(Bots.run, fresh)
 			return fresh
@@ -274,7 +346,7 @@ local function fillBots()
 				end
 				seats[i] = nil
 			elseif seat == nil or (type(seat) == "number" and now >= seat) then
-				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, Bots.weapon(), botPoint(team))
+				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, Bots.weapon(), botPoint(team), (i - 1) % #Config.Squads + 1)
 				seats[i] = unit
 				task.spawn(Bots.run, unit)
 				return
@@ -470,6 +542,7 @@ function Match.run()
 					if u.Alive and u.Team == team then
 						table.insert(at, u.Root.Position.X)
 						table.insert(at, u.Root.Position.Z)
+						table.insert(at, u.Squad)
 					end
 				end
 				local packed = buffer.create(#at * 2)
@@ -509,6 +582,7 @@ function Match.run()
 			Soldiers.remove(unit)
 		end
 		botSeats = { Red = {}, Blue = {} }
+		table.clear(Bots.orders)
 		table.clear(readyAt)
 	end
 end

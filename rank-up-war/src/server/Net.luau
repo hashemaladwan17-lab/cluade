@@ -1,9 +1,9 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Deploy" (where: 0 the rear, 1..5 a sector) | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankLeave"
+--  Combat (client -> server): "Deploy" (where: -1 your squad, 0 the rear, 1..5 a sector) | "Squad" | "Mark" | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankLeave"
 --  Action (client -> server): menu requests, see Progress
 --  Fx     (server -> client): one-off events (kill feed, explosions, pay...)
---  Mates  (server -> client, unreliable): where your own army is, as pairs of int16 studs
+--  Mates  (server -> client, unreliable): where your own army is, as int16 triples: x, z, squad
 --  Shot   (server -> client, unreliable): other soldiers' rounds
 --  State  (server -> client): the player's own saved data, for menus
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

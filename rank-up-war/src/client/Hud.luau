@@ -139,6 +139,17 @@ for i = 1, #Config.Sectors do
 	local sign = Ui.sign(field2d, Ui.letter(i), 22)
 	goals[i] = { Sign = sign, Text = Ui.text(sign.Frame, "", 12, { AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(80, 16), Position = UDim2.fromScale(0.5, 1), TextXAlignment = X.Center }) }
 end
+local order = Ui.new("Frame", { Size = UDim2.fromOffset(16, 16), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = field2d })
+local orderRing = Ui.stroke(C.Good, 2)
+Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = order }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), orderRing })
+local orderText = Ui.text(order, "", 12, { AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(160, 16), Position = UDim2.fromScale(0.5, 1.2), TextXAlignment = X.Center })
+local ordered: { At: Vector3, Until: number, Text: string }? = nil
+function Hud.mark(info: any)
+	-- an enemy moves on; a place stays
+	ordered = { At = info.At, Until = os.clock() + (if info.Enemy then 8 else Config.Mark.Lasts), Text = if info.Enemy then "ENEMY" else "GO HERE" }
+	orderRing.Color = if info.Enemy then C.Bad else C.Good
+	World.sound("Click")
+end
 local friend = Ui.text(field2d, "", 14, { Size = UDim2.fromOffset(200, 18), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), TextXAlignment = X.Center, TextColor3 = Color3.fromRGB(150, 176, 196) })
 local tick = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Rotation = 45, Visible = false, Parent = field2d })
 for _, p in { { 0.5, 0, 0 }, { 0.5, 1, 1 }, { 0, 0.5, 2 }, { 1, 0.5, 3 } } do
@@ -395,6 +406,16 @@ RunService.RenderStepped:Connect(function(dt)
 		Ui.paint(g.Sign, owner, hot)
 	end
 
+	local o = ordered
+	if o and os.clock() < o.Until then
+		local screen, on = cam:WorldToViewportPoint(o.At)
+		order.Visible = on
+		order.Position = UDim2.fromOffset(screen.X, screen.Y)
+		orderText.Text = ("%s  %d M"):format(o.Text, (o.At - eye).Magnitude * 0.28)
+	else
+		order.Visible = false
+	end
+
 	-- the ground you stand on
 	local here = if me.Character and me.Character.PrimaryPart then me.Character.PrimaryPart.Position else eye
 	local i = standing(here)
@@ -446,7 +467,7 @@ RunService.RenderStepped:Connect(function(dt)
 			elseif head then
 				if not mark then
 					Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(18, 18), StudsOffsetWorldSpace = Vector3.new(0, 2.3, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = head }, {
-						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45, BackgroundColor3 = teamColor(World.side()) }, { Ui.stroke(C.Ink, 1.5) }),
+						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45, BackgroundColor3 = if m:GetAttribute("Squad") == (me:GetAttribute("Squad") or 1) then C.Good else teamColor(World.side()) }, { Ui.stroke(C.Ink, 1.5) }),
 					})
 				end
 				local d = head.Position - cam.CFrame.Position

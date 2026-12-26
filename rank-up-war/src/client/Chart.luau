@@ -16,7 +16,7 @@ local C, V2 = Ui.C, Vector2.new
 local HX, HZ = Config.World.HalfX, Config.World.HalfZ
 
 local Chart = {}
-export type Map = { Frame: Frame, Sheet: ImageLabel, Scale: number, Small: boolean, Signs: { { Sign: Ui.Sign, Note: TextLabel } }, Dots: { Frame }, Me: Frame }
+export type Map = { Frame: Frame, Sheet: ImageLabel, Scale: number, Small: boolean, Signs: { { Sign: Ui.Sign, Note: TextLabel } }, Dots: { Frame }, Me: Frame, Mark: Frame }
 
 local photo: Content? = nil
 local sheets: { ImageLabel } = {}
@@ -44,11 +44,16 @@ function Chart.photo(data: buffer)
 	end
 end
 
-local mates: { Vector2 } = {}
+local mates: { Vector3 } = {} -- x, z, squad
+local marked: Vector3? = nil
+local markedUntil = 0
+function Chart.mark(at: Vector3)
+	marked, markedUntil = at, os.clock() + Config.Mark.Lasts
+end
 ;(net:WaitForChild("Mates") :: UnreliableRemoteEvent).OnClientEvent:Connect(function(packed: buffer)
 	table.clear(mates)
-	for i = 0, buffer.len(packed) - 4, 4 do
-		table.insert(mates, V2(buffer.readi16(packed, i), buffer.readi16(packed, i + 2)))
+	for i = 0, buffer.len(packed) - 6, 6 do
+		table.insert(mates, Vector3.new(buffer.readi16(packed, i), buffer.readi16(packed, i + 2), buffer.readi16(packed, i + 4)))
 	end
 end)
 
@@ -60,7 +65,8 @@ function Chart.new(parent: Instance, size: Vector2, scale: number, small: boolea
 		sheet.ImageContent = photo
 	end
 	table.insert(sheets, sheet)
-	local map: Map = { Frame = frame, Sheet = sheet, Scale = scale, Small = small, Signs = {}, Dots = {}, Me = nil :: any }
+	local map: Map = { Frame = frame, Sheet = sheet, Scale = scale, Small = small, Signs = {}, Dots = {}, Me = nil :: any, Mark = nil :: any }
+	map.Mark = Ui.new("Frame", { Size = UDim2.fromOffset(12, 12), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 5, Parent = frame }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Good, 2) })
 	for i in Config.Sectors do
 		-- the ground that counts
 		Ui.new("Frame", { Name = "Zone" .. i, AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(2 * Config.Match.CaptureRadius * scale, 2 * Config.Match.CaptureRadius * scale), Position = UDim2.fromOffset((Config.Sectors[i].X + HX) * scale, (Config.Sectors[i].Z + HZ) * scale), BackgroundTransparency = 0.75, Parent = sheet }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Text, 1) })
@@ -111,13 +117,19 @@ function Chart.update(map: Map)
 		end
 		if dot then
 			-- your own dot is the white one
-			dot.Visible = spot ~= nil and not (root and (spot - V2(at.X, at.Z)).Magnitude < 9)
+			dot.Visible = spot ~= nil and not (root and V2(spot.X - at.X, spot.Y - at.Z).Magnitude < 9)
 			if spot then
 				local p = on(spot.X, spot.Y)
 				dot.Position = UDim2.fromOffset(p.X, p.Y)
-				dot.BackgroundColor3 = Ui.team(World.side())
+				dot.BackgroundColor3 = if spot.Z == (me:GetAttribute("Squad") or 1) then C.Good else Ui.team(World.side())
 			end
 		end
+	end
+	local order = if os.clock() < markedUntil then marked else nil
+	map.Mark.Visible = order ~= nil
+	if order then
+		local p = on(order.X, order.Z)
+		map.Mark.Position = UDim2.fromOffset(p.X, p.Y)
 	end
 	map.Me.Visible = root ~= nil
 	if root and cam then

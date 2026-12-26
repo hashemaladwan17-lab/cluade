@@ -18,6 +18,7 @@ local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
 local net = ReplicatedStorage:WaitForChild("WarNet")
+local combat = net:WaitForChild("Combat") :: RemoteEvent
 local action = net:WaitForChild("Action") :: RemoteEvent
 local battle = net:WaitForChild("Battle")
 local C, V2 = Ui.C, Vector2.new
@@ -179,7 +180,22 @@ for i, s in Config.Sectors do
 	Ui.text(points, s.Name, 15, { Position = UDim2.fromOffset(50, y - 18), FontFace = Ui.Head })
 	holding[i] = { Sign = sign, Text = Ui.text(points, "", 12, { Position = UDim2.fromOffset(50, y + 2), TextColor3 = C.Sub }) }
 end
-local rulesText = Ui.text(points, "", 13, { Position = UDim2.fromOffset(12, 286), Size = UDim2.new(1, -24, 0, 160), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+local rulesText = Ui.text(points, "", 13, { Position = UDim2.fromOffset(12, 286), Size = UDim2.new(1, -24, 0, 90), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+Ui.text(points, "YOUR SQUAD", 13, { Position = UDim2.fromOffset(12, 388), FontFace = Ui.Head })
+local squads: { TextButton } = {}
+for i, name in Config.Squads do
+	local b = Ui.button(points, name, UDim2.fromOffset(68, 30), false, function()
+		combat:FireServer("Squad", i)
+		World.sound("Click")
+	end)
+	b.Position, b.TextSize = UDim2.fromOffset(12 + (i - 1) * 74, 412), 13
+	squads[i] = b
+end
+local withSquad = Ui.button(map.Frame, "DEPLOY WITH YOUR SQUAD", UDim2.fromOffset(180, 30), false, function()
+	Down.Where = -1
+	World.sound("Click")
+end)
+withSquad.Position, withSquad.TextSize, withSquad.ZIndex = UDim2.fromOffset(10, 407), 13, 8
 local where = Ui.text(page, "", 24, { Position = UDim2.fromOffset(268, 606), Size = UDim2.fromOffset(560, 30), FontFace = Ui.Head })
 local whereSub = Ui.text(page, "DEPLOYING AT", 12, { Position = UDim2.fromOffset(268, 590), Size = UDim2.fromOffset(560, 16), TextColor3 = C.Sub })
 local whereEdge = Ui.new("Frame", { Size = UDim2.fromOffset(2, 48), Position = UDim2.fromOffset(256, 590), Parent = page })
@@ -195,14 +211,25 @@ local function updateMap()
 	local x = math.clamp(Config.Sectors[front].X + (if side == "Red" then -160 else 160), -Config.World.HalfX + 30, Config.World.HalfX - 30)
 	spots[0].Position = UDim2.fromOffset((x + Config.World.HalfX) * map.Scale, (Config.Sectors[front].Z + Config.World.HalfZ) * map.Scale);
 	(spots[0]:FindFirstChild("Base") :: Frame).BackgroundColor3 = Ui.team(side)
-	ring.Position = spots[Down.Where].Position
+	ring.Visible = Down.Where >= 0
+	if Down.Where >= 0 then
+		ring.Position = spots[Down.Where].Position
+	end
+	local function lit(b: TextButton, on: boolean)
+		(b:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if on then C.Good else C.Line
+		b.TextColor3 = if on then C.Good else C.Text
+	end
+	lit(withSquad, Down.Where == -1)
+	for i, b in squads do
+		lit(b, i == (me:GetAttribute("Squad") or 1))
+	end
 	for i, h in holding do
 		local owner, hot = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Hot" .. i) == true
 		Ui.paint(h.Sign, owner, hot)
 		h.Text.Text = if hot then "UNDER ATTACK" elseif owner == side then "YOURS, YOU CAN DEPLOY HERE" elseif owner and owner ~= "" then "HELD BY THE ENEMY" else "NOBODY HOLDS IT"
 		h.Text.TextColor3 = if hot then C.Bad elseif owner == side then C.Good else C.Sub
 	end
-	where.Text = if Down.Where == 0 then "THE REAR" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
+	where.Text = if Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "THE REAR" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
 
@@ -223,8 +250,8 @@ function pages.DEPLOYMENT()
 		Menu.go("FIGHTERS")
 	end).Position = UDim2.fromOffset(12, 180)
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint          C  crouch\nR  reload              Q  switch gun\nG  grenade          H  bandage\nM  map                Tab  soldiers\nE  revive, resupply, enter a tank\nT  your fighter's gadget", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 110), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
-	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "Shift  sprint          C  crouch\nR  reload              Q  switch gun\nG  grenade          H  bandage\nM  map                Tab  soldiers\nE  revive, resupply, enter a tank\nT  your fighter's gadget\nV  mark a spot for your squad", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads, green for your squad. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 end
 
 local function skinCard(parent: Instance, id: string)
