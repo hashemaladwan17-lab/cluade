@@ -338,7 +338,7 @@ local function dummy(tank: Tank, role: string): Model
 	end
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	model.PrimaryPart = root
-	model:PivotTo(seat.CFrame * CFrame.new(0, 0.6 + root.Size.Y / 2, 0))
+	model:PivotTo(seat.CFrame * CFrame.new(0, 0.56 + root.Size.Y / 2, 0) * root.PivotOffset)
 	local w = Instance.new("WeldConstraint")
 	w.Part0, w.Part1, w.Parent = seat, root, root
 	model.Parent = tank.Model

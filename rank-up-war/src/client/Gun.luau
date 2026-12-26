@@ -109,6 +109,16 @@ local function buildView()
 				end
 				copy.Anchored, copy.CanCollide, copy.CanQuery, copy.CanTouch, copy.CastShadow = true, false, false, false, false
 				copy.LocalTransparencyModifier = 0
+				local cloth = copy:FindFirstChildWhichIsA("SurfaceAppearance")
+				if name == "Hand" then -- dark gloves
+					if cloth then
+						cloth:Destroy()
+					end
+					copy.Color, copy.Material = Color3.fromRGB(46, 43, 38), Enum.Material.SmoothPlastic
+				elseif cloth then -- sleeves this close to the eye look swollen at full width
+					cloth.Color = Color3.fromRGB(120, 120, 120)
+					copy.Size *= V(0.78, 1, 0.78)
+				end
 				copy.Parent = holder
 				table.insert(parts, copy)
 			end
@@ -497,7 +507,7 @@ local function update(dt: number)
 	local swing = math.min(1, speed / 14) * (1 - aim * 0.85)
 	local pistol = Gun.Slots[Gun.Slot].Id == "Pistol"
 
-	local hip = CF(if pistol then 0.34 else 0.46, -0.62, if pistol then -1.55 else -0.92) * CFrame.Angles(rad(1.5), rad(3), rad(-2)) * v.Grip:Inverse()
+	local hip = CF(if pistol then 0.34 else 0.46, if pistol then -0.62 else -0.68, if pistol then -1.55 else -1.2) * CFrame.Angles(rad(1.5), rad(3), rad(-2)) * v.Grip:Inverse()
 	local ads = CF(0, 0, if pistol then -1.7 else -1.2) * v.Sight:Inverse()
 	local pose = hip:Lerp(ads, aim)
 	pose = CF(math.cos(bob) * 0.035 * swing, -math.abs(math.sin(bob)) * 0.04 * swing + math.sin(breath * 1.4) * 0.006, 0) * pose

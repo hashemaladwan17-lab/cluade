@@ -25,7 +25,10 @@ local aimYaw, aimPitch = 0, 0
 -- Turrets
 ----------------------------------------------------------------------------------------------------
 type Turret = { Yaw: number, Pitch: number, Ring: Motor6D, Barrel: Motor6D, Ring0: CFrame, Barrel0: CFrame }
-local turrets: { [Model]: Turret } = setmetatable({}, { __mode = "k" }) :: any
+local turrets: { [Instance]: Turret } = {} -- not weak keys: a dropped entry would be read back mid-turn as the rest pose
+vehicles.ChildRemoved:Connect(function(m)
+	turrets[m] = nil
+end)
 RunService.PreSimulation:Connect(function(dt)
 	for _, m in vehicles:GetChildren() do
 		local model = m :: Model
