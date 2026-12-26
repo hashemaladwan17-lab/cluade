@@ -21,6 +21,8 @@ local gui = Ui.new("ScreenGui", { Name = "WarHud", ResetOnSpawn = false, IgnoreG
 local field2d = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = gui }) -- only while deployed
 local always = Ui.new("ScreenGui", { Name = "WarNotes", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 8, Parent = playerGui })
 
+local calls = Ui.new("ScreenGui", { Name = "WarCalls", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 3, Parent = playerGui }) -- feed and headlines: never over a menu
+
 local function teamColor(team: any): Color3
 	local t = Config.Teams[team or ""]
 	return if t then t.Color else C.Sub
@@ -129,7 +131,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Kill feed (top right), pay (under the centre), notices (left)
 ----------------------------------------------------------------------------------------------------
-local feed = Ui.cluster(always, V2(1, 0), UDim2.new(1, -24, 0, 18), V2(460, 150))
+local feed = Ui.cluster(calls, V2(1, 0), UDim2.new(1, -24, 0, 18), V2(460, 150))
 Ui.list(Enum.FillDirection.Vertical, 2, Enum.HorizontalAlignment.Right).Parent = feed
 local n = 0
 local function hex(c: Color3): string
@@ -164,7 +166,7 @@ function Hud.kill(k: any)
 	end
 end
 
-local pay = Ui.cluster(always, V2(0.5, 0), UDim2.fromScale(0.5, 0.62), V2(400, 80))
+local pay = Ui.cluster(calls, V2(0.5, 0), UDim2.fromScale(0.5, 0.62), V2(400, 80))
 Ui.list(Enum.FillDirection.Vertical, 0).Parent = pay
 function Hud.pay(text: string, coins: number)
 	n += 1
@@ -189,11 +191,15 @@ function Hud.note(text: string, color: Color3?)
 end
 
 -- Two quiet lines in the upper middle, for the front moving and the end of a battle.
-local head = Ui.cluster(always, V2(0.5, 0), UDim2.fromScale(0.5, 0.2), V2(900, 90))
+local head = Ui.cluster(calls, V2(0.5, 0), UDim2.fromScale(0.5, 0.2), V2(900, 90))
 local h1 = Ui.text(head, "", 34, { TextXAlignment = X.Center, FontFace = Ui.Head, TextTransparency = 1, TextStrokeTransparency = 1 })
 local h2 = Ui.text(head, "", 18, { Position = UDim2.fromOffset(0, 42), TextXAlignment = X.Center, TextTransparency = 1, TextStrokeTransparency = 1 })
 local shown = 0
 function Hud.headline(a: string, b: string, seconds: number)
+	if not Gun.Alive then
+		Hud.note(a .. ".  " .. b)
+		return
+	end
 	shown += 1
 	local mine = shown
 	h1.Text, h2.Text = a, b
@@ -230,7 +236,8 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
-	field2d.Visible = Gun.Alive
+	field2d.Visible, calls.Enabled = Gun.Alive, Gun.Alive
+	notes.Position = UDim2.new(0, 28, if Gun.Alive then 0.28 else 0.74, 0)
 	if not (Gun.Alive and cam) then
 		pain = 0
 		return

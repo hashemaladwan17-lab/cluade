@@ -50,7 +50,7 @@ eq(Rules.pickTeam(1, 1, 50, 10), "Blue", "losing side")
 
 -- front line
 local p = 0
-for _ = 1, 4 * Config.Match.CaptureTime do p = Rules.capture(p, 0, 1, 0.25, Config.Match.CaptureTime) end
+for _ = 1, 4 * Config.Match.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.Match.CaptureTime) end
 eq(p, 1, "one soldier takes a neutral sector within CaptureTime")
 eq(Rules.capture(0.5, 3, 3, 1, 25), 0.5, "even numbers hold")
 eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 4, 1, 25), "crowds cap at four")

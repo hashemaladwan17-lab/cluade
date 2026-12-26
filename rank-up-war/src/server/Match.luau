@@ -197,12 +197,15 @@ local function fight(): string?
 	publish()
 	Combat.Live = true
 	local ends = os.clock() + Config.Match.Length
+	local opens = 0
 	while os.clock() < ends do
 		local dt = task.wait(0.25)
 		fillBots()
 		local red, blue, there = onSector()
 		local before = progress
-		progress = Rules.capture(progress, red, blue, dt, Config.Match.CaptureTime)
+		if os.clock() >= opens then
+			progress = Rules.capture(progress, red, blue, dt, Config.Match.CaptureTime)
+		end
 		if progress ~= before then
 			battle:SetAttribute("Progress", progress)
 		end
@@ -217,6 +220,7 @@ local function fight(): string?
 				return winner
 			end
 			active = nxt :: number
+			opens = os.clock() + Config.Match.Regroup
 			progress = if by == "Red" then 0.35 else -0.35 -- the defenders start with a hold on it
 			Bots.objective = sectorPos(active)
 			publish()

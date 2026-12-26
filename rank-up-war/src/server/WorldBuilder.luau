@@ -173,6 +173,9 @@ local function isFree(x: number, z: number): boolean
 	return not busy[at(ix, iz)]
 end
 
+local BUNKERS = { { -462, -20 }, { -470, -84 }, { -190, 24 }, { -166, -92 }, { -372, 128 } } -- slits face the centre (+X)
+-- Bombed-out apartment blocks around the village (solid: cover and skyline, not rooms)
+local RUINS = { { Name = "Ruin1", X = -36, Z = -158, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -100, Z = -196, Yaw = 0.3 }, { Name = "Ruin4", X = -34, Z = 162, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
 local MAIN_ROAD = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
 local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -60, -120 }, { -12, -20 } }
 local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 60, 300 } }
@@ -193,6 +196,10 @@ local function shapeGround()
 	pad(0, 0, 118, M.Ground)
 	pad(-150, -300, 40) -- farm
 	pad(-440, 280, 38) -- chapel hill
+	for _, r in RUINS do
+		pad(r.X, r.Z, 46, M.Ground)
+		reserve(r.X, r.Z, 50)
+	end
 	road(TRACK_N, 6, M.Mud)
 	road(TRACK_S, 6, M.Mud)
 	road(MAIN_ROAD, 9, M.Asphalt)
@@ -206,6 +213,16 @@ local function shapeGround()
 		if isFree(x, z) then
 			crater(x, z, rnd(7, 17))
 		end
+	end
+	for _, b in BUNKERS do -- earth heaped against both flanks, so only the slit and the roof edge show
+		twice(function(s)
+			for _, side in { -17, 17 } do
+				along((b[1] - 6) * s, (b[2] + side) * s, (b[1] + 5) * s, (b[2] + side) * s, 13, function(i, d)
+					height[i] += 7.5 * (1 - smooth(1, 13, d))
+					ground[i] = if d < 9 then M.Grass else M.Ground
+				end)
+			end
+		end)
 	end
 	-- roads and craters overlap in a different order on each side, so even the two halves out
 	local total = NX * NZ
@@ -251,7 +268,7 @@ local function writeTerrain(terrain: any)
 				local y0 = FLOOR + (iy - 1) * CELL
 				for iz = 1, NZ do
 					local i = (iz - 1) * NX + start + ix
-					local fill = (height[i] - y0) / CELL
+					local fill = (height[i] - y0) / CELL - 0.5 -- the smoothed surface sits half a voxel above the fill
 					if fill > 0 then
 						mz[iz] = ground[i]
 						oz[iz] = if fill > 1 then 1 else fill
@@ -275,10 +292,14 @@ end
 local root: Model
 local assets: Instance? = nil
 
+-- Finer, war-worn textures: used where MaterialService has a variant by this name, ignored otherwise.
+local WORN: { [Enum.Material]: string } = { [M.Brick] = "WarBrick", [M.Plaster] = "WarPlaster", [M.CorrodedMetal] = "WarRust", [M.Concrete] = "WarConcrete", [M.ClayRoofTiles] = "WarRoof" }
+
 local function part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, ghost: boolean?): Part
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.Size, p.CFrame, p.Color, p.Material = size, cf, color, material
+	p.MaterialVariant = WORN[material] or ""
 	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 	if ghost then
 		p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
@@ -529,7 +550,18 @@ local function bunker(x: number, z: number, yaw: number)
 		part(model, V(2, 2.6, 2), base * CF(s * 3.6, 5.4, -8), c, M.Concrete)
 		part(model, V(7, 8, 1.6), base * CF(s * 7, 4, 8.6), c, M.Concrete)
 	end
-	part(model, V(25, 2, 21), base * CF(0, 9, 0), shade(c, 0.9), M.Concrete)
+	part(model, V(25, 1.6, 21), base * CF(0, 9, 0), shade(c, 0.9), M.Concrete)
+	for i = 1, 3 do -- soil thrown over the roof, stepped so it reads as a mound
+		part(model, V(25 - i * 4, 0.9, 20 - i * 4), base * CF(0, 9.4 + i * 0.75, 0.6) * CFrame.Angles(0, rnd(-0.05, 0.05), 0), shade(rgb(86, 80, 56), rnd(0.9, 1.05)), M.Ground)
+	end
+	for row = 0, 1 do -- sandbags along the parapet
+		for i = 1, 10 - row do
+			local p = part(model, V(2.5, 1, 1.6), base * CF((i - (11 - row) / 2) * 2.4, 10.2 + row * 0.8, -9.4) * CFrame.Angles(0, rnd(-0.1, 0.1), 0), shade(rgb(140, 124, 94), rnd(0.8, 1.05)), M.Fabric)
+			local round = Instance.new("SpecialMesh")
+			round.MeshType, round.Scale = Enum.MeshType.Sphere, V(1.12, 1.15, 1.15)
+			round.Parent = p
+		end
+	end
 	model.Parent = root
 end
 
@@ -631,6 +663,11 @@ local function furnish()
 	h(-52, 88, 0.1, 24, 24, 1, 0.85)
 	h(-50, -84, pi / 2, 28, 24, 2, 0.5)
 	h(-96, -84, 0, 24, 16, 1, 0.75)
+	for _, r in RUINS do
+		both(r.X, r.Z, r.Yaw, function(x, z, yaw)
+			place("Buildings", r.Name, x, z, yaw, 1, 0.6)
+		end)
+	end
 	-- farm on the north track, chapel hill to the south
 	h(-150, -300, 0.4, 36, 24, 2, 0.4)
 	h(-186, -276, 0.4 + pi / 2, 28, 16, 1, 0.6)
@@ -648,9 +685,9 @@ local function furnish()
 	hl(-228, 142, 0.1 + pi / 2, 48, 32, 15, 0.7)
 	hl(-588, -96, 0, 60, 40, 18, 0.15)
 	hl(-520, -122, pi / 2, 48, 32, 15, 0.2)
-	for _, b in { { -462, -20, -pi / 2 }, { -470, -84, -pi / 2 }, { -190, 24, -pi / 2 }, { -166, -92, -pi / 2 }, { -372, 128, -pi / 2 } } do
+	for _, b in BUNKERS do
 		reserve(b[1], b[2], 18)
-		both(b[1], b[2], b[3], bunker)
+		both(b[1], b[2], -pi / 2, bunker)
 	end
 
 	local function props(name: string, list: { { number } }, fallback: ((number, number, number) -> ())?)
