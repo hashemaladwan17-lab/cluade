@@ -1,9 +1,9 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Fire" | "Reload" | "Swap" | "Ability"
+--  Combat (client -> server): "Deploy" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch"
 --  Action (client -> server): menu requests, see Progress
---  Fx     (server -> client): one-off events (kill feed, promotion, explosions...)
---  Shot   (server -> client, unreliable): other soldiers' tracers
+--  Fx     (server -> client): one-off events (kill feed, explosions, pay...)
+--  Shot   (server -> client, unreliable): other soldiers' rounds
 --  State  (server -> client): the player's own saved data, for menus
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -24,7 +24,7 @@ local Net = {
 	Fx = remote("Fx", "RemoteEvent") :: RemoteEvent,
 	State = remote("State", "RemoteEvent") :: RemoteEvent,
 	Shot = remote("Shot", "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
-	-- Live battle state as attributes: Phase, EndsAt, Red, Blue, MapTitle, Flag<A|B|C>, Owner<A|B|C>
+	-- Live battle state as attributes: Phase, EndsAt, Active, Progress, Owner1..5, Winner
 	Battle = Instance.new("Folder"),
 }
 Net.Battle.Name = "Battle"

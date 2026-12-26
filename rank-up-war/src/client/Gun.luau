@@ -1,486 +1,560 @@
 --!strict
--- First-person gun, aiming, movement and input for mouse, touch and gamepad. The shot is decided on
--- this screen so it feels instant; the server checks it (see Combat).
-local GuiService = game:GetService("GuiService")
+-- The gun in your hands: arms, sights, recoil, reloads, and the trigger.
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
-local GunModel = require(ReplicatedStorage.War.GunModel)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
-local net = ReplicatedStorage:WaitForChild("WarNet")
-local combat = net:WaitForChild("Combat") :: RemoteEvent
-local battle = net:WaitForChild("Battle")
+local combat = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Combat") :: RemoteEvent
+local V, CF, rad = Vector3.new, CFrame.new, math.rad
 
 local Gun = {
-	Slot = "Primary",
-	WeaponId = "Ranger",
-	Ammo = {} :: { [string]: number },
-	Reloading = false,
-	Aiming = false,
-	Scoped = false,
-	Spread = 2,
-	Ready = {} :: { [string]: number }, -- ability -> os.clock() when ready
 	Alive = false,
-	Menu = false, -- a menu is open: hands off the trigger
-	Changed = Instance.new("BindableEvent"),
+	Slot = 1,
+	Slots = {} :: { { Id: string, Mag: number, Spare: number } },
+	Frags = 0,
+	Bandages = 0,
+	Stamina = 1,
+	Aim = 0, -- 0 hip .. 1 sights
+	Scoped = false,
+	Busy = nil :: { Kind: string, From: number, To: number }?,
 }
-
 local held = { Fire = false, Aim = false, Sprint = false }
-local clicked = false
-local lastShot, reloadEnds, swapEnds = 0, 0, 0
-local reloadToken = 0
-local kick, recover, bob = 0, 0, 0
-local slideEnds, slideReady, slideDir = 0, 0, Vector3.zAxis
-local view: Model? = nil
-local muzzle: Attachment? = nil
-local flash: PointLight? = nil
-local char: Model? = nil
-local hum: Humanoid? = nil
-local root: BasePart? = nil
-local aimBlend = 0
-local rng = Random.new()
-
-local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
-
-local function camera(): Camera
-	return workspace.CurrentCamera :: Camera
-end
-local function weapon(): Config.Weapon
-	return Config.Weapons[Gun.WeaponId]
-end
-local function rank(): number
-	return (me:GetAttribute("Rank") or 1) :: number
-end
-local function canAct(): boolean
-	return Gun.Alive and not Gun.Menu and battle:GetAttribute("Phase") == "Battle"
-end
+local crouched = false
+local nextShot, shotId, shotsFired, lastShot = 0, 0, 0, 0
+local character: Model? = nil
+local humanoid: Humanoid? = nil
 
 ----------------------------------------------------------------------------------------------------
--- View model
+-- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
-local function buildView()
+type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, L1: number, L2: number, Sign: number }
+type View = { Model: Model, Gun: Model, Grip: CFrame, Fore: CFrame, Sight: CFrame, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
+local view: View? = nil
+
+local function pointOf(model: Model, name: string): CFrame?
+	local a = model:FindFirstChild(name, true)
+	return if a and a:IsA("Attachment") then model:GetPivot():ToObjectSpace(CF(a.WorldPosition) * model:GetPivot().Rotation) else nil
+end
+
+local function joint(part: BasePart, name: string, fallback: number): Vector3
+	local a = part:FindFirstChild(name)
+	return if a and a:IsA("Attachment") then a.Position else V(0, part.Size.Y / 2 * fallback, 0)
+end
+
+local function dropView()
 	if view then
-		view:Destroy()
+		view.Model:Destroy()
+		view = nil
 	end
-	local model = GunModel.build(Gun.WeaponId, (me:GetAttribute("Skin") or "Standard") :: string)
-	local handle = model.PrimaryPart :: BasePart
-	local skinTone = Color3.fromRGB(244, 204, 150)
-	local arm = char and char:FindFirstChild("RightLowerArm")
-	if arm and arm:IsA("BasePart") then
-		skinTone = arm.Color
+end
+
+local function buildView()
+	dropView()
+	local slot, body = Gun.Slots[Gun.Slot], character
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local guns = assets and assets:FindFirstChild("Guns")
+	local source = slot and guns and guns:FindFirstChild(slot.Id)
+	if not (body and source and source:IsA("Model")) then
+		return
 	end
-	local team = Config.Teams[World.side()].Color
-	local reach = if Gun.WeaponId == "Sidekick" then -0.1 else -1.3
-	for _, a in { { CFrame.new(0.12, -0.75, 0.9) * CFrame.Angles(-0.5, 0.05, 0), 0.62 }, { CFrame.new(-0.55, -0.72, reach + 0.55) * CFrame.Angles(-0.55, -0.6, 0), 0.6 } } do
-		local cf, w = a[1] :: CFrame, a[2] :: number
-		for i, seg in { { 0, 1.3, skinTone }, { 1.15, 1.4, team } } do
-			local p = Instance.new("Part")
-			p.Name = "Arm"
-			p.Size = Vector3.new(w + (i - 1) * 0.08, w + (i - 1) * 0.08, seg[2] :: number)
-			p.Color = seg[3] :: Color3
-			p.Material = Enum.Material.SmoothPlastic
-			p.CFrame = handle.CFrame * cf * CFrame.new(0, 0, seg[1] :: number)
-			p.Parent = model
-		end
-	end
-	for _, p in model:GetDescendants() do
+	local holder = Instance.new("Model")
+	holder.Name = "View"
+	local gun = source:Clone()
+	gun.Name = "Gun"
+	local skin = Config.Skins[(me:GetAttribute("Skin") :: string?) or "Standard"]
+	for _, p in gun:GetDescendants() do
 		if p:IsA("BasePart") then
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		elseif p:IsA("Weld") then
+			if skin and skin.Price ~= 0 then
+				p.Color = p.Color:Lerp(skin.Tint, 0.55)
+			end
+		elseif p:IsA("JointInstance") or p:IsA("Constraint") or p:IsA("WeldConstraint") then
 			p:Destroy()
 		end
 	end
-	muzzle = handle:FindFirstChild("Muzzle") :: Attachment
-	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Brightness, light.Enabled = Color3.fromRGB(255, 200, 110), 14, 5, false
-	light.Parent = handle
-	flash = light
-	model.Name = "ViewModel"
-	model.Parent = camera()
-	view = model
+	gun.Parent = holder
+
+	-- sleeves: a Humanoid in the model is what makes shirts show on the arms
+	local arms: { Arm } = {}
+	local h = Instance.new("Humanoid")
+	h.EvaluateStateMachine = false
+	h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	h.Parent = holder
+	for _, c in body:GetChildren() do
+		if c:IsA("Shirt") or c:IsA("BodyColors") then
+			c:Clone().Parent = holder
+		end
+	end
+	for _, side in { "Right", "Left" } do
+		local parts: { BasePart } = {}
+		for _, name in { "UpperArm", "LowerArm", "Hand" } do
+			local p = body:FindFirstChild(side .. name)
+			if p and p:IsA("BasePart") then
+				local copy = p:Clone()
+				for _, d in copy:GetDescendants() do
+					if d:IsA("JointInstance") or d:IsA("Constraint") or d:IsA("WeldConstraint") then
+						d:Destroy()
+					end
+				end
+				copy.Anchored, copy.CanCollide, copy.CanQuery, copy.CanTouch, copy.CastShadow = true, false, false, false, false
+				copy.LocalTransparencyModifier = 0
+				copy.Parent = holder
+				table.insert(parts, copy)
+			end
+		end
+		if #parts == 3 then
+			local up, low = parts[1], parts[2]
+			table.insert(arms, {
+				Upper = up,
+				Lower = low,
+				Hand = parts[3],
+				L1 = (joint(up, side .. "ShoulderRigAttachment", 0.8) - joint(up, side .. "ElbowRigAttachment", -1)).Magnitude,
+				L2 = (joint(low, side .. "ElbowRigAttachment", 1) - joint(low, side .. "WristRigAttachment", -1)).Magnitude,
+				Sign = if side == "Right" then 1 else -1,
+			})
+		end
+	end
+	local grip = pointOf(gun, "Grip") or CFrame.identity
+	local muzzle = gun:FindFirstChild("Muzzle", true)
+	local mag = gun:FindFirstChild("Mag", true)
+	view = {
+		Model = holder,
+		Gun = gun,
+		Grip = grip,
+		Fore = pointOf(gun, "Foregrip") or grip * CF(-0.1, 0.1, -1),
+		Sight = pointOf(gun, "Sight") or grip * CF(0, 0.6, 0),
+		Muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle else nil,
+		Arms = arms,
+		Mag = if mag and mag:IsA("BasePart") then mag else nil,
+		MagAt = if mag and mag:IsA("BasePart") then gun:GetPivot():ToObjectSpace(mag.CFrame) else CFrame.identity,
+	}
+	holder.Parent = workspace.CurrentCamera
 end
 
-local function changed()
-	Gun.Changed:Fire()
+-- Lay a limb part so that its own joint-to-joint line runs from `a` along `dir`.
+local function lay(part: BasePart, top: Vector3, bottom: Vector3, a: Vector3, dir: Vector3, up: Vector3)
+	local own = CFrame.lookAlong(top, (bottom - top).Unit, V(0, 0, 1))
+	part.CFrame = CFrame.lookAlong(a, dir, up) * own:Inverse()
+end
+
+local function bendArm(arm: Arm, shoulder: Vector3, hand: Vector3, cam: CFrame)
+	local side = if arm.Sign > 0 then "Right" else "Left"
+	local reach = (arm.L1 + arm.L2) * 0.985
+	local to = hand - shoulder
+	if to.Magnitude > reach then -- slide the unseen shoulder forward rather than stretch the arm
+		shoulder = hand - to.Unit * reach
+		to = hand - shoulder
+	end
+	local d = math.max(to.Magnitude, 0.2)
+	local along = math.clamp((arm.L1 ^ 2 - arm.L2 ^ 2 + d * d) / (2 * d), -arm.L1, arm.L1)
+	local out = math.sqrt(math.max(0, arm.L1 ^ 2 - along ^ 2))
+	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
+	local dir = to / d
+	pole = (pole - dir * pole:Dot(dir)).Unit
+	local elbow = shoulder + dir * along + pole * out
+	local palm = cam.UpVector
+	lay(arm.Upper, joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), shoulder, (elbow - shoulder).Unit, palm)
+	local fore = (hand - elbow).Unit
+	lay(arm.Lower, joint(arm.Lower, side .. "ElbowRigAttachment", 1), joint(arm.Lower, side .. "WristRigAttachment", -1), elbow, fore, palm)
+	local wrist = joint(arm.Hand, side .. "WristRigAttachment", 1)
+	lay(arm.Hand, wrist, wrist - V(0, 1, 0), hand, fore, palm)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Actions
+-- Trigger, reload, swap, kit
 ----------------------------------------------------------------------------------------------------
-function Gun.swap(slot: string)
-	if not Gun.Alive or slot == Gun.Slot and view then
-		return
-	end
-	if slot == "Rocket" and rank() < Config.RankIndex.Rocket then
-		return
-	end
-	Gun.Slot = slot
-	Gun.WeaponId = if slot == "Primary" then (me:GetAttribute("SpawnPrimary") or "Ranger") :: string elseif slot == "Rocket" then "Thumper" else "Sidekick"
-	Gun.Reloading = false
-	reloadToken += 1
-	swapEnds = os.clock() + 0.25
-	combat:FireServer("Swap", slot)
-	World.sound("Reload", nil, 1.4, 0.6)
-	buildView()
-	changed()
+local push, debt = Vector2.zero, Vector2.zero -- recoil still to apply / to settle back
+local kick, kickVel = 0, 0 -- the gun shoving into the shoulder
+
+local function busy(kind: string, seconds: number)
+	Gun.Busy = { Kind = kind, From = os.clock(), To = os.clock() + seconds }
 end
-function Gun.toggle()
-	Gun.swap(if Gun.Slot == "Primary" then "Sidekick" else "Primary")
+function Gun.weapon(): any
+	local slot = Gun.Slots[Gun.Slot]
+	return slot and Config.Weapons[slot.Id]
 end
 
-function Gun.reload()
-	local w, slot = weapon(), Gun.Slot
-	if not canAct() or Gun.Reloading or slot == "Rocket" or (Gun.Ammo[slot] or 0) >= w.Mag then
+local function reload()
+	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
+	if not (Gun.Alive and slot) or Gun.Busy or slot.Mag >= w.Mag or slot.Spare <= 0 then
 		return
 	end
-	local time = w.Reload * (if rank() >= Config.RankIndex.FastReload then 0.7 else 1)
-	Gun.Reloading = true
-	reloadEnds = os.clock() + time
-	reloadToken += 1
-	local token = reloadToken
-	combat:FireServer("Reload", slot)
-	World.sound("Reload", nil, 0.8)
-	changed()
-	task.delay(time, function()
-		if reloadToken == token and Gun.Alive then
-			Gun.Reloading = false
-			Gun.Ammo[slot] = w.Mag
-			World.sound("Reload", nil, 1.2)
-			changed()
+	busy("Reload", w.Reload)
+	combat:FireServer("Reload")
+	World.sound("Reload", nil, 1)
+	local index, b = Gun.Slot, Gun.Busy
+	task.delay(w.Reload, function()
+		if Gun.Alive and Gun.Slot == index and Gun.Busy == b then
+			local take = math.min(w.Mag - slot.Mag, slot.Spare)
+			slot.Mag += take
+			slot.Spare -= take
+			Gun.Busy = nil
 		end
 	end)
 end
 
-local function refilter()
-	local list: { Instance } = { World.Folder, camera() }
-	local projectiles = workspace:FindFirstChild("Projectiles")
-	if projectiles then
-		table.insert(list, projectiles)
-	end
-	if char then
-		table.insert(list, char)
-	end
-	for _, m in game:GetService("CollectionService"):GetTagged("Soldier") do
-		if m:GetAttribute("Team") == World.side() then
-			table.insert(list, m) -- shots pass through teammates
-		end
-	end
-	rayParams.FilterDescendantsInstances = list
-end
-
-local function soldierOf(part: Instance?): Model?
-	local m = part and part:FindFirstAncestorOfClass("Model")
-	while m and not m:HasTag("Soldier") do
-		m = m:FindFirstAncestorOfClass("Model")
-	end
-	return m
-end
-
--- Touch and gamepad get a gentle pull towards a visible enemy near the crosshair.
-local function assisted(): (Vector3?, Model?)
-	if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
-		return nil, nil
-	end
-	local cf = camera().CFrame
-	local best, bestDot, bestModel = nil, math.cos(math.rad(5)), nil
-	for _, m in World.enemies() do
-		local r = m:FindFirstChild("HumanoidRootPart")
-		if r and r:IsA("BasePart") then
-			local to = r.Position + Vector3.new(0, 0.6, 0) - cf.Position
-			local dot = to.Unit:Dot(cf.LookVector)
-			if dot > bestDot and to.Magnitude < weapon().MaxRange then
-				local hit = workspace:Raycast(cf.Position, to, rayParams)
-				if hit and soldierOf(hit.Instance) == m then
-					best, bestDot, bestModel = to.Unit, dot, m
-				end
-			end
-		end
-	end
-	return best, bestModel
-end
-
-function Gun.target(): Vector3
-	local cf = camera().CFrame
-	local hit = workspace:Raycast(cf.Position, cf.LookVector * 320, rayParams)
-	return if hit then hit.Position else cf.Position + cf.LookVector * 320
-end
-
-function Gun.ability(name: string)
-	if not canAct() or rank() < Config.RankIndex[name] or os.clock() < (Gun.Ready[name] or 0) then
+local function swap(index: number)
+	if not Gun.Alive or index == Gun.Slot or not Gun.Slots[index] then
 		return
 	end
-	refilter()
-	combat:FireServer("Ability", name, Gun.target())
+	Gun.Slot = index
+	busy("Swap", 0.45)
+	combat:FireServer("Swap", index)
+	buildView()
 end
 
-local function shoot(bent: Vector3?)
-	local w, slot = weapon(), Gun.Slot
-	local cam = camera().CFrame
-	local base = if bent then CFrame.lookAt(cam.Position, cam.Position + bent) else cam
-	local ends, hits = {}, {}
-	local from = if view and muzzle and not Gun.Scoped then muzzle.WorldPosition else cam.Position - cam.UpVector * 0.6
-	local color = Config.Teams[World.side()].Color:Lerp(Color3.new(1, 1, 0.8), 0.55)
-	for i = 1, w.Pellets do
-		local spread = math.rad(Gun.Spread) * math.sqrt(rng:NextNumber()) / 2
-		local dir = (base * CFrame.Angles(0, 0, rng:NextNumber(0, math.pi * 2)) * CFrame.Angles(spread, 0, 0)).LookVector
-		local hit = workspace:Raycast(cam.Position, dir * w.MaxRange, rayParams)
-		local at = if hit then hit.Position else cam.Position + dir * w.MaxRange
-		ends[i] = at
-		hits[i] = false :: any
-		if hit then
-			local m = soldierOf(hit.Instance)
-			if m then
-				hits[i] = { Model = m, Head = hit.Instance.Name == "Head", At = at }
-			else
-				World.spark(at, Color3.fromRGB(255, 220, 150))
-			end
-		end
-		World.tracer(from, at, color)
+local function shoot()
+	local cam, w, slot = workspace.CurrentCamera, Gun.weapon(), Gun.Slots[Gun.Slot]
+	local body, root = character, humanoid and humanoid.RootPart
+	if not (cam and w and body and root) then
+		return
 	end
-	combat:FireServer("Fire", slot, cam.Position, ends, hits)
-	Gun.Ammo[slot] -= 1
-	World.sound("Shot", nil, w.Pitch)
-	local r = w.Recoil * (if Gun.Aiming then 0.7 else 1)
-	kick = math.min(kick + 0.35 + r * 0.12, 1.2)
-	recover += r * 0.45
-	camera().CFrame *= CFrame.Angles(math.rad(r), math.rad((rng:NextNumber() - 0.5) * r * 0.7), 0)
-	if flash then
-		flash.Enabled = true
-		task.delay(0.04, function()
-			if flash then
-				flash.Enabled = false
+	slot.Mag -= 1
+	shotId += 1
+	shotsFired += 1
+	lastShot = os.clock()
+	local speed = Vector2.new(root.AssemblyLinearVelocity.X, root.AssemblyLinearVelocity.Z).Magnitude
+	local cone = (w.Spread + (w.AimSpread - w.Spread) * Gun.Aim) * (1 + speed / 30) * (if crouched then 0.75 else 1)
+	local origin = cam.CFrame.Position
+	local dirs = {}
+	for i = 1, w.Pellets do
+		local r, a = rad(cone / 2) * math.sqrt(math.random()), math.random() * math.pi * 2
+		dirs[i] = (cam.CFrame.Rotation * CFrame.Angles(r * math.sin(a), r * math.cos(a), 0)).LookVector.Unit
+	end
+	combat:FireServer("Fire", shotId, origin, dirs)
+	local muzzle = view and view.Muzzle
+	local from = if muzzle and Gun.Aim < 0.9 then muzzle.WorldPosition else origin + cam.CFrame.LookVector * 3 - cam.CFrame.UpVector * 0.2
+	World.sound(w.Sound, nil, w.Pitch)
+	World.flash(from, cam.CFrame.LookVector, true)
+	local id = shotId
+	for i, d in dirs do
+		World.round(origin, d, slot.Id, body, from, shotsFired % 4 == 0, function(hit)
+			local model = hit.Instance:FindFirstAncestorOfClass("Model")
+			while model and model:GetAttribute("Team") == nil do
+				model = model:FindFirstAncestorOfClass("Model")
+			end
+			if model and model:GetAttribute("Team") ~= World.side() then
+				combat:FireServer("Hit", id, i, { Part = hit.Instance, At = hit.Position })
 			end
 		end)
 	end
-	changed()
+	local steady = (1 - 0.3 * Gun.Aim) * (if crouched then 0.8 else 1)
+	push += Vector2.new((math.random() - 0.5) * 2 * w.Drift, w.Kick) * steady
+	kickVel += 3.4 + w.Kick
 end
 
-local function slide()
-	local now, hum = os.clock(), hum
-	if not (canAct() and hum) or now < slideReady or hum.MoveDirection.Magnitude < 0.2 or hum.FloorMaterial == Enum.Material.Air then
+local function tryFire()
+	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
+	if not (Gun.Alive and slot) or Gun.Busy or os.clock() < nextShot then
 		return
 	end
-	slideEnds, slideReady = now + Config.Move.SlideTime, now + Config.Move.SlideCooldown
-	slideDir = hum.MoveDirection.Unit
+	if slot.Mag <= 0 then
+		held.Fire = false
+		World.sound("Click", nil, 0.8)
+		reload()
+		return
+	end
+	nextShot = math.max(nextShot + 60 / w.Rpm, os.clock() - 0.02 + 60 / w.Rpm)
+	shoot()
+	if not w.Auto then
+		held.Fire = false
+	end
 end
-Gun.slide = slide
+
+local controls: { [string]: (boolean) -> () } = {
+	Fire = function(down)
+		held.Fire = down
+		if down then
+			tryFire()
+		end
+	end,
+	Aim = function(down)
+		held.Aim = down
+	end,
+	Sprint = function(down)
+		held.Sprint = down
+	end,
+	Crouch = function(down)
+		if down and Gun.Alive then
+			crouched = not crouched
+			combat:FireServer("Crouch", crouched)
+		end
+	end,
+	Reload = function(down)
+		if down then
+			reload()
+		end
+	end,
+	Swap = function(down)
+		if down then
+			swap(3 - Gun.Slot)
+		end
+	end,
+	Frag = function(down)
+		local cam = workspace.CurrentCamera
+		if down and cam and Gun.Alive and Gun.Frags > 0 and not Gun.Busy then
+			Gun.Frags -= 1
+			busy("Frag", 0.8)
+			combat:FireServer("Frag", cam.CFrame.LookVector.Unit)
+		end
+	end,
+	Bandage = function(down)
+		if down and Gun.Alive and humanoid and Gun.Bandages > 0 and humanoid.Health < Config.Health.Max and not Gun.Busy then
+			busy("Bandage", Config.Health.BandageTime)
+			combat:FireServer("Bandage")
+			local b = Gun.Busy
+			task.delay(Config.Health.BandageTime, function()
+				if Gun.Alive and Gun.Busy == b then
+					Gun.Bandages -= 1
+				end
+			end)
+		end
+	end,
+}
+local K = Enum.KeyCode
+local KEYS: { [string]: { any } } = {
+	Fire = { Enum.UserInputType.MouseButton1, K.ButtonR2 },
+	Aim = { Enum.UserInputType.MouseButton2, K.ButtonL2 },
+	Sprint = { K.LeftShift, K.ButtonL3 },
+	Crouch = { K.C, K.LeftControl, K.ButtonB },
+	Reload = { K.R, K.ButtonX },
+	Swap = { K.Q, K.ButtonY },
+	Frag = { K.G, K.ButtonR1 },
+	Bandage = { K.H, K.DPadUp },
+}
+local TOUCH: { [string]: UDim2 } = {
+	Fire = UDim2.new(1, -150, 1, -190),
+	Aim = UDim2.new(1, -230, 1, -130),
+	Sprint = UDim2.new(1, -310, 1, -70),
+	Crouch = UDim2.new(1, -230, 1, -60),
+	Reload = UDim2.new(1, -80, 1, -250),
+	Swap = UDim2.new(1, -150, 1, -260),
+	Frag = UDim2.new(1, -220, 1, -210),
+	Bandage = UDim2.new(1, -80, 1, -320),
+}
+local function bind(on: boolean)
+	for name, keys in KEYS do
+		if on then
+			ContextActionService:BindActionAtPriority("War" .. name, function(_, state)
+				if state == Enum.UserInputState.Begin then
+					controls[name](true)
+				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+					controls[name](false)
+				end
+				return if name == "Aim" or name == "Fire" then Enum.ContextActionResult.Pass else Enum.ContextActionResult.Sink
+			end, true, 2000, table.unpack(keys))
+			ContextActionService:SetTitle("War" .. name, name)
+			ContextActionService:SetPosition("War" .. name, TOUCH[name])
+		else
+			ContextActionService:UnbindAction("War" .. name)
+		end
+	end
+end
+UserInputService.InputBegan:Connect(function(input, taken)
+	if not taken and (input.KeyCode == K.One or input.KeyCode == K.Two) then
+		swap(if input.KeyCode == K.One then 1 else 2)
+	end
+end)
 
 ----------------------------------------------------------------------------------------------------
 -- Every frame
 ----------------------------------------------------------------------------------------------------
-local filterAt = 0
-local function step(dt: number)
-	local cam = camera()
-	local now = os.clock()
-	local hum, root, view = hum, root, view
-	if not (Gun.Alive and hum and root and view) then
-		cam.FieldOfView = 80
+local sway, bob, sprinting, breath = Vector2.zero, 0, 0, 0
+local lastLook = CFrame.identity
+local sent, sentAt = 0, 0
+
+local function ease(t: number): number
+	return t * t * (3 - 2 * t)
+end
+
+local function update(dt: number)
+	local cam, w, h = workspace.CurrentCamera, Gun.weapon(), humanoid
+	local root = h and h.RootPart
+	if not (cam and Gun.Alive and h and w and root) then
 		return
 	end
-	if now >= filterAt then
-		filterAt = now + 0.4
-		refilter()
+	if Gun.Busy and os.clock() >= Gun.Busy.To + 0.1 then
+		Gun.Busy = nil
+	elseif Gun.Busy and Gun.Busy.Kind ~= "Reload" and os.clock() >= Gun.Busy.To then
+		Gun.Busy = nil
 	end
-	local w = weapon()
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local act = canAct()
-
-	local bent, foe = nil, nil
-	if act and (held.Fire or clicked or touch) then
-		bent, foe = assisted()
-	end
-	local pull = held.Fire or clicked or (touch and foe ~= nil and Gun.Slot ~= "Rocket") -- phones auto-fire on target
-	Gun.Aiming = act and held.Aim and not Gun.Reloading
-	aimBlend += ((if Gun.Aiming then 1 else 0) - aimBlend) * math.min(1, dt * 14)
-	Gun.Scoped = Gun.Aiming and w.AimFov < 25 and aimBlend > 0.8
-
-	-- trigger
-	if act and pull and not Gun.Reloading and now >= swapEnds then
-		if Gun.Slot == "Rocket" then
-			if clicked then
-				Gun.ability("Rocket")
-			end
-		elseif (w.Auto or clicked or touch) and now - lastShot >= 60 / w.Rpm then
-			if (Gun.Ammo[Gun.Slot] or 0) > 0 then
-				lastShot = now
-				shoot(bent)
-			else
-				Gun.reload()
-			end
-		end
-	end
-	if clicked and (Gun.Slot == "Rocket" or now - lastShot < 60 / w.Rpm + 0.02) then
-		clicked = false
-	elseif not held.Fire then
-		clicked = false
+	if held.Fire and w.Auto then
+		tryFire()
 	end
 
 	-- legs
-	local moving = hum.MoveDirection.Magnitude > 0.1
-	local forward = moving and hum.MoveDirection:Dot(cam.CFrame.LookVector) > 0.3
-	local busy = Gun.Aiming or now - lastShot < 0.25
-	local sprint = act and forward and not busy and (held.Sprint or (touch and hum.MoveDirection.Magnitude > 0.85))
-	hum.WalkSpeed = if battle:GetAttribute("Phase") == "Results" then 0 else (if sprint then Config.Move.Sprint else Config.Move.Walk) * w.Speed * (if Gun.Aiming then 0.65 else 1)
-	local sliding = now < slideEnds
-	if sliding then
-		local speed = Config.Move.Slide * (0.45 + 0.55 * (slideEnds - now) / Config.Move.SlideTime)
-		root.AssemblyLinearVelocity = Vector3.new(slideDir.X * speed, math.min(root.AssemblyLinearVelocity.Y, 4), slideDir.Z * speed)
+	local vel = root.AssemblyLinearVelocity
+	local speed = Vector2.new(vel.X, vel.Z).Magnitude
+	local wants = held.Sprint and h.MoveDirection:Dot(cam.CFrame.LookVector * V(1, 0, 1)) > 0.3 and not held.Fire and not held.Aim and Gun.Stamina > 0.02
+	if wants and crouched then
+		controls.Crouch(true)
 	end
-	hum.CameraOffset = hum.CameraOffset:Lerp(Vector3.new(0, if sliding then -1.7 else 0, 0), math.min(1, dt * 14))
-	Gun.Spread = w.Spread + (w.AimSpread - w.Spread) * aimBlend + (if moving and not Gun.Aiming then 0.8 else 0) + (if hum.FloorMaterial == Enum.Material.Air then 2 else 0)
+	if held.Sprint and Gun.Stamina <= 0.02 then
+		held.Sprint = false
+	end
+	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants then -1 else Config.Move.StaminaBack), 0, 1)
+	h.WalkSpeed = (if wants then Config.Move.Run elseif crouched then Config.Move.Crouch else Config.Move.Walk) * w.Weight * (1 - 0.35 * Gun.Aim)
+	sprinting += ((if wants and speed > 4 then 1 else 0) - sprinting) * math.min(1, dt * 8)
 
-	-- camera
-	local fov = if Gun.Aiming then w.AimFov elseif sprint or sliding then 88 else 80
-	cam.FieldOfView += (fov - cam.FieldOfView) * math.min(1, dt * 14)
-	UserInputService.MouseDeltaSensitivity = if Gun.Aiming then math.clamp(w.AimFov / 80, 0.25, 1) else 1
-	local back = recover * math.min(1, dt * 7)
-	recover -= back
-	local shake = World.Shake
-	World.Shake = math.max(0, shake - dt * 2.4)
-	cam.CFrame *= CFrame.Angles(math.rad(-back + (rng:NextNumber() - 0.5) * shake), math.rad((rng:NextNumber() - 0.5) * shake), 0)
+	-- sights
+	local canAim = held.Aim and not (Gun.Busy and Gun.Busy.Kind ~= "Swap") and sprinting < 0.4
+	Gun.Aim = math.clamp(Gun.Aim + dt / w.AimTime * (if canAim then 1 else -1.3), 0, 1)
+	local aim = ease(Gun.Aim)
+	Gun.Scoped = w.AimFov < 30 and aim > 0.92
+	cam.FieldOfView = 74 + (w.AimFov - 74) * aim + sprinting * 3
+	UserInputService.MouseDeltaSensitivity = 1 - (1 - math.sqrt(w.AimFov / 74)) * aim
+
+	-- recoil turns the camera itself, then you settle most of the way back
+	local step = push * math.min(1, dt * 20)
+	push -= step
+	debt += step * 0.6
+	local back = if os.clock() - lastShot > 0.09 then debt * math.min(1, dt * 6) else Vector2.zero
+	debt -= back
+	breath += dt
+	local winded = 1 + (1 - Gun.Stamina) * 2.5
+	local drift = Vector2.new(math.sin(breath * 0.9), math.sin(breath * 1.7) * 0.7) * 0.045 * dt * winded * aim * (if crouched then 0.5 else 1) * 60 / 10
+	local turn = step - back
+	local look = cam.CFrame * CFrame.Angles(rad(turn.Y), rad(-turn.X), 0) * CFrame.Angles(rad(drift.Y), rad(drift.X), 0)
+	if World.Shake > 0.01 then
+		World.Shake *= math.exp(-dt * 4.5)
+		look *= CFrame.Angles(0, 0, rad((math.random() - 0.5) * World.Shake * 5))
+		look += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * World.Shake * 0.3
+	end
+	cam.CFrame = look
+	h.CameraOffset = h.CameraOffset:Lerp(V(0, (if crouched then -1.75 else 0) + math.sin(bob * 2) * 0.05 * math.min(1, speed / 11), -0.25), math.min(1, dt * 10))
+
+	local pitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))
+	if math.abs(pitch - sent) > 0.06 and os.clock() - sentAt > 0.12 then
+		sent, sentAt = pitch, os.clock()
+		combat:FireServer("Look", pitch)
+	end
 
 	-- gun
-	kick = math.max(0, kick - dt * 7)
-	bob += dt * (if moving then (if sprint then 13 else 9) else 1.6)
-	local sway = (if moving then 0.05 else 0.012) * (1 - aimBlend * 0.85)
-	local hip = CFrame.new(0.85, -1, -1.35)
-	local aim = CFrame.new(0, -0.86, -1.15)
-	local pose = hip:Lerp(aim, aimBlend) * CFrame.new(math.sin(bob) * sway, -math.abs(math.cos(bob)) * sway, kick * 0.28) * CFrame.Angles(kick * 0.07, 0, 0)
-	if sprint then
-		pose *= CFrame.new(-0.1, -0.15, 0.1) * CFrame.Angles(-0.25, 0.55, 0.1)
+	local v = view
+	if not v then
+		return
 	end
-	if Gun.Reloading then
-		local t = 1 - math.clamp((reloadEnds - now) / math.max(0.1, w.Reload), 0, 1)
-		pose *= CFrame.new(0, -math.sin(t * math.pi) * 0.5, 0) * CFrame.Angles(math.sin(t * math.pi) * 0.7, 0, math.sin(t * math.pi) * 0.4)
-	elseif now < swapEnds then
-		pose *= CFrame.new(0, -(swapEnds - now) * 4, 0)
+	for _, p in v.Model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.LocalTransparencyModifier = if Gun.Scoped then 1 else 0
+		end
 	end
-	view:PivotTo(if Gun.Scoped then CFrame.new(0, -500, 0) else cam.CFrame * pose)
-	for _, t in (char :: Model):GetChildren() do -- our own third-person gun would block the view
-		if t:IsA("Tool") then
-			for _, p in t:GetChildren() do
+	kickVel += (-kick * 260 - kickVel * 24) * dt
+	kick += kickVel * dt
+	local rx, ry = lastLook:ToObjectSpace(look):ToOrientation()
+	lastLook = look
+	sway += (Vector2.new(math.clamp(ry / math.max(dt, 0.001), -5, 5), math.clamp(rx / math.max(dt, 0.001), -5, 5)) * 0.018 - sway) * math.min(1, dt * 9)
+	bob += dt * speed * 0.62
+	local swing = math.min(1, speed / 14) * (1 - aim * 0.85)
+	local pistol = Gun.Slots[Gun.Slot].Id == "Pistol"
+
+	local hip = CF(if pistol then 0.34 else 0.46, -0.62, if pistol then -1.55 else -0.92) * CFrame.Angles(rad(1.5), rad(3), rad(-2)) * v.Grip:Inverse()
+	local ads = CF(0, 0, if pistol then -1.7 else -0.95) * v.Sight:Inverse()
+	local pose = hip:Lerp(ads, aim)
+	pose = CF(math.cos(bob) * 0.035 * swing, -math.abs(math.sin(bob)) * 0.04 * swing + math.sin(breath * 1.4) * 0.006, 0) * pose
+	pose = CFrame.Angles(-sway.Y * (1 - aim * 0.7), -sway.X * (1 - aim * 0.7), sway.X * 0.8) * pose
+	pose = CF(0, kick * 0.02 * (1 - aim * 0.6), kick * 0.22) * CFrame.Angles(kick * 0.09 * (1 - aim * 0.7), 0, 0) * pose
+	pose = CF(-0.1 * sprinting, -0.12 * sprinting, 0.1 * sprinting) * CFrame.Angles(-0.35 * sprinting, 0.75 * sprinting, 0.15 * sprinting) * pose
+	local dip, leftTo = 0, v.Fore
+	local magOut = 0
+	if Gun.Busy then
+		local b = Gun.Busy
+		local t = math.clamp((os.clock() - b.From) / (b.To - b.From), 0, 1)
+		if b.Kind == "Reload" then
+			local tilt = ease(math.clamp(t * 6, 0, 1)) * ease(math.clamp((1 - t) * 6, 0, 1))
+			pose = CF(0.02 * tilt, -0.05 * tilt, 0.05 * tilt) * CFrame.Angles(0.16 * tilt, 0.1 * tilt, -0.42 * tilt) * pose
+			-- left hand: down to the magazine, away with it, back with a fresh one, then the bolt
+			magOut = if t > 0.2 and t < 0.68 then math.sin((t - 0.2) / 0.48 * math.pi) else 0
+			local at = v.MagAt.Position - V(0, 0.15 + magOut * 1.5, -magOut * 0.5)
+			leftTo = v.Fore:Lerp(CF(at), tilt)
+		elseif b.Kind == "Swap" then
+			dip = 1 - ease(t)
+		else
+			dip = math.sin(t * math.pi) * 1.1
+		end
+	end
+	pose = CF(0, -1.1 * dip, 0) * CFrame.Angles(-0.7 * dip, 0, 0) * pose
+	local gunCf = look * pose
+	v.Gun:PivotTo(gunCf)
+	if v.Mag then
+		v.Mag.CFrame = gunCf * v.MagAt * CF(0, 0, 0) + gunCf:VectorToWorldSpace(V(0, -magOut * 1.5, magOut * 0.5))
+	end
+	for _, arm in v.Arms do
+		local right = arm.Sign > 0
+		local shoulder = look:PointToWorldSpace(if right then V(0.62, -1.05, 0.45) else V(-0.62, -1.1, 0.25))
+		local hand = gunCf * (if right then v.Grip else leftTo)
+		-- the wrist sits behind the point the palm holds
+		bendArm(arm, shoulder, hand.Position + gunCf:VectorToWorldSpace(if right then V(0.04, -0.08, 0.2) else V(-0.06, -0.16, 0.16)), look)
+	end
+end
+RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)
+
+local function stop()
+	Gun.Alive, held.Fire, held.Aim, held.Sprint, crouched = false, false, false, false, false
+	Gun.Aim, Gun.Scoped, Gun.Busy = 0, false, nil
+	UserInputService.MouseDeltaSensitivity = 1
+	bind(false)
+	dropView()
+end
+
+local function start(model: Model)
+	stop()
+	local h = model:WaitForChild("Humanoid", 10) :: Humanoid?
+	local cam = workspace.CurrentCamera
+	if not (h and cam) or model.Parent == nil or h.Health <= 0 then
+		return
+	end
+	character, humanoid = model, h
+	local function slot(id: string)
+		local w = Config.Weapons[id]
+		return { Id = id, Mag = w.Mag, Spare = w.Mag * w.Spare }
+	end
+	Gun.Slots = { slot((model:GetAttribute("Weapon") :: string?) or "Rifle"), slot("Pistol") }
+	Gun.Slot, Gun.Frags, Gun.Bandages, Gun.Stamina = 1, Config.Frag.Count, Config.Health.Bandages, 1
+	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
+	nextShot = 0
+	cam.CameraType = Enum.CameraType.Custom
+	cam.CameraSubject = h
+	model:WaitForChild("RightHand", 5)
+	model:WaitForChild("LeftHand", 5)
+	Gun.Alive = true
+	busy("Swap", 0.6)
+	buildView()
+	bind(true)
+	h.HealthChanged:Connect(function(health)
+		if health <= 0 and character == model then
+			stop()
+		end
+	end)
+	-- your own head and gun must not block your view
+	RunService:UnbindFromRenderStep("WarHide")
+	RunService:BindToRenderStep("WarHide", Enum.RenderPriority.Last.Value, function()
+		if model.Parent and h.Health > 0 then
+			for _, p in model:GetDescendants() do
 				if p:IsA("BasePart") then
 					p.LocalTransparencyModifier = 1
 				end
 			end
-		end
-	end
-end
-RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, step)
-
-----------------------------------------------------------------------------------------------------
--- Input
-----------------------------------------------------------------------------------------------------
-function Gun.press(action: string, down: boolean)
-	if action == "Fire" then
-		held.Fire = down
-		clicked = clicked or down
-	elseif action == "Aim" or action == "Sprint" then
-		held[action] = down
-	elseif down then
-		if action == "Reload" then
-			Gun.reload()
-		elseif action == "Swap" then
-			Gun.toggle()
-		elseif action == "Slide" then
-			slide()
-		elseif action == "Primary" or action == "Sidekick" or action == "Rocket" then
-			Gun.swap(action)
 		else
-			Gun.ability(action)
-		end
-	end
-end
-
-local K = Enum.KeyCode
-local KEYS: { [any]: string } = {
-	[Enum.UserInputType.MouseButton1] = "Fire",
-	[Enum.UserInputType.MouseButton2] = "Aim",
-	[K.R] = "Reload",
-	[K.One] = "Primary",
-	[K.Two] = "Sidekick",
-	[K.Three] = "Rocket",
-	[K.G] = "Grenade",
-	[K.Q] = "Radar",
-	[K.E] = "Airstrike",
-	[K.C] = "Slide",
-	[K.LeftControl] = "Slide",
-	[K.LeftShift] = "Sprint",
-	[K.ButtonR2] = "Fire",
-	[K.ButtonL2] = "Aim",
-	[K.ButtonX] = "Reload",
-	[K.ButtonY] = "Swap",
-	[K.ButtonB] = "Slide",
-	[K.ButtonL3] = "Sprint",
-	[K.ButtonL1] = "Grenade",
-	[K.ButtonR1] = "Rocket",
-	[K.DPadUp] = "Radar",
-	[K.DPadRight] = "Airstrike",
-}
-UserInputService.InputBegan:Connect(function(input, processed)
-	local action = KEYS[input.KeyCode] or KEYS[input.UserInputType]
-	if action and not processed and not GuiService.MenuIsOpen then
-		Gun.press(action, true)
-	end
-end)
-UserInputService.InputEnded:Connect(function(input)
-	local action = KEYS[input.KeyCode] or KEYS[input.UserInputType]
-	if action == "Fire" or action == "Aim" or action == "Sprint" then
-		Gun.press(action, false)
-	end
-end)
-UserInputService.InputChanged:Connect(function(input, processed)
-	if input.UserInputType == Enum.UserInputType.MouseWheel and not processed then
-		Gun.toggle()
-	end
-end)
-UserInputService.WindowFocusReleased:Connect(function()
-	held.Fire, held.Aim, held.Sprint = false, false, false
-end)
-
-----------------------------------------------------------------------------------------------------
--- Life and death
-----------------------------------------------------------------------------------------------------
-local function onCharacter(c: Model)
-	char, Gun.Alive = c, false
-	local h = c:WaitForChild("Humanoid", 10) :: Humanoid?
-	local r = c:WaitForChild("HumanoidRootPart", 10) :: BasePart?
-	if not (h and r) or char ~= c then
-		return
-	end
-	hum, root = h, r
-	-- the gun picked in the menu is taken on the next spawn; the server says which one this life has
-	local id = (me:GetAttribute("SpawnPrimary") or "Ranger") :: string
-	local primary = Config.Weapons[id]
-	Gun.Ammo = { Primary = primary.Mag, Sidekick = Config.Weapons.Sidekick.Mag }
-	Gun.Alive, Gun.Reloading = true, false
-	Gun.Slot, Gun.WeaponId = "Primary", id
-	reloadToken += 1
-	kick, recover, slideEnds = 0, 0, 0
-	h:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	buildView()
-	changed()
-	h.Died:Once(function()
-		if char == c then
-			Gun.Alive = false
-			held.Aim, clicked = false, false
-			if view then
-				view:Destroy()
-				view = nil
+			RunService:UnbindFromRenderStep("WarHide")
+			for _, p in model:GetDescendants() do
+				if p:IsA("BasePart") then
+					p.LocalTransparencyModifier = 0
+				end
 			end
-			changed()
 		end
 	end)
 end
-me.CharacterAdded:Connect(onCharacter)
+
+me.CharacterAdded:Connect(start)
 if me.Character then
-	task.spawn(onCharacter, me.Character)
+	task.spawn(start, me.Character)
 end
 
 return Gun

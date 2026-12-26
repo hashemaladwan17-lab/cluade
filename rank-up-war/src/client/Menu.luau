@@ -1,14 +1,12 @@
 --!strict
--- Left-edge buttons and the one menu panel: LOADOUT, SHOP, REWARDS, SEASON.
+-- The deployment screen: shown whenever you have no body on the field, so nobody dies in a menu.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SocialService = game:GetService("SocialService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
-local GunModel = require(ReplicatedStorage.War.GunModel)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
@@ -17,180 +15,103 @@ local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
 local net = ReplicatedStorage:WaitForChild("WarNet")
-local action = net:WaitForChild("Action") :: RemoteEvent
-local C = Ui.C
-local V2 = Vector2.new
+local action, combat = net:WaitForChild("Action") :: RemoteEvent, net:WaitForChild("Combat") :: RemoteEvent
+local battle = net:WaitForChild("Battle")
+local C, V2 = Ui.C, Vector2.new
+local X = Enum.TextXAlignment
 
 local Menu = {}
 local state: any = nil
-local tab = "LOADOUT"
+local tab = "DEPLOY"
+local readyAt = 0
 
-local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = me:WaitForChild("PlayerGui") })
-
-----------------------------------------------------------------------------------------------------
--- Panel frame
-----------------------------------------------------------------------------------------------------
+local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 -- A visible Modal button frees the mouse, which first person otherwise locks to the centre.
-local shade = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.45, BackgroundColor3 = C.Ink, Modal = true, Visible = false, Parent = gui })
-local panel = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1000, 600))
-panel.Visible = false
-Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Panel, Active = true, Parent = panel }, { Ui.corner(20), Ui.stroke(C.CardHi, 3) })
-local coins = Ui.title(panel, "0", 26, { Size = UDim2.fromOffset(300, 40), Position = UDim2.fromOffset(620, 14), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = C.Gold })
-local tabs = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(640, 44), Position = UDim2.fromOffset(20, 14), Parent = panel }, { Ui.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Left) })
-local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(964, 516), Position = UDim2.fromOffset(18, 70), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = panel }, { Ui.list(Enum.FillDirection.Vertical, 12, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Top) })
+Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.45, 0.4), NumberSequenceKeypoint.new(1, 0.72) }) }) })
+local page = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1180, 660))
+Ui.text(page, Config.Title, 44, { FontFace = Ui.Head })
+local sub = Ui.text(page, "", 16, { Position = UDim2.fromOffset(2, 48), TextColor3 = C.Sub })
+local money = Ui.text(page, "", 16, { Position = UDim2.fromOffset(0, 14), TextXAlignment = X.Right, TextColor3 = C.Sub })
+local nav = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(190, 300), Position = UDim2.fromOffset(0, 104), Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 4) })
+local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(940, 460), Position = UDim2.fromOffset(240, 104), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.Line, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 8), Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }) })
 
+local function deploy()
+	if gui.Enabled and os.clock() >= readyAt and battle:GetAttribute("Phase") == "Live" then
+		combat:FireServer("Deploy")
+	end
+end
+local go = Ui.button(page, "DEPLOY", UDim2.fromOffset(260, 54), true, deploy)
+go.Position, go.TextSize = UDim2.fromOffset(920, 594), 24
+UserInputService.InputBegan:Connect(function(input, taken)
+	if not taken and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
+		deploy()
+	end
+end)
+
+----------------------------------------------------------------------------------------------------
 local order = 0
 local function section(text: string)
 	order += 1
-	Ui.title(body, text, 22, { LayoutOrder = order, TextXAlignment = Enum.TextXAlignment.Left })
+	Ui.text(body, text, 15, { LayoutOrder = order, TextColor3 = C.Accent, FontFace = Ui.Head, Size = UDim2.fromOffset(900, 26) })
 end
 local function grid(w: number, h: number): Frame
 	order += 1
-	return Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(950, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order, Parent = body }, { Ui.new("UIGridLayout", { CellSize = UDim2.fromOffset(w, h), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	return Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(916, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order, Parent = body }, { Ui.new("UIGridLayout", { CellSize = UDim2.fromOffset(w, h), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
 end
 local cardN = 0
-local function card(parent: Instance, color: Color3?): Frame
+local function card(parent: Instance, lit: boolean?): Frame
 	cardN += 1
-	return Ui.new("Frame", { BackgroundColor3 = C.Card, LayoutOrder = cardN, Parent = parent }, { Ui.corner(12), Ui.stroke(color or C.CardHi, 2) })
+	return Ui.new("Frame", { BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, LayoutOrder = cardN, Parent = parent }, { Ui.stroke(if lit then C.Accent else C.Line) })
+end
+local function put(c: Frame, text: string, size: number, x: number, y: number, props: { [string]: any }?): TextLabel
+	local label = Ui.text(c, text, size, { Position = UDim2.fromOffset(x, y), Size = UDim2.new(1, -x - 10, 0, size + 4) })
+	for k, v in props or {} do
+		(label :: any)[k] = v
+	end
+	return label
+end
+local function footer(c: Frame, text: string, strong: boolean, onClick: () -> ())
+	Ui.button(c, text, UDim2.new(1, -20, 0, 30), strong, onClick).Position = UDim2.new(0, 10, 1, -40)
+end
+local function status(c: Frame, text: string, color: Color3?)
+	put(c, text, 15, 12, 0, { Position = UDim2.new(0, 12, 1, -36), TextColor3 = color or C.Sub })
 end
 
--- 3D gun preview
-local function preview(parent: Instance, weaponId: string, skinId: string, size: UDim2)
-	local vf = Ui.new("ViewportFrame", { Size = size, BackgroundTransparency = 1, Ambient = Color3.fromRGB(190, 195, 210), LightColor = Color3.new(1, 1, 1), LightDirection = Vector3.new(-1, -1.4, -0.6), Parent = parent })
-	local model = GunModel.build(weaponId, skinId)
+local function preview(parent: Instance, weaponId: string, skinId: string, size: UDim2, pos: UDim2)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local guns = assets and assets:FindFirstChild("Guns")
+	local source = guns and guns:FindFirstChild(weaponId)
+	if not (source and source:IsA("Model")) then
+		return
+	end
+	local vf = Ui.new("ViewportFrame", { Size = size, Position = pos, BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 146), LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(-1, -1.4, -0.4), Parent = parent })
+	local model = source:Clone()
+	model:PivotTo(CFrame.identity)
+	local skin = Config.Skins[skinId]
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and skin and skin.Price ~= 0 then
+			p.Color = p.Color:Lerp(skin.Tint, 0.55)
+		end
+	end
 	model.Parent = vf
 	local cf, box = model:GetBoundingBox()
+	local long = math.max(box.X, box.Y, box.Z)
 	local cam = Instance.new("Camera")
-	cam.FieldOfView = 30
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(box.Z * 2, box.Z * 0.35, -box.Z * 0.35), cf.Position)
+	cam.FieldOfView = 24
+	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(long * 1.55, long * 0.22, -long * 0.3), cf.Position)
 	cam.Parent = vf
 	vf.CurrentCamera = cam
 end
 
-----------------------------------------------------------------------------------------------------
--- Pages
-----------------------------------------------------------------------------------------------------
-local pages: { [string]: () -> () } = {}
-
-local function skinCard(parent: Instance, id: string)
-	local skin = Config.Skins[id]
-	local rarity = Config.Rarity[skin.Rarity]
-	local c = card(parent, rarity)
-	preview(c, state.Primary, id, UDim2.new(1, 0, 0, 92))
-	Ui.title(c, skin.Name, 18, { Position = UDim2.fromOffset(0, 92) })
-	Ui.text(c, string.upper(skin.Rarity), 13, { Position = UDim2.fromOffset(0, 114), TextColor3 = rarity })
-	local size, pos = UDim2.new(1, -20, 0, 34), UDim2.new(0, 10, 1, -42)
-	if state.Skin == id then
-		Ui.title(c, "EQUIPPED", 18, { Size = size, Position = pos, TextColor3 = C.Green })
-	elseif state.Owned[id] then
-		Ui.button(c, "EQUIP", C.Blue, size, function()
-			action:FireServer("Equip", id)
-		end).Position = pos
-	elseif skin.Price > 0 then
-		local sale = table.find(state.Sale, id) ~= nil
-		local price = if sale then Rules.salePrice(skin.Price) else skin.Price
-		Ui.button(c, Ui.comma(price) .. (if sale then "  (-20%)" else ""), if state.Coins >= price then C.Green else C.CardHi, size, function()
-			action:FireServer("Buy", id)
-		end).Position = pos
-	else
-		Ui.text(c, if id == "Vip" then "With VIP" elseif id == "Veteran" then "Daily reward, day 7" elseif id == "Recruit" then "Starter Pack" else "Season 1, gold tier 20", 14, { Size = size, Position = pos, TextColor3 = C.Sub })
+local function rewardText(r: any): string
+	local out = {}
+	if r.Coins then
+		table.insert(out, Ui.comma(r.Coins) .. " pay")
 	end
-end
-
-function pages.LOADOUT()
-	local level = Rules.level(state.Xp)
-	section("YOUR GUN  (you spawn with it next time)")
-	local g = grid(308, 150)
-	for _, id in Config.PrimaryOrder do
-		local w = Config.Weapons[id]
-		local open = level >= w.Level
-		local c = card(g, if state.Primary == id then C.Green else nil)
-		preview(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(150, 100))
-		Ui.title(c, w.Name, 22, { Size = UDim2.fromOffset(150, 26), Position = UDim2.fromOffset(150, 10) })
-		Ui.text(c, w.Blurb, 14, { Size = UDim2.fromOffset(144, 36), Position = UDim2.fromOffset(152, 38), TextWrapped = true, TextColor3 = C.Sub })
-		Ui.text(c, ("DMG %d   RPM %d   MAG %d"):format(w.Damage * w.Pellets, w.Rpm, w.Mag), 12, { Size = UDim2.fromOffset(150, 18), Position = UDim2.fromOffset(150, 78), TextColor3 = C.Sub })
-		local size, pos = UDim2.new(1, -20, 0, 34), UDim2.new(0, 10, 1, -42)
-		if state.Primary == id then
-			Ui.title(c, "SELECTED", 18, { Size = size, Position = pos, TextColor3 = C.Green })
-		elseif open then
-			Ui.button(c, "SELECT", C.Blue, size, function()
-				action:FireServer("Primary", id)
-			end).Position = pos
-		else
-			Ui.title(c, "UNLOCKS AT LEVEL " .. w.Level, 16, { Size = size, Position = pos, TextColor3 = C.Sub })
-		end
+	if r.Skin then
+		table.insert(out, Config.Skins[r.Skin].Name)
 	end
-	section("SKINS YOU OWN  (every skin fits every gun)")
-	local s = grid(180, 188)
-	for _, id in Config.SkinOrder do
-		if state.Owned[id] then
-			skinCard(s, id)
-		end
-	end
-end
-
-function pages.SHOP()
-	local robux = grid(308, 118)
-	local any = false
-	local function offer(def: any, color: Color3, owned: boolean, buy: () -> ())
-		if def.Id <= 0 and not RunService:IsStudio() then
-			return
-		end
-		any = true
-		local c = card(robux, color)
-		Ui.title(c, def.Name, 22, { Position = UDim2.fromOffset(0, 8), TextColor3 = color })
-		Ui.text(c, def.Text, 14, { Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 34), TextWrapped = true, TextColor3 = C.Sub })
-		local size, pos = UDim2.new(1, -20, 0, 34), UDim2.new(0, 10, 1, -42)
-		if owned then
-			Ui.title(c, "OWNED", 18, { Size = size, Position = pos, TextColor3 = C.Green })
-		else
-			Ui.button(c, if def.Id > 0 then utf8.char(0xE002) .. " " .. def.Robux else "NO ID YET (Studio only)", C.Green, size, function()
-				if def.Id > 0 then
-					buy()
-				end
-			end).Position = pos
-		end
-	end
-	for _, id in Config.ProductOrder do
-		local p = Config.Products[id]
-		if p.Once and not state.Once[id] then
-			offer(p, C.Gold, false, function()
-				MarketplaceService:PromptProductPurchase(me, p.Id)
-			end)
-		end
-	end
-	for _, id in Config.PassOrder do
-		local p = Config.Passes[id]
-		offer(p, C.Gold, state.Passes[id] == true, function()
-			MarketplaceService:PromptGamePassPurchase(me, p.Id)
-		end)
-	end
-	for _, id in Config.ProductOrder do
-		local p = Config.Products[id]
-		if not p.Once then
-			offer(p, C.Blue, false, function()
-				MarketplaceService:PromptProductPurchase(me, p.Id)
-			end)
-		end
-	end
-	robux.Visible = any
-	section("TODAY'S DEALS  (new ones every day)")
-	local d = grid(180, 188)
-	for _, id in state.Sale do
-		skinCard(d, id)
-	end
-	section("ALL SKINS")
-	local s = grid(180, 188)
-	for _, id in Config.SkinOrder do
-		if Config.Skins[id].Price ~= 0 and not table.find(state.Sale, id) then
-			skinCard(s, id)
-		end
-	end
-end
-
-local function giftReady(): boolean
-	local g = Config.Playtime[state.Gifts.Claimed + 1]
-	return g ~= nil and state.Gifts.Seconds >= g.Minutes * 60
+	return table.concat(out, ", ")
 end
 local function questDef(id: string): any
 	for _, q in Config.Quests do
@@ -200,7 +121,11 @@ local function questDef(id: string): any
 	end
 	return nil
 end
-local function rewardsReady(): boolean
+local function giftReady(): boolean
+	local g = Config.Playtime[state.Gifts.Claimed + 1]
+	return g ~= nil and state.Gifts.Seconds >= g.Minutes * 60
+end
+local function toCollect(): boolean
 	if state.Daily.Day < state.Today or giftReady() then
 		return true
 	end
@@ -213,9 +138,163 @@ local function rewardsReady(): boolean
 	return false
 end
 
-function pages.REWARDS()
-	section("DAILY REWARD  (miss a day? You keep your place)")
-	local d = grid(126, 126)
+----------------------------------------------------------------------------------------------------
+-- Pages
+----------------------------------------------------------------------------------------------------
+local pages: { [string]: () -> () } = {}
+
+function pages.DEPLOY()
+	local side = Config.Teams[World.side()]
+	section("THE FRONT")
+	local g = grid(176, 74)
+	for i, s in Config.Sectors do
+		local active = battle:GetAttribute("Active") == i
+		local holder = battle:GetAttribute("Owner" .. i)
+		local c = card(g, active)
+		put(c, s.Name, 15, 10, 12, { FontFace = Ui.Head })
+		put(c, if active then "FIGHTING NOW" elseif holder and holder ~= "" then Config.Teams[holder :: string].Name else "", 13, 10, 40, { TextColor3 = if active then C.Accent elseif holder == World.side() then C.Good else C.Bad })
+	end
+	section("YOUR ORDERS")
+	order += 1
+	Ui.text(body, "You fight for the " .. side.Name .. ". Take the sector marked in amber and hold it with more soldiers than the enemy. Each sector you take moves the front toward their headquarters. Take the last one and the battle is won.", 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 48), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	section("CONTROLS")
+	order += 1
+	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage      Tab  soldiers", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 44), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	section("PRIMARY WEAPON")
+	local kitRow = grid(452, 120)
+	local c = card(kitRow)
+	preview(c, state.Primary, state.Skin, UDim2.fromOffset(240, 110), UDim2.fromOffset(200, 5))
+	put(c, Config.Weapons[state.Primary].Name, 20, 14, 14, { FontFace = Ui.Head })
+	put(c, Config.Weapons[state.Primary].Class, 14, 14, 42, { TextColor3 = C.Sub })
+end
+
+local function skinCard(parent: Instance, id: string)
+	local skin = Config.Skins[id]
+	local c = card(parent, state.Skin == id)
+	preview(c, state.Primary, id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
+	put(c, skin.Name, 15, 12, 92, { FontFace = Ui.Head })
+	if state.Skin == id then
+		status(c, "In use", C.Accent)
+	elseif state.Owned[id] then
+		footer(c, "USE", false, function()
+			action:FireServer("Equip", id)
+		end)
+	elseif skin.Price > 0 then
+		local sale = table.find(state.Sale, id) ~= nil
+		local price = if sale then Rules.salePrice(skin.Price) else skin.Price
+		footer(c, Ui.comma(price) .. " PAY" .. (if sale then ", 20% OFF TODAY" else ""), state.Coins >= price, function()
+			action:FireServer("Buy", id)
+		end)
+	else
+		status(c, if id == Config.VipSkin then "With Supporter" elseif id == "Service" then "Daily pay, day 7" elseif id == "Recon" then "Enlistment Pack" else "Campaign Pass, tier 20")
+	end
+end
+
+function pages.LOADOUT()
+	local level = Rules.level(state.Xp)
+	section("PRIMARY WEAPON")
+	local g = grid(300, 196)
+	for _, id in Config.PrimaryOrder do
+		local w = Config.Weapons[id]
+		local open = level >= w.Level
+		local c = card(g, state.Primary == id)
+		preview(c, id, if open then state.Skin else "Standard", UDim2.new(1, -20, 0, 88), UDim2.fromOffset(10, 4))
+		put(c, w.Name, 17, 12, 94, { FontFace = Ui.Head })
+		put(c, ("%s     %d rounds     %d per minute"):format(w.Class, w.Mag, w.Rpm), 13, 12, 118, { TextColor3 = C.Sub })
+		if state.Primary == id then
+			status(c, "Issued", C.Accent)
+		elseif open then
+			footer(c, "TAKE THIS", false, function()
+				action:FireServer("Primary", id)
+			end)
+		else
+			status(c, "Issued at level " .. w.Level)
+		end
+	end
+	section("FINISHES YOU OWN")
+	local s = grid(176, 164)
+	for _, id in Config.SkinOrder do
+		if state.Owned[id] then
+			skinCard(s, id)
+		end
+	end
+end
+
+function pages.STORE()
+	local any = false
+	for _, def in Config.Passes do
+		any = any or def.Id > 0
+	end
+	for _, def in Config.Products do
+		any = any or def.Id > 0
+	end
+	any = any or RunService:IsStudio()
+	if any then
+		section("SUPPORT THE GAME")
+		local g = grid(222, 128)
+		local function offer(def: any, owned: boolean, buy: () -> ())
+			if def.Id <= 0 and not RunService:IsStudio() then
+				return
+			end
+			local c = card(g)
+			put(c, def.Name, 17, 12, 10, { FontFace = Ui.Head })
+			put(c, def.Text, 13, 12, 34, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -24, 0, 34), TextYAlignment = Enum.TextYAlignment.Top })
+			if owned then
+				status(c, "Owned", C.Good)
+			else
+				footer(c, if def.Id > 0 then utf8.char(0xE002) .. " " .. def.Robux else "NOT ON SALE YET", false, function()
+					if def.Id > 0 then
+						buy()
+					end
+				end)
+			end
+		end
+		for _, id in Config.PassOrder do
+			offer(Config.Passes[id], state.Passes[id] == true, function()
+				MarketplaceService:PromptGamePassPurchase(me, Config.Passes[id].Id)
+			end)
+		end
+		for _, id in Config.ProductOrder do
+			local p = Config.Products[id]
+			if not (p.Once and state.Once[id]) then
+				offer(p, false, function()
+					MarketplaceService:PromptProductPurchase(me, p.Id)
+				end)
+			end
+		end
+	end
+	section("WEAPON FINISHES FOR PAY YOU EARN IN BATTLE")
+	local s = grid(222, 164)
+	for _, id in Config.SkinOrder do
+		if Config.Skins[id].Price > 0 then
+			skinCard(s, id)
+		end
+	end
+end
+
+function pages.ASSIGNMENTS()
+	section("TODAY'S ASSIGNMENTS")
+	local g = grid(300, 116)
+	for i, q in state.Quests.List do
+		local def = questDef(q.Id)
+		if def then
+			local c = card(g, not q.Claimed and q.N >= def.Goal)
+			put(c, def.Text:format(def.Goal), 15, 12, 10)
+			local track = Ui.new("Frame", { Size = UDim2.new(1, -24, 0, 3), Position = UDim2.fromOffset(12, 40), BackgroundColor3 = C.Line, Parent = c })
+			Ui.new("Frame", { Size = UDim2.fromScale(q.N / def.Goal, 1), BackgroundColor3 = C.Accent, Parent = track })
+			if q.Claimed then
+				status(c, "Paid", C.Good)
+			elseif q.N >= def.Goal then
+				footer(c, "COLLECT " .. def.Coins .. " PAY", true, function()
+					action:FireServer("Quest", i)
+				end)
+			else
+				status(c, q.N .. " of " .. def.Goal .. "     " .. def.Coins .. " pay")
+			end
+		end
+	end
+	section("DAILY PAY.  MISS A DAY AND YOU KEEP YOUR PLACE")
+	local d = grid(123, 112)
 	local ready = state.Daily.Day < state.Today
 	local done = state.Daily.Streak % 7
 	if not ready and done == 0 and state.Daily.Streak > 0 then
@@ -223,83 +302,73 @@ function pages.REWARDS()
 	end
 	for i, r in Config.Daily do
 		local today = ready and i == done + 1
-		local c = card(d, if today then C.Gold elseif i <= done then C.Green else nil)
-		Ui.title(c, "DAY " .. i, 18, { Position = UDim2.fromOffset(0, 6) })
-		Ui.title(c, Ui.comma(r.Coins or 0), 24, { Position = UDim2.fromOffset(0, 32), TextColor3 = C.Gold })
-		Ui.text(c, if r.Skin then "+ " .. Config.Skins[r.Skin].Name .. " skin" else "coins", 14, { Position = UDim2.fromOffset(0, 60), TextColor3 = C.Sub })
+		local c = card(d, today)
+		put(c, "Day " .. i, 14, 10, 8, { TextColor3 = C.Sub })
+		put(c, rewardText(r), 14, 10, 28, { TextWrapped = true, Size = UDim2.new(1, -16, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
 		if today then
-			Ui.button(c, "CLAIM", C.Green, UDim2.new(1, -16, 0, 32), function()
+			footer(c, "COLLECT", true, function()
 				action:FireServer("Daily")
-			end).Position = UDim2.new(0, 8, 1, -40)
+			end)
 		elseif i <= done then
-			Ui.title(c, "DONE", 16, { Position = UDim2.new(0, 0, 1, -34), TextColor3 = C.Green })
+			status(c, "Paid", C.Good)
 		end
 	end
-	section("PLAYTIME GIFTS  (today)")
-	local p = grid(228, 96)
+	section("SERVICE PAY FOR TIME IN THE FIELD TODAY")
+	local p = grid(300, 92)
 	for i, r in Config.Playtime do
-		local c = card(p, if i <= state.Gifts.Claimed then C.Green else nil)
-		Ui.title(c, Ui.comma(r.Coins) .. " coins", 22, { Position = UDim2.fromOffset(0, 10), TextColor3 = C.Gold })
+		local ok = i == state.Gifts.Claimed + 1 and giftReady()
+		local c = card(p, ok)
+		put(c, Ui.comma(r.Coins) .. " pay", 16, 12, 10, { FontFace = Ui.Head })
 		if i <= state.Gifts.Claimed then
-			Ui.title(c, "DONE", 18, { Position = UDim2.fromOffset(0, 54), TextColor3 = C.Green })
-		elseif i == state.Gifts.Claimed + 1 and giftReady() then
-			Ui.button(c, "CLAIM", C.Green, UDim2.new(1, -20, 0, 34), function()
+			status(c, "Paid", C.Good)
+		elseif ok then
+			footer(c, "COLLECT", true, function()
 				action:FireServer("Gift")
-			end).Position = UDim2.new(0, 10, 1, -42)
+			end)
 		else
-			Ui.text(c, math.min(r.Minutes, state.Gifts.Seconds // 60) .. " / " .. r.Minutes .. " min", 17, { Position = UDim2.fromOffset(0, 54), TextColor3 = C.Sub })
-		end
-	end
-	section("DAILY QUESTS")
-	local qs = grid(308, 104)
-	for i, q in state.Quests.List do
-		local def = questDef(q.Id)
-		if def then
-			local c = card(qs, if q.Claimed then C.Green else nil)
-			Ui.text(c, def.Text:format(def.Goal), 17, { Position = UDim2.fromOffset(0, 10) })
-			local bar = Ui.new("Frame", { Size = UDim2.new(1, -28, 0, 10), Position = UDim2.fromOffset(14, 40), BackgroundColor3 = C.Ink, Parent = c }, { Ui.corner(5) })
-			Ui.new("Frame", { Size = UDim2.fromScale(q.N / def.Goal, 1), BackgroundColor3 = C.Gold, Parent = bar }, { Ui.corner(5) })
-			if q.Claimed then
-				Ui.title(c, "DONE", 18, { Position = UDim2.fromOffset(0, 64), TextColor3 = C.Green })
-			elseif q.N >= def.Goal then
-				Ui.button(c, "CLAIM " .. def.Coins, C.Green, UDim2.new(1, -20, 0, 34), function()
-					action:FireServer("Quest", i)
-				end).Position = UDim2.new(0, 10, 1, -42)
-			else
-				Ui.text(c, q.N .. " / " .. def.Goal .. "    " .. def.Coins .. " coins", 16, { Position = UDim2.fromOffset(0, 64), TextColor3 = C.Sub })
-			end
+			status(c, math.min(r.Minutes, state.Gifts.Seconds // 60) .. " of " .. r.Minutes .. " minutes")
 		end
 	end
 end
 
-function pages.SEASON()
-	local tier = math.min(20, state.Season.Xp // Config.Season.XpPerTier)
-	local into = if tier >= 20 then Config.Season.XpPerTier else state.Season.Xp % Config.Season.XpPerTier
-	section(Config.Season.Name .. "   TIER " .. tier .. " / 20      " .. into .. " / " .. Config.Season.XpPerTier .. " XP to the next")
-	local gold = state.Passes.Season == true
-	local pass = Config.Passes.Season
+function pages.CAMPAIGN()
+	local per = Config.Season.XpPerTier
+	local tier = math.min(20, state.Season.Xp // per)
+	section(("%s     TIER %d OF 20     %d / %d"):format(Config.Season.Name, tier, if tier >= 20 then per else state.Season.Xp % per, per))
+	local gold, pass = state.Passes.Season == true, Config.Passes.Season
 	if not gold and pass.Id > 0 then
 		order += 1
-		Ui.button(body, "UNLOCK THE GOLD ROW   " .. utf8.char(0xE002) .. " " .. pass.Robux, Color3.fromRGB(214, 150, 20), UDim2.fromOffset(420, 44), function()
+		Ui.button(body, "CAMPAIGN PASS  " .. utf8.char(0xE002) .. " " .. pass.Robux, UDim2.fromOffset(300, 38), true, function()
 			MarketplaceService:PromptGamePassPurchase(me, pass.Id)
 		end).LayoutOrder = order
 	end
-	local g = grid(180, 104)
-	local function cell(c: Frame, y: number, r: any, got: boolean, color: Color3)
-		local text = if r.Skin then Config.Skins[r.Skin].Name .. " skin" else Ui.comma(r.Coins) .. " coins"
-		Ui.text(c, (if got then "GOT  " else "") .. text, 15, { Position = UDim2.fromOffset(0, y), TextColor3 = if got then C.Green else color })
-	end
+	local g = grid(176, 84)
 	for i = 1, 20 do
-		local c = card(g, if i <= tier then C.Green elseif Config.Season.Gold[i].Skin then C.Gold else nil)
-		Ui.title(c, "TIER " .. i, 18, { Position = UDim2.fromOffset(0, 8) })
-		cell(c, 38, Config.Season.Free[i], i <= state.Season.Free, C.White)
-		cell(c, 66, Config.Season.Gold[i], i <= state.Season.Gold, C.Gold)
+		local c = card(g, i <= tier)
+		put(c, "Tier " .. i, 13, 10, 6, { TextColor3 = C.Sub })
+		put(c, rewardText(Config.Season.Free[i]), 14, 10, 28, { TextColor3 = if i <= state.Season.Free then C.Good else C.Text })
+		put(c, "Pass: " .. rewardText(Config.Season.Gold[i]), 13, 10, 52, { TextColor3 = if i <= state.Season.Gold then C.Good else C.Accent })
 	end
-	section("White = free for everyone.  Gold = with the Season Pass. Rewards arrive on their own.")
+	section("Every tier reward arrives by itself. The first line is free for everyone.")
 end
 
-local function render()
-	if not state or not panel.Visible then
+----------------------------------------------------------------------------------------------------
+local TABS = { "DEPLOY", "LOADOUT", "STORE", "ASSIGNMENTS", "CAMPAIGN" }
+local render: () -> ()
+local tabs: { [string]: TextButton } = {}
+for i, name in TABS do
+	local b = Ui.new("TextButton", { Text = name, TextSize = 20, FontFace = Ui.Head, TextXAlignment = X.Left, Size = UDim2.fromOffset(190, 34), LayoutOrder = i, Parent = nav })
+	b.Activated:Connect(function()
+		tab = name
+		body.CanvasPosition = Vector2.zero
+		World.sound("Click")
+		render()
+	end)
+	tabs[name] = b
+end
+
+render = function()
+	if not state or not gui.Enabled then
 		return
 	end
 	local scroll = body.CanvasPosition
@@ -309,87 +378,73 @@ local function render()
 		end
 	end
 	order, cardN = 0, 0
-	coins.Text = Ui.comma(state.Coins) .. " COINS"
+	for name, b in tabs do
+		b.TextColor3 = if name == tab then C.Accent else C.Sub
+		b.Text = if name == "ASSIGNMENTS" and toCollect() then name .. "  •" else name
+	end
+	local level, into, need = Rules.level(state.Xp)
+	money.Text = ("%s     Level %d   %d / %d     %s pay%s"):format(me.DisplayName, level, into, need, Ui.comma(state.Coins), if state.Saved then "" else "     NOT SAVING")
 	pages[tab]()
 	task.defer(function()
 		body.CanvasPosition = scroll
 	end)
 end
 
-----------------------------------------------------------------------------------------------------
--- Open / close and the side buttons
-----------------------------------------------------------------------------------------------------
-function Menu.open(which: string?)
-	if which then
-		tab = which
-		body.CanvasPosition = Vector2.zero
-	end
-	Gun.Menu = true
-	panel.Visible, shade.Visible = true, true
-	for _, b in tabs:GetChildren() do
-		if b:IsA("TextButton") then
-			b.BackgroundColor3 = if b.Name == tab then C.Blue else C.CardHi
-		end
-	end
-	World.sound("Click")
+;(net:WaitForChild("State") :: RemoteEvent).OnClientEvent:Connect(function(view)
+	state = view
 	render()
-end
-function Menu.close()
-	Gun.Menu = false
-	panel.Visible, shade.Visible = false, false
-end
-shade.Activated:Connect(Menu.close)
-for i, name in { "LOADOUT", "SHOP", "REWARDS", "SEASON" } do
-	local b = Ui.button(tabs, name, C.CardHi, UDim2.fromOffset(142, 42), function()
-		Menu.open(name)
-	end)
-	b.Name, b.LayoutOrder = name, i
-end
-Ui.button(panel, "X", C.Red, UDim2.fromOffset(42, 42), Menu.close).Position = UDim2.fromOffset(940, 14)
-
-local side = Ui.cluster(gui, V2(0, 0.5), UDim2.new(0, 14, 0.46, 0), V2(120, 236))
-Ui.list(Enum.FillDirection.Vertical, 8, Enum.HorizontalAlignment.Left).Parent = side
-local dots: { [string]: Frame } = {}
-for i, s in { { "LOADOUT", C.Blue }, { "SHOP", Color3.fromRGB(36, 178, 90) }, { "REWARDS", Color3.fromRGB(226, 150, 24) }, { "SEASON", Color3.fromRGB(150, 86, 236) } } do
-	local name = s[1] :: string
-	local b = Ui.button(side, name, s[2] :: Color3, UDim2.fromOffset(112, 40), function()
-		Menu.open(name)
-	end)
-	b.TextSize, b.LayoutOrder = 16, i
-	dots[name] = Ui.new("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.new(1, -8, 0, -6), BackgroundColor3 = C.Red, Visible = false, Parent = b }, { Ui.corner(8), Ui.stroke(C.White, 2) })
-end
-local invite = Ui.button(side, "+10% INVITE", C.CardHi, UDim2.fromOffset(112, 32), function()
-	pcall(function()
-		if SocialService:CanSendGameInviteAsync(me) then
-			SocialService:PromptGameInvite(me)
-		end
-	end)
 end)
-invite.TextSize, invite.LayoutOrder = 14, 5
-local hint = Ui.text(side, "[M] MENU", 14, { LayoutOrder = 6, Size = UDim2.fromOffset(112, 18) })
-Ui.stroke(C.Ink, 1.5, true).Parent = hint
-
-UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == Enum.KeyCode.M and not processed or input.KeyCode == Enum.KeyCode.DPadDown then
-		if panel.Visible then
-			Menu.close()
-		else
-			Menu.open()
-		end
-	elseif input.KeyCode == Enum.KeyCode.ButtonB and panel.Visible then
-		Menu.close()
+battle.AttributeChanged:Connect(function(name)
+	if tab == "DEPLOY" and name ~= "Progress" then
+		render()
 	end
 end)
 
-local warned = false
-;(net:WaitForChild("State") :: RemoteEvent).OnClientEvent:Connect(function(new)
-	state = new
-	dots.REWARDS.Visible = rewardsReady()
-	render()
-	if not state.Saved and not warned then
-		warned = true
-		Hud.toast("Saving is offline right now: progress from this session won't be kept", C.Red)
+-- The view behind the menu: a slow orbit of the sector being fought over.
+local function open()
+	if Gun.Alive or gui.Enabled then
+		return
 	end
+	gui.Enabled = true
+	render()
+end
+function Menu.down(info: any)
+	readyAt = os.clock() + info.Wait
+	sub.Text = if info.By then "Killed by " .. info.By else "Killed in action"
+end
+
+local fallen: BasePart? = nil
+local lastAlive = -10
+RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, function()
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	if Gun.Alive then
+		lastAlive = os.clock()
+		gui.Enabled = false
+		sub.Text = ""
+		local c = me.Character
+		fallen = c and c:FindFirstChild("UpperTorso") :: BasePart?
+		return
+	end
+	cam.CameraType = Enum.CameraType.Scriptable
+	if os.clock() - lastAlive > 3.2 then
+		open()
+	end
+	if not gui.Enabled and fallen and fallen.Parent then -- the last seconds: looking at where you fell
+		cam.FieldOfView = 60
+		local at = fallen.Position
+		cam.CFrame = cam.CFrame:Lerp(CFrame.lookAt(at + Vector3.new(6, 8, 7), at), 0.04)
+	else
+		local at = Hud.sectorPoint((battle:GetAttribute("Active") or 3) :: number)
+		local a = os.clock() * 0.025
+		cam.FieldOfView = 55
+		cam.CFrame = CFrame.lookAt(at + Vector3.new(math.cos(a) * 150, 46, math.sin(a) * 150), at)
+	end
+	local wait = math.ceil(readyAt - os.clock())
+	local live = battle:GetAttribute("Phase") == "Live"
+	go.Text = if not live then "NEXT BATTLE " .. Hud.clock() elseif wait > 0 then "REINFORCING " .. wait else "DEPLOY"
 end)
 
 return Menu

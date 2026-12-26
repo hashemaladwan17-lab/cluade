@@ -10,13 +10,13 @@ Profile.start()
 local function join(player: Player)
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
-	for name, class in { Rank = "StringValue", Kills = "IntValue", Deaths = "IntValue" } :: { [string]: string } do
-		local v = Instance.new(class)
+	for _, name in { "Kills", "Deaths" } do
+		local v = Instance.new("IntValue")
 		v.Name = name
 		v.Parent = stats
 	end
 	stats.Parent = player
-	Progress.join(player) -- waits for the save, so guns and skins are right on the first spawn
+	Progress.join(player) -- waits for the save, so the first deployment has the right kit
 	if player.Parent then
 		Match.join(player)
 	end

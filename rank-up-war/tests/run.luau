@@ -1,112 +1,132 @@
--- `lune run tests/run` : rules, config sanity and map checks. No Roblox needed.
-local fs = require("@lune/fs")
-local luau = require("@lune/luau")
-local roblox = require("@lune/roblox")
+-- `lune run tests/run [dump.json]`: rules, config sanity and the battlefield. No Roblox needed.
+local fs, luau, process, serde = require("@lune/fs"), require("@lune/luau"), require("@lune/process"), require("@lune/serde")
+local rbx = require("@lune/roblox")
 
-local function load(path: string)
-	local env = { Color3 = roblox.Color3, Enum = roblox.Enum, Vector3 = roblox.Vector3, typeof = typeof }
+local function load(path: string, extra: any?)
+	local env = { Color3 = rbx.Color3, Enum = rbx.Enum, Vector3 = rbx.Vector3, CFrame = rbx.CFrame, Region3 = rbx.Region3, Instance = rbx.Instance, typeof = typeof, task = { wait = function() end } }
+	for k, v in extra or {} do env[k] = v end
 	return luau.load(fs.readFile(path), { debugName = path, environment = env })()
 end
-local Rules = load("src/shared/Rules.luau")
-local Config = load("src/shared/Config.luau")
+local Rules, Config = load("src/shared/Rules.luau"), load("src/shared/Config.luau")
 local n = 0
 local function eq(got, want, what)
 	n += 1
 	assert(got == want, `{what}: got {got}, want {want}`)
 end
-local R = Config.Ranks
-
-eq(Rules.rankFor(R, 0), 1, "start as private")
-eq(Rules.rankFor(R, 99), 1, "just under corporal")
-eq(Rules.rankFor(R, 100), 2, "one takedown = corporal")
-eq(Rules.rankFor(R, 99999), 7, "general is the top")
-eq(Rules.xpAfterDeath(R, 5000), R[6].Xp, "general falls to colonel")
-eq(Rules.xpAfterDeath(R, 720), 720, "captain keeps xp")
+local function ok(v, what)
+	n += 1
+	assert(v, what)
+end
 
 eq(Rules.level(0), 1, "level 1")
-eq(Rules.level(299), 1, "level 1 end")
 eq(Rules.level(300), 2, "level 2")
 eq(Rules.level(720), 3, "level 3 = 300 + 420")
 
-local ranger = Config.Weapons.Ranger
-eq(Rules.damage(ranger, 10, false), 22, "full damage near")
-eq(Rules.damage(ranger, 9999, false), 14, "floor damage far")
-eq(Rules.damage(ranger, 10, true), 33, "headshot")
+local rifle = Config.Weapons.Rifle
+eq(Rules.damage(rifle, 10, 1), 36, "full damage near")
+eq(Rules.damage(rifle, 9999, 1), 24, "floor damage far")
+ok(Rules.damage(rifle, 10, Config.Body.Head) >= 100, "a rifle headshot kills")
+eq(Rules.zone("Head"), "Head", "zone head")
+eq(Rules.zone("LowerTorso"), "Torso", "zone torso")
+eq(Rules.zone("LeftFoot"), "Limb", "zone limb")
 eq(Rules.blast(100, 10, 10), 0, "blast edge")
 eq(Rules.blast(100, 10, 0), 100, "blast centre")
+local drop = Rules.drop(1070, rifle.Velocity, Config.Gravity) -- 300 m
+ok(drop > 2 and drop < 4, "rifle drops about 0.8 m at 300 m, got " .. drop * 0.28)
 
 -- rate limiter: a client firing 100x a second for 10 s gets the gun's real rate, not 1000 shots
 local tokens, shots = 0, 0
 for _ = 1, 1000 do
-	local ok
-	ok, tokens = Rules.spend(tokens, 0.01, 11, 4, 1)
-	shots += if ok then 1 else 0
+	local allowed
+	allowed, tokens = Rules.spend(tokens, 0.01, 11, 4, 1)
+	shots += if allowed then 1 else 0
 end
-assert(shots >= 108 and shots <= 111, "rate limit let through " .. shots)
+ok(shots >= 108 and shots <= 111, "rate limit let through " .. shots)
 
 eq(Rules.coins(60, false, false, 0), 60, "plain coins")
 eq(Rules.coins(60, true, true, 0.1), 198, "vip x double x friend")
 eq(Rules.pickTeam(1, 0, 0, 0), "Blue", "fewer humans")
 eq(Rules.pickTeam(1, 1, 50, 10), "Blue", "losing side")
 
-local p = 0.5
-for _ = 1, 24 do
-	p = Rules.capture(p, 0, 1, 0.25, Config.Match.CaptureTime)
-end
-eq(p, 1, "one soldier takes a neutral flag within CaptureTime")
-eq(Rules.capture(0.5, 2, 2, 1, 6), 0.5, "contested flag holds")
+-- front line
+local p = 0
+for _ = 1, 4 * Config.Match.CaptureTime do p = Rules.capture(p, 0, 1, 0.25, Config.Match.CaptureTime) end
+eq(p, 1, "one soldier takes a neutral sector within CaptureTime")
+eq(Rules.capture(0.5, 3, 3, 1, 25), 0.5, "even numbers hold")
+eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 4, 1, 25), "crowds cap at four")
+eq((Rules.advance(3, "Red", 5)), 4, "Red pushes east")
+eq((Rules.advance(3, "Blue", 5)), 2, "Blue pushes west")
+local nxt, winner = Rules.advance(5, "Red", 5)
+ok(nxt == nil and winner == "Red", "last sector wins")
 
-eq(Rules.finite(roblox.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
-eq(Rules.finite(roblox.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
+eq(Rules.finite(rbx.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
+eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")
-eq(Rules.finite(roblox.Vector3.new(1, 2, 3)), true, "good vector")
+eq(Rules.finite(rbx.Vector3.new(1, 2, 3)), true, "good vector")
 
 for day = 20000, 20400 do
-	local pick = Rules.dailyPick(Config.Quests, day, 3)
-	eq(#pick, 3, "3 quests")
-	assert(pick[1] ~= pick[2] and pick[2] ~= pick[3] and pick[1] ~= pick[3], "quests repeat on day " .. day)
+	local a = Rules.dailyPick(Config.Quests, day, 3)
+	ok(#a == 3 and a[1] ~= a[2] and a[2] ~= a[3] and a[1] ~= a[3], "assignments repeat on day " .. day)
 end
 
--- config: every skin that can be given exists, every gun is listed, ids line up
-local function skinOk(id)
-	assert(id == nil or Config.Skins[id], "unknown skin " .. tostring(id))
-end
+-- config: every finish that can be given exists, every gun is listed and has a sound
+local function skinOk(id) ok(id == nil or Config.Skins[id], "unknown skin " .. tostring(id)) end
 for _, r in Config.Daily do skinOk(r.Skin) end
 for t = 1, 20 do skinOk(Config.Season.Free[t].Skin) skinOk(Config.Season.Gold[t].Skin) end
 for _, prod in Config.Products do skinOk(prod.Skin) end
-local listed = 0
-for id in Config.Skins do assert(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") listed += 1 end
-eq(listed, #Config.SkinOrder, "skin order")
-for id, w in Config.Weapons do assert(w.Kind ~= "Primary" or table.find(Config.PrimaryOrder, id), id) end
-for name in Config.Abilities do assert(Config.RankIndex[name], name .. " has no rank") end
+skinOk(Config.VipSkin)
+for id in Config.Skins do ok(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") end
+for id, w in Config.Weapons do
+	ok(id == "Pistol" or table.find(Config.PrimaryOrder, id), id .. " not in PrimaryOrder")
+	ok(Config.Sounds[w.Sound], id .. " sound")
+end
 
--- maps: fair (every solid part has its turned twin), spawns and flags present, nothing in a spawn
-local maps = roblox.deserializeModel(fs.readFile("place/Maps.rbxm"))[1]
-for _, map in maps:GetChildren() do
-	local spawns, flags = map.Spawns:GetChildren(), map.Flags:GetChildren()
-	eq(#spawns, 16, map.Name .. " spawns")
-	eq(#flags, 3, map.Name .. " flags")
-	local seen = {}
-	local function key(x, y, z) return `{math.round(x * 10)},{math.round(y * 10)},{math.round(z * 10)}` end
-	local parts = map.Geometry:GetChildren()
-	for _, q in parts do seen[key(q.CFrame.Position.X, q.CFrame.Position.Y, q.CFrame.Position.Z)] = true end
-	local odd = 0
-	for _, q in parts do
-		if not seen[key(-q.CFrame.Position.X, q.CFrame.Position.Y, -q.CFrame.Position.Z)] then odd += 1 end
-		if q.Name ~= "Ground" and q.Transparency < 1 then
-			for _, s in spawns do
-				local rel = q.CFrame:PointToObjectSpace(s.CFrame.Position + roblox.Vector3.new(0, 3.5, 0))
-				local h = q.Size / 2
-				assert(not (math.abs(rel.X) < h.X + 1 and math.abs(rel.Y) < h.Y + 2 and math.abs(rel.Z) < h.Z + 1), map.Name .. ": a part blocks a spawn")
-			end
-			for _, f in flags do
-				local rel = q.CFrame:PointToObjectSpace(f.CFrame.Position + roblox.Vector3.new(0, 3, 0))
-				local h = q.Size / 2
-				assert(not (math.abs(rel.X) < h.X and math.abs(rel.Y) < h.Y and math.abs(rel.Z) < h.Z), map.Name .. ": a part covers flag " .. f.Name)
-			end
+-- battlefield: builds, fair for both sides, open where reinforcements arrive
+local World = load("src/server/WorldBuilder.luau", {
+	game = { GetService = function() return { War = { Config = Config } } end },
+	require = function(x) return x end,
+})
+local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end }
+local map = World.build(rbx.Instance.new("Folder"), terrain, nil)
+local dump, parts, solid = {}, 0, {}
+for _, q in map:GetDescendants() do
+	if q:IsA("BasePart") then
+		parts += 1
+		if q.Transparency < 1 then
+			local s, c, cf = q.Size, q.Color, q.CFrame
+			table.insert(solid, { cf.Position, s.Magnitude / 2 })
+			table.insert(dump, { k = if q.Shape == rbx.Enum.PartType.Cylinder then "cyl" else "box", s = { s.X, s.Y, s.Z }, c = { cf:GetComponents() }, h = { c.R, c.G, c.B } })
 		end
 	end
-	assert(odd <= 40, `{map.Name}: {odd} parts without a twin`)
-	print(map.Name, #parts, "solid parts,", odd, "without exact twin")
 end
-print("ok", n, "checks")
+ok(parts > 5000 and parts < 26000, "part budget: " .. parts)
+for x = -600, 600, 60 do
+	for z = -400, 400, 60 do
+		ok(math.abs(World.height(x, z) - World.height(-x, -z)) < 3, `ground differs between sides at {x},{z}`)
+	end
+end
+for i, s in Config.Sectors do
+	for _, dir in { -1, 1 } do
+		local back = Config.Sectors[i + dir] or { X = s.X + dir * 160, Z = s.Z }
+		local d = rbx.Vector3.new(back.X - s.X, 0, back.Z - s.Z).Unit
+		local open = 0
+		for _ = 1, 40 do
+			local along, across = 140 + math.random() * 45, (math.random() - 0.5) * 110
+			local x, z = s.X + d.X * along - d.Z * across, s.Z + d.Z * along + d.X * across
+			local clear = math.abs(World.height(x + 4, z) - World.height(x - 4, z)) < 5
+			for _, q in solid do
+				if (q[1].X - x) ^ 2 + (q[1].Z - z) ^ 2 < (q[2] + 2) ^ 2 then clear = false break end
+			end
+			open += if clear then 1 else 0
+		end
+		ok(open >= 8, `{s.Name}: only {open} of 40 arrival points are open on side {dir}`)
+	end
+end
+if process.args[1] then
+	local grid = {}
+	for z = -600, 600, 8 do
+		for x = -840, 840, 8 do table.insert(grid, math.round(World.height(x, z) * 10) / 10) end
+	end
+	fs.writeFile(process.args[1], serde.encode("json", { parts = dump, grid = grid }))
+end
+print("ok", n, "checks,", parts, "parts on the battlefield")

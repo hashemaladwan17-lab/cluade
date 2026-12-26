@@ -1,30 +1,29 @@
-# RANK UP WAR (working title)
+# Black Ridge (working title)
 
-A bright, fast Roblox war shooter. Two teams fight over three flags. **Everyone starts each battle as a
-Private; every takedown and flag promotes you, up to General, who can call an airstrike.** A General who
-falls is demoted, and whoever took them down gets a bounty.
+A realistic Roblox war shooter for ages 16+. Two armies of 12 fight over a 1440 x 960 stud valley, one
+sector at a time; bots fill empty places and are labelled `[BOT]`.
 
-Open `place/RankUpWar.rbxl` in Roblox Studio and press Play.
+## Put it together
+Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
 
-| Path | What it is |
-|---|---|
-| `place/RankUpWar.rbxl` | The Studio place, built from everything below |
-| `src/shared/Config.luau` | Every number: guns, ranks, prices, quests, season, Robux ids |
-| `src/shared/Rules.luau` | Pure rules, covered by `tests/run.luau` |
-| `src/server` | Server: saving, battles, damage checks, bots, shop |
-| `src/client` | First-person gun, HUD, menus, effects |
-| `tools/build_maps.luau` | Draws both maps into `place/Maps.rbxm` |
+- `Guns`: `Rifle Smg Shotgun Lmg Sniper Dmr Pistol`. Model pivot: barrel along -Z, up +Y. `PrimaryPart` set.
+  Attachments `Muzzle Sight Grip Foregrip`; a part named `Mag` moves during reloads.
+- `Soldiers`: `A` (tan) and `B` (green), dressed R15 rigs with Motor6D joints and rig attachments.
+- `Props`, `Nature`: any of `Sandbag Barrier Hesco BurntCar Tank Truck Crate Rubble Wire PowerPole Fence Tower`,
+  `Pine DeadTree Rock Bush`. Number the variants (`Pine1`, `Pine2`). Missing ones are built from parts or left out.
 
-## Build and test
-```sh
-lune run tools/build_maps
-lune run tests/run
-rojo build default.project.json -o place/RankUpWar.rbxl
-```
+`rojo build default.project.json -o BlackRidge.rbxl`, add `Assets`, then run this once in the command bar so the
+battlefield is saved in the place (otherwise the server builds it at start-up):
 
-## Before it goes live
-1. Publish the place, set **max players to 16**, and turn on phone, tablet and console.
-2. Create the passes and products listed in `Config.Passes` / `Config.Products` and paste their ids there.
-   Until an id is filled in, that item stays hidden from players.
-3. Fill in the maturity questionnaire: repeated, unrealistic violence, no blood.
-4. Upload a custom icon and 3 to 5 thumbnails. Without a custom thumbnail Roblox won't show the game on Home.
+    require(game.ServerScriptService.War.WorldBuilder).build(workspace, workspace.Terrain, game.ReplicatedStorage.Assets)
+
+## Where things are
+- `src/shared/Config.luau` every number; `Rules.luau` the pure rules
+- `src/server` `WorldBuilder` map, `Match` front line, `Combat` damage and hit checks, `Bots`, `Soldiers` bodies,
+  `Progress` pay, levels, Robux, `Profile` saves
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Hud`, `Menu`
+
+## Check
+`lune run tests/run`
+
+Robux ids in `Config.Passes` and `Config.Products` are 0 until the items exist; players don't see those offers.

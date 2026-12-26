@@ -1,66 +1,116 @@
 {
-  "name": "RankUpWar",
+  "name": "BlackRidge",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "War": { "$path": "src/shared" }
+      "War": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "War": { "$path": "src/server" }
-    },
-    "ServerStorage": {
-      "Maps": { "$path": "place/Maps.rbxm" }
+      "War": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "$properties": {
         "CameraMode": "LockFirstPerson",
-        "CharacterWalkSpeed": 16,
-        "CharacterUseJumpPower": true,
-        "CharacterJumpPower": 46,
-        "AutoJumpEnabled": false
+        "CharacterWalkSpeed": 11,
+        "CharacterUseJumpPower": false,
+        "AutoJumpEnabled": false,
+        "CharacterJumpHeight": 4.6
       },
       "StarterPlayerScripts": {
-        "War": { "$path": "src/client" }
-      },
-      "StarterCharacterScripts": {
-        "Health": { "$className": "Script" }
+        "War": {
+          "$path": "src/client"
+        }
       }
     },
     "Players": {
-      "$properties": { "CharacterAutoLoads": false }
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
     },
     "Workspace": {
       "$properties": {
-        "StreamingEnabled": false,
-        "FallenPartsDestroyHeight": -80
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 900,
+        "FallenPartsDestroyHeight": -120
       }
     },
     "Lighting": {
       "$properties": {
-        "Technology": "ShadowMap",
-        "Brightness": 2.6,
-        "ClockTime": 14,
-        "GeographicLatitude": 32,
-        "OutdoorAmbient": [0.56, 0.6, 0.68],
-        "Ambient": [0.42, 0.44, 0.5],
-        "EnvironmentDiffuseScale": 0.6,
-        "EnvironmentSpecularScale": 0.4
+        "Technology": "Future",
+        "Brightness": 1.9,
+        "ClockTime": 9.3,
+        "GeographicLatitude": 44,
+        "OutdoorAmbient": [
+          0.36,
+          0.38,
+          0.4
+        ],
+        "Ambient": [
+          0.1,
+          0.1,
+          0.11
+        ],
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "ExposureCompensation": 0.1,
+        "ShadowSoftness": 0.35
       },
       "Atmosphere": {
         "$className": "Atmosphere",
-        "$properties": { "Density": 0.26, "Offset": 0.1, "Haze": 1.1, "Color": [0.8, 0.87, 0.95], "Decay": [0.6, 0.7, 0.85] }
+        "$properties": {
+          "Density": 0.36,
+          "Offset": 0.05,
+          "Haze": 2.1,
+          "Glare": 0.1,
+          "Color": [
+            0.71,
+            0.72,
+            0.71
+          ],
+          "Decay": [
+            0.44,
+            0.44,
+            0.42
+          ]
+        }
       },
       "Bloom": {
         "$className": "BloomEffect",
-        "$properties": { "Intensity": 0.35, "Size": 20, "Threshold": 1.6 }
+        "$properties": {
+          "Intensity": 0.25,
+          "Size": 28,
+          "Threshold": 1.8
+        }
       },
       "Grade": {
         "$className": "ColorCorrectionEffect",
-        "$properties": { "Saturation": 0.14, "Contrast": 0.08 }
+        "$properties": {
+          "Saturation": -0.2,
+          "Contrast": 0.1,
+          "TintColor": [
+            1,
+            0.975,
+            0.93
+          ]
+        }
+      },
+      "Rays": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Intensity": 0.05,
+          "Spread": 0.6
+        }
       }
     },
     "SoundService": {
-      "$properties": { "RespectFilteringEnabled": true }
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
     }
   }
 }

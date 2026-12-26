@@ -1,31 +1,46 @@
 --!strict
--- Everything you see and hear in the 3D world that isn't the map: tracers, blasts, name tags, flags.
-local CollectionService = game:GetService("CollectionService")
+-- What the battlefield looks and sounds like on this machine: rounds in flight, impacts, blasts,
+-- gunfire that arrives late from far away, and every other soldier's movement.
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.War.Config)
-local Ui = require(script.Parent.Ui)
 
 local me = Players.LocalPlayer
-local net = ReplicatedStorage:WaitForChild("WarNet")
-local battle = net:WaitForChild("Battle")
-
+local field = workspace:WaitForChild("Soldiers")
 local World = { Shake = 0 }
 
-local folder = Instance.new("Folder")
-folder.Name = "Effects"
-folder.Parent = workspace
-World.Folder = folder
+local V = Vector3.new
+local SOUND_SPEED = 1225 -- 343 m/s
+
+local fx = Instance.new("Folder")
+fx.Name = "Fx"
+fx.Parent = workspace
 
 function World.side(): string
-	return (me:GetAttribute("Side") or "Red") :: string
+	return (me:GetAttribute("Side") :: string?) or "Blue"
+end
+function World.eye(): Vector3
+	local cam = workspace.CurrentCamera
+	return if cam then cam.CFrame.Position else Vector3.zero
 end
 
--- where = nil plays it flat in the ears; otherwise at that spot in the world.
-function World.sound(name: string, where: Vector3?, pitch: number?, volume: number?)
+----------------------------------------------------------------------------------------------------
+-- Sound
+----------------------------------------------------------------------------------------------------
+-- An invisible anchored speck to hang sounds, lights and particles on.
+local function spot(at: Vector3, life: number): Part
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Transparency, p.Size, p.Position = 1, Vector3.one * 0.1, at
+	p.Parent = fx
+	Debris:AddItem(p, life)
+	return p
+end
+
+function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?)
 	local def = Config.Sounds[name]
 	if not def then
 		return
@@ -33,200 +48,319 @@ function World.sound(name: string, where: Vector3?, pitch: number?, volume: numb
 	local s = Instance.new("Sound")
 	s.SoundId = def.Id
 	s.Volume = def.Volume * (volume or 1)
-	s.PlaybackSpeed = (pitch or 1) * (0.96 + math.random() * 0.08)
-	if where then
-		local a = Instance.new("Attachment")
-		a.WorldPosition = where
-		a.Parent = workspace.Terrain
-		s.RollOffMaxDistance = 320
-		s.RollOffMinDistance = 14
-		s.Parent = a
-		Debris:AddItem(a, 5)
-	else
-		s.Parent = SoundService
-		Debris:AddItem(s, 8)
-	end
-	s:Play()
-end
-
-local function part(size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
-	local p = Instance.new("Part")
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Size, p.CFrame, p.Color, p.Material = size, cf, color, material
-	p.Parent = folder
-	return p
-end
-
--- Tracers are recycled: a busy fight is ~100 shots a second.
-local pool: { Part } = {}
-local nextTracer = 0
-function World.tracer(from: Vector3, to: Vector3, color: Color3)
-	local length = (to - from).Magnitude
-	if length < 2 then
+	s.PlaybackSpeed = (pitch or 1) * (0.97 + math.random() * 0.06)
+	if not at then
+		s.Parent = fx
+		s:Play()
+		Debris:AddItem(s, 6)
 		return
 	end
-	nextTracer = nextTracer % 40 + 1
-	local p = pool[nextTracer]
-	if not p then
-		p = part(Vector3.one, CFrame.identity, color, Enum.Material.Neon)
-		pool[nextTracer] = p
+	local d = (at - World.eye()).Magnitude
+	s.RollOffMode = Enum.RollOffMode.InverseTapered
+	s.RollOffMinDistance, s.RollOffMaxDistance = 28, 1600
+	if d > 200 then -- distance eats the crack and leaves the thump
+		local eq = Instance.new("EqualizerSoundEffect")
+		local far = math.clamp((d - 200) / 700, 0, 1)
+		eq.HighGain, eq.MidGain, eq.LowGain = -28 * far, -9 * far, 2 * far
+		eq.Parent = s
 	end
-	p.Size = Vector3.new(0.09, 0.09, length)
-	p.CFrame = CFrame.lookAt(from:Lerp(to, 0.5), to)
-	p.Color = color
-	p.Transparency = 0.25
-	Ui.tween(p, 0.12, { Transparency = 1 })
-end
-
-function World.spark(at: Vector3, color: Color3)
-	for _ = 1, 3 do
-		local dir = Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5)
-		local p = part(Vector3.new(0.18, 0.18, 0.18), CFrame.new(at), color, Enum.Material.Neon)
-		Ui.tween(p, 0.25, { CFrame = CFrame.new(at + dir * 2.4), Transparency = 1 })
-		Debris:AddItem(p, 0.3)
-	end
-end
-
-function World.boom(at: Vector3, radius: number)
-	World.sound("Boom", at, 0.55)
-	local ball = part(Vector3.one, CFrame.new(at), Color3.fromRGB(255, 190, 70), Enum.Material.Neon)
-	ball.Shape = Enum.PartType.Ball
-	Ui.tween(ball, 0.35, { Size = Vector3.one * radius * 1.5, Transparency = 1, Color = Color3.fromRGB(255, 90, 40) })
-	Debris:AddItem(ball, 0.4)
-	for i = 1, 9 do
-		local a = i / 9 * math.pi * 2
-		local puff = part(Vector3.one * math.random(2, 4), CFrame.new(at), if i % 3 == 0 then Color3.fromRGB(255, 150, 50) else Color3.fromRGB(92, 88, 86), Enum.Material.SmoothPlastic)
-		puff.Shape = Enum.PartType.Ball
-		local to = at + Vector3.new(math.cos(a), 0.5 + math.random() * 0.7, math.sin(a)) * radius * 0.6
-		Ui.tween(puff, 0.7, { CFrame = CFrame.new(to), Size = Vector3.one * 0.3, Transparency = 0.4 })
-		Debris:AddItem(puff, 0.7)
-	end
-	local cam = workspace.CurrentCamera
-	if cam then
-		World.Shake = math.max(World.Shake, math.clamp(1.6 - (cam.CFrame.Position - at).Magnitude / 70, 0, 1.4))
-	end
-end
-
-function World.strike(info: any)
-	local color = if info.Team == World.side() then Ui.C.Blue else Ui.C.Red
-	World.sound("Siren", info.At, 0.7)
-	for i = -2, 2 do
-		local at = info.At + info.Along * i * 16
-		local disc = part(Vector3.new(0.3, 26, 26), CFrame.new(at + Vector3.new(0, 0.4, 0)) * CFrame.Angles(0, 0, math.pi / 2), color, Enum.Material.Neon)
-		disc.Shape = Enum.PartType.Cylinder
-		disc.Transparency = 0.6
-		Ui.tween(disc, info.Delay + 1.2, { Transparency = 0.9 })
-		Debris:AddItem(disc, info.Delay + 1.4)
-	end
-	-- a plane passes over along the bombing line
-	local start = info.At - info.Along * 320 + Vector3.new(0, 90, 0)
-	local plane = part(Vector3.new(5, 4, 34), CFrame.lookAt(start, start + info.Along), Color3.fromRGB(96, 106, 118), Enum.Material.Metal)
-	local wing = part(Vector3.new(44, 1.4, 8), plane.CFrame, Color3.fromRGB(78, 88, 100), Enum.Material.Metal)
-	for _, p in { plane, wing } do
-		Ui.tween(p, info.Delay + 2.4, { CFrame = p.CFrame + info.Along * 640 }, Enum.EasingStyle.Linear)
-		Debris:AddItem(p, info.Delay + 2.4)
-	end
-end
-
-----------------------------------------------------------------------------------------------------
--- Name tags. Teammates show through walls; enemies only when you can actually see them.
-----------------------------------------------------------------------------------------------------
-local function tag(model: Instance)
-	if not model:IsA("Model") or model == me.Character then
-		return
-	end
-	local head = model:WaitForChild("Head", 5)
-	if not (head and head:IsA("BasePart")) then
-		return
-	end
-	local gui = Ui.new("BillboardGui", { Name = "Tag", Size = UDim2.fromOffset(200, 40), StudsOffsetWorldSpace = Vector3.new(0, 2.1, 0), Adornee = head, LightInfluence = 0, Parent = head })
-	local name = Ui.text(gui, "", 15, { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 20) })
-	local rank = Ui.text(gui, "", 13, { Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 4), FontFace = Ui.Head })
-	Ui.stroke(Ui.C.Ink, 1.5, true).Parent = name
-	Ui.stroke(Ui.C.Ink, 1.5, true).Parent = rank
-	local function refresh()
-		local friendly = model:GetAttribute("Team") == World.side()
-		local r = Config.Ranks[(model:GetAttribute("Rank") or 1) :: number]
-		gui.AlwaysOnTop = friendly
-		gui.MaxDistance = if friendly then 220 else 90
-		name.Text = (model:GetAttribute("SoldierName") or model.Name) :: string
-		name.TextColor3 = if model:GetAttribute("Vip") then Ui.C.Gold elseif friendly then Color3.fromRGB(150, 230, 255) else Color3.fromRGB(255, 130, 120)
-		rank.Text = r.Name
-		rank.TextColor3 = r.Color
-	end
-	refresh()
-	local a = model.AttributeChanged:Connect(refresh)
-	local b = me:GetAttributeChangedSignal("Side"):Connect(refresh)
-	model.Destroying:Once(function()
-		a:Disconnect()
-		b:Disconnect()
+	local p = spot(at, 8)
+	s.Parent = p
+	task.delay(d / SOUND_SPEED, function()
+		if s.Parent then
+			s:Play()
+		end
 	end)
 end
-CollectionService:GetInstanceAddedSignal("Soldier"):Connect(tag)
-for _, m in CollectionService:GetTagged("Soldier") do
-	task.spawn(tag, m)
+
+----------------------------------------------------------------------------------------------------
+-- Particles
+----------------------------------------------------------------------------------------------------
+local SMOKE, FIRE = "rbxasset://textures/particles/smoke_main.dds", "rbxasset://textures/particles/fire_main.dds"
+local function burst(at: Vector3, dir: Vector3, n: number, props: { [string]: any })
+	local p = spot(at, 5)
+	p.CFrame = CFrame.lookAlong(at, dir)
+	local e: any = Instance.new("ParticleEmitter")
+	e.Enabled = false
+	e.EmissionDirection = Enum.NormalId.Front
+	e.Rotation, e.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)
+	e.LightInfluence = 1
+	for k, v in props do
+		e[k] = v
+	end
+	e.Parent = p
+	e:Emit(n)
 end
-CollectionService:GetInstanceRemovedSignal("Soldier"):Connect(function(model)
-	local head = model:FindFirstChild("Head")
-	local t = head and head:FindFirstChild("Tag")
-	if t then
-		t:Destroy()
+local function grow(a: number, b: number): NumberSequence
+	return NumberSequence.new(a, b)
+end
+local function fade(from: number): NumberSequence
+	return NumberSequence.new({ NumberSequenceKeypoint.new(0, from), NumberSequenceKeypoint.new(0.25, from + (1 - from) * 0.3), NumberSequenceKeypoint.new(1, 1) })
+end
+local function dust(at: Vector3, normal: Vector3, color: Color3, size: number)
+	burst(at, normal, 5, { Texture = SMOKE, Color = ColorSequence.new(color), Size = grow(size * 0.3, size), Transparency = fade(0.35), Lifetime = NumberRange.new(0.5, 1.1), Speed = NumberRange.new(4, 11), SpreadAngle = Vector2.new(24, 24), Drag = 5, Acceleration = V(0, -3, 0) })
+	burst(at, normal, 6, { Texture = SMOKE, Color = ColorSequence.new(color:Lerp(Color3.new(), 0.4)), Size = grow(0.09, 0.05), Transparency = grow(0, 0.3), Lifetime = NumberRange.new(0.3, 0.7), Speed = NumberRange.new(10, 26), SpreadAngle = Vector2.new(38, 38), Acceleration = V(0, -60, 0) })
+end
+
+function World.flash(at: Vector3, dir: Vector3, near: boolean)
+	burst(at, dir, 3, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 214, 150), Color3.fromRGB(255, 150, 70)), Size = grow(if near then 0.35 else 0.9, if near then 0.7 else 1.6), Transparency = fade(0.2), Lifetime = NumberRange.new(0.03, 0.06), Speed = NumberRange.new(8, 16), LightEmission = 1, LightInfluence = 0 })
+	burst(at, dir, 2, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 148, 142)), Size = grow(0.2, 1.5), Transparency = fade(0.8), Lifetime = NumberRange.new(0.4, 0.9), Speed = NumberRange.new(3, 8), Drag = 4, Acceleration = V(0, 1.5, 0) })
+	local p = spot(at, 0.05)
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness, light.Shadows = Color3.fromRGB(255, 190, 120), 16, 3.5, false
+	light.Parent = p
+end
+
+local holes: { Part } = {}
+local function impact(hit: RaycastResult)
+	local soil = hit.Material == Enum.Material.Grass or hit.Material == Enum.Material.LeafyGrass or hit.Material == Enum.Material.Ground or hit.Material == Enum.Material.Mud
+	local color = if hit.Instance == workspace.Terrain then Color3.fromRGB(104, 90, 70) else hit.Instance.Color:Lerp(Color3.fromRGB(150, 145, 136), 0.5)
+	if (hit.Position - World.eye()).Magnitude > 500 then
+		return
+	end
+	dust(hit.Position, hit.Normal, color, if soil then 2.2 else 1.5)
+	if hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.CorrodedMetal or hit.Material == Enum.Material.DiamondPlate then
+		burst(hit.Position, hit.Normal, 5, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 208, 140)), Size = grow(0.14, 0.02), Lifetime = NumberRange.new(0.1, 0.3), Speed = NumberRange.new(16, 36), SpreadAngle = Vector2.new(50, 50), Acceleration = V(0, -60, 0), LightEmission = 1, LightInfluence = 0 })
+	end
+	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored then
+		return
+	end
+	local hole = if #holes >= 80 then table.remove(holes, 1) :: Part else Instance.new("Part")
+	hole.Shape = Enum.PartType.Cylinder
+	hole.Anchored, hole.CanCollide, hole.CanQuery, hole.CanTouch, hole.CastShadow = true, false, false, false, false
+	hole.Size, hole.Color, hole.Material = V(0.02, 0.16, 0.16), Color3.fromRGB(28, 26, 24), Enum.Material.Slate
+	hole.CFrame = CFrame.lookAlong(hit.Position, hit.Normal) * CFrame.Angles(0, math.pi / 2, 0)
+	hole.Parent = fx
+	table.insert(holes, hole)
+end
+
+function World.blast(at: Vector3)
+	World.sound("Explosion", at)
+	burst(at, V(0, 1, 0), 10, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(110, 60, 36)), Size = grow(3, 8), Transparency = fade(0.1), Lifetime = NumberRange.new(0.08, 0.2), Speed = NumberRange.new(8, 24), SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, LightInfluence = 0 })
+	burst(at, V(0, 1, 0), 26, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 68, 60)), Size = grow(4, 17), Transparency = fade(0.15), Lifetime = NumberRange.new(1.8, 4.2), Speed = NumberRange.new(8, 34), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = V(0, 2, 0) })
+	burst(at, V(0, 1, 0), 34, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(50, 42, 34)), Size = grow(0.45, 0.25), Transparency = grow(0, 0.2), Lifetime = NumberRange.new(0.8, 1.8), Speed = NumberRange.new(36, 82), SpreadAngle = Vector2.new(48, 48), Acceleration = V(0, -62, 0) })
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = Color3.fromRGB(255, 176, 100), 50, 8
+	light.Parent = spot(at, 0.1)
+	World.Shake = math.max(World.Shake, math.clamp(1.4 - (at - World.eye()).Magnitude / 130, 0, 1.2))
+end
+
+----------------------------------------------------------------------------------------------------
+-- Rounds
+----------------------------------------------------------------------------------------------------
+type Round = { P: Vector3, Vel: Vector3, Far: number, Went: number, Params: RaycastParams, Mine: ((RaycastResult) -> ())?, Streak: Part?, Shown: Vector3, Passed: boolean }
+local rounds: { Round } = {}
+
+-- `visible` is where the eye sees it leave (the muzzle); the round itself leaves from `origin`.
+function World.round(origin: Vector3, dir: Vector3, weaponId: string, shooter: Instance, visible: Vector3, tracer: boolean, mine: ((RaycastResult) -> ())?)
+	local w = Config.Weapons[weaponId]
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { shooter, fx, workspace.CurrentCamera :: any }
+	local streak = nil
+	if tracer then
+		streak = Instance.new("Part")
+		streak.Anchored, streak.CanCollide, streak.CanQuery, streak.CanTouch, streak.CastShadow = true, false, false, false, false
+		streak.Material, streak.Color, streak.Transparency = Enum.Material.Neon, Color3.fromRGB(255, 178, 104), 0.25
+		streak.Size = V(0.06, 0.06, 1)
+		streak.CFrame = CFrame.new(0, -500, 0)
+		streak.Parent = fx
+	end
+	table.insert(rounds, { P = origin, Vel = dir * w.Velocity, Far = w.MaxRange, Went = 0, Params = params, Mine = mine, Streak = streak, Shown = visible - origin, Passed = mine ~= nil })
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	dt = math.min(dt, 0.1)
+	for i = #rounds, 1, -1 do
+		local r = rounds[i]
+		local vel = r.Vel + V(0, -Config.Gravity * dt, 0)
+		local step = (r.Vel + vel) / 2 * dt
+		r.Vel = vel
+		local hit = workspace:Raycast(r.P, step, r.Params)
+		local to = if hit then hit.Position else r.P + step
+		if not r.Passed then -- supersonic crack as it goes by your head
+			local eye = World.eye()
+			local t = math.clamp((eye - r.P):Dot(step) / step:Dot(step), 0, 1)
+			local miss = (r.P + step * t - eye).Magnitude
+			if t > 0 and t < 1 and miss < 14 then
+				r.Passed = true
+				World.sound("Crack", r.P + step * t, 1.7 + math.random() * 0.4, 1.2 - miss / 16)
+				World.Shake = math.max(World.Shake, 0.16 * (1 - miss / 14))
+			end
+		end
+		if r.Streak then
+			local shift = r.Shown * math.max(0, 1 - r.Went / 120)
+			local a, b = r.P + shift, to + r.Shown * math.max(0, 1 - (r.Went + step.Magnitude) / 120)
+			local len = math.clamp((b - a).Magnitude, 0.5, 26)
+			r.Streak.Size = V(0.06, 0.06, len)
+			r.Streak.CFrame = CFrame.lookAt(b, a) * CFrame.new(0, 0, -len / 2)
+		end
+		r.P = to
+		r.Went += step.Magnitude
+		if hit then
+			if r.Mine then
+				r.Mine(hit)
+			end
+			if hit.Instance:IsDescendantOf(field) then
+				-- a short puff off the uniform; nothing gory
+				burst(hit.Position, hit.Normal, 4, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(92, 40, 34)), Size = grow(0.25, 1.1), Transparency = fade(0.35), Lifetime = NumberRange.new(0.2, 0.45), Speed = NumberRange.new(2, 8), SpreadAngle = Vector2.new(35, 35), Drag = 4 })
+			else
+				impact(hit)
+			end
+		end
+		if hit or r.Went > r.Far then
+			if r.Streak then
+				Debris:AddItem(r.Streak, 0)
+			end
+			table.remove(rounds, i)
+		end
 	end
 end)
 
-function World.enemies(): { Model }
-	local out = {}
-	for _, m in CollectionService:GetTagged("Soldier") do
-		if m:IsA("Model") and m:GetAttribute("Team") ~= World.side() then
-			table.insert(out, m)
-		end
+-- Another soldier fired.
+local count = 0
+function World.shot(model: Model?, weaponId: string, origin: Vector3, dirs: { Vector3 })
+	local w = Config.Weapons[weaponId]
+	if not w then
+		return
 	end
-	return out
-end
-
-function World.radar(seconds: number)
-	for _, m in World.enemies() do
-		local h = Instance.new("Highlight")
-		h.FillColor, h.OutlineColor = Ui.C.Red, Ui.C.White
-		h.FillTransparency = 0.45
-		h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		h.Adornee = m
-		h.Parent = folder
-		Debris:AddItem(h, seconds)
+	local gun = model and model:FindFirstChild("Gun")
+	local muzzle = gun and gun:FindFirstChild("Muzzle", true)
+	local from = if muzzle and muzzle:IsA("Attachment") then muzzle.WorldPosition else origin + dirs[1] * 3
+	World.sound(w.Sound, from, w.Pitch)
+	if (from - World.eye()).Magnitude < 700 then
+		World.flash(from, dirs[1], false)
+	end
+	count += 1
+	for _, d in dirs do
+		World.round(origin, d, weaponId, model or fx, from, count % 4 == 0, nil)
 	end
 end
 
 ----------------------------------------------------------------------------------------------------
--- Flag markers: always on screen, so a new player knows where to go in the first second.
+-- Everyone else's body: walk, run, crouch, and a gun that points where its owner is looking
 ----------------------------------------------------------------------------------------------------
-for _, id in { "A", "B", "C" } do
-	local anchor = Instance.new("Attachment")
-	anchor.Parent = workspace.Terrain
-	local gui = Ui.new("BillboardGui", { Size = UDim2.fromOffset(46, 62), AlwaysOnTop = true, Adornee = anchor, LightInfluence = 0, Parent = folder, ResetOnSpawn = false })
-	local badge = Ui.new("Frame", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(4, 0), BackgroundTransparency = 0.15, Rotation = 45, Parent = gui }, { Ui.corner(6), Ui.stroke(Ui.C.White, 2) })
-	Ui.title(gui, id, 22, { Size = UDim2.fromOffset(46, 38) })
-	local dist = Ui.text(gui, "", 13, { Size = UDim2.fromOffset(46, 16), Position = UDim2.fromOffset(0, 46) })
-	Ui.stroke(Ui.C.Ink, 1.5, true).Parent = dist
-	local function refresh()
-		local pos = battle:GetAttribute("Pos" .. id)
-		if pos then
-			anchor.WorldPosition = (pos :: Vector3) + Vector3.new(0, 25, 0)
-		end
-		local team = Config.Teams[(battle:GetAttribute("Owner" .. id) or "") :: string]
-		badge.BackgroundColor3 = if team then team.Color else Color3.fromRGB(120, 128, 144)
+local ANIM: { [string]: string } = { Idle = "rbxassetid://507766388", Walk = "rbxassetid://913402848", Run = "rbxassetid://913376220", Fall = "rbxassetid://507767968" }
+local clips: { [string]: Animation } = {}
+for name, id in ANIM do
+	local a = Instance.new("Animation")
+	a.AnimationId = id
+	clips[name] = a
+end
+type Body = { Tracks: { [string]: AnimationTrack }, Now: string, Legs: { [string]: Motor6D }, Mount: Motor6D?, Low: number, Pitch: number }
+local bodies: { [Model]: Body } = {}
+
+local function adopt(model: Model)
+	local humanoid = model:WaitForChild("Humanoid", 10) :: Humanoid?
+	local animator = humanoid and humanoid:WaitForChild("Animator", 10) :: Animator?
+	if not animator or (model.Name == me.Name and not model:GetAttribute("Bot")) then
+		return
 	end
-	refresh()
-	battle:GetAttributeChangedSignal("Owner" .. id):Connect(refresh)
-	battle:GetAttributeChangedSignal("Pos" .. id):Connect(refresh)
-	task.spawn(function()
-		while true do
-			task.wait(0.3)
-			local cam = workspace.CurrentCamera
-			if cam then
-				dist.Text = math.floor((cam.CFrame.Position - anchor.WorldPosition).Magnitude / 3) .. "m"
+	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Low = 0, Pitch = 0 }
+	for name, clip in clips :: { [string]: Animation } do
+		local ok, track = pcall(animator.LoadAnimation, animator, clip)
+		if ok then
+			track.Priority = Enum.AnimationPriority.Movement
+			track.Looped = true
+			body.Tracks[name] = track
+		end
+	end
+	for _, j in model:GetDescendants() do
+		if j:IsA("Motor6D") then
+			body.Legs[j.Name] = j
+		end
+	end
+	bodies[model] = body
+end
+field.ChildAdded:Connect(function(m)
+	if m:IsA("Model") then
+		adopt(m)
+	end
+end)
+field.ChildRemoved:Connect(function(m)
+	(bodies :: any)[m] = nil
+end)
+for _, m in field:GetChildren() do
+	if m:IsA("Model") then
+		task.spawn(adopt, m)
+	end
+end
+
+RunService.PreSimulation:Connect(function(dt)
+	local eye = World.eye()
+	for model, body in bodies :: { [Model]: Body } do
+		local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if not (root and humanoid) or (root.Position - eye).Magnitude > 800 then
+			continue
+		end
+		if humanoid.Health <= 0 then
+			for _, t in body.Tracks do
+				t:Stop(0)
+			end
+			(bodies :: any)[model] = nil
+			continue
+		end
+		local vel = root.AssemblyLinearVelocity
+		local speed = Vector2.new(vel.X, vel.Z).Magnitude
+		local want = if humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
+		if want ~= body.Now then
+			local old, new = body.Tracks[body.Now], body.Tracks[want]
+			if old then
+				old:Stop(0.18)
+			end
+			if new then
+				new:Play(0.18)
+			end
+			body.Now = want
+		end
+		local track = body.Tracks[want]
+		if track and (want == "Walk" or want == "Run") then
+			local back = if vel:Dot(root.CFrame.LookVector) < -1 then -1 else 1
+			track:AdjustSpeed(back * speed / (if want == "Run" then 17 else 9))
+		end
+		body.Low += ((if model:GetAttribute("Crouch") then 1 else 0) - body.Low) * math.min(1, dt * 9)
+		body.Pitch += (((model:GetAttribute("Pitch") or 0) :: number) - body.Pitch) * math.min(1, dt * 12)
+		local low = body.Low
+		if low > 0.02 then
+			local function bend(name: string, degrees: number, down: number?)
+				local j = body.Legs[name]
+				if j then
+					j.Transform = j.Transform:Lerp(CFrame.new(0, -(down or 0), 0) * CFrame.Angles(math.rad(degrees), 0, 0), low)
+				end
+			end
+			local leg = humanoid.HipHeight
+			bend("Root", -12, leg * 0.42)
+			bend("LeftHip", 88)
+			bend("LeftKnee", -100)
+			bend("LeftAnkle", 24)
+			bend("RightHip", 20)
+			bend("RightKnee", -112)
+			bend("RightAnkle", -20)
+		end
+		local mount = body.Mount
+		if not mount or not mount.Parent then
+			local gun = model:FindFirstChild("Gun")
+			mount = gun and gun:FindFirstChild("GunMount", true) :: Motor6D?
+			body.Mount = mount
+		end
+		if mount then
+			local reloading = model:GetAttribute("Reloading") ~= nil
+			local neck = body.Legs.Neck
+			mount.Transform = CFrame.Angles(body.Pitch - (if reloading then 0.35 else 0) - (if want == "Run" then 0.45 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
+			if neck then
+				neck.Transform = neck.Transform * CFrame.Angles(body.Pitch * 0.6, 0, 0)
 			end
 		end
-	end)
-end
+	end
+end)
+
+-- The war goes on beyond the hills.
+task.spawn(function()
+	while true do
+		task.wait(9 + math.random() * 22)
+		local a = math.random() * math.pi * 2
+		World.sound("Explosion", World.eye() + V(math.cos(a), 0.05, math.sin(a)) * (900 + math.random() * 500), 0.55 + math.random() * 0.2, 1.4)
+	end
+end)
 
 return World

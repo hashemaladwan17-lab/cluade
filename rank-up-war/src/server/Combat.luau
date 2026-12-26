@@ -1,8 +1,7 @@
 --!strict
--- Turns client requests into damage. The client says "I shot from here and hit that soldier there";
--- every part of that is checked against what the server knows before anyone loses health.
+-- The server's side of every fight. A client says "I fired" and later "that round hit him there"; the
+-- server knows the ammunition, the rate of fire and the round's flight, and works out the damage.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
@@ -10,276 +9,331 @@ local Net = require(script.Parent.Net)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 
-type Soldier = Soldiers.Soldier
+type Unit = Soldiers.Unit
+type Round = { Weapon: string, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean } }
 
-local Combat = {}
+local Combat = { Live = false, onDeath = (function() end) :: (Unit, Unit?) -> () }
 
-local effects = Instance.new("Folder")
-effects.Name = "Projectiles"
-effects.Parent = workspace
+local rounds: { [Unit]: { [number]: Round } } = setmetatable({}, { __mode = "k" }) :: any
+local rate: { [Unit]: { N: number, T: number } } = setmetatable({}, { __mode = "k" }) :: any
 
-local mapOnly = RaycastParams.new()
-mapOnly.FilterType = Enum.RaycastFilterType.Include
-function Combat.setMap(map: Model)
-	mapOnly.FilterDescendantsInstances = { map }
-end
+-- Only the ground and buildings stop a line of sight.
+local cover = RaycastParams.new()
+cover.FilterType = Enum.RaycastFilterType.Exclude
+cover.FilterDescendantsInstances = { workspace:WaitForChild("Soldiers") }
+Combat.Cover = cover
 
--- Nothing but air between two points?
 function Combat.clear(from: Vector3, to: Vector3): boolean
-	local hit = workspace:Raycast(from, to - from, mapOnly)
+	local hit = workspace:Raycast(from, to - from, cover)
 	return hit == nil or (hit.Position - to).Magnitude < 1.5
 end
 
-function Combat.explode(pos: Vector3, radius: number, damage: number, by: Soldier, kind: string)
-	Net.Fx:FireAllClients("Boom", { At = pos, Radius = radius })
-	for _, s in table.clone(Soldiers.All) do
-		if s.Alive and s.Root and s.Team ~= by.Team then
-			local amount = Rules.blast(damage, radius, (s.Root.Position - pos).Magnitude)
-			if amount > 0 then
-				if not Combat.clear(pos + Vector3.new(0, 1, 0), s.Root.Position) then
-					amount *= 0.3
-				end
-				Soldiers.hurt(s, by, amount, kind, false)
+function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, head: boolean, distance: number, dir: Vector3)
+	if not (target.Alive and Combat.Live) or os.clock() < target.SafeUntil then
+		return
+	end
+	local h = target.Humanoid
+	amount = math.min(amount, h.Health)
+	h.Health -= amount
+	if by and by ~= target then
+		target.Hurt[by] = (target.Hurt[by] or 0) + amount
+	end
+	if target.Player then
+		Net.Fx:FireClient(target.Player, "Hurt", { From = if by then by.Root.Position else target.Root.Position, Amount = amount })
+	end
+	local killed = h.Health <= 0.5
+	if by and by.Player and by ~= target then
+		Net.Fx:FireClient(by.Player, "Struck", { Kill = killed })
+	end
+	if not killed then
+		return
+	end
+	target.Stats.Deaths += 1
+	Soldiers.fall(target, dir * 9)
+	if by and by ~= target then
+		by.Stats.Kills += 1
+		local p = by.Player
+		if p then
+			Progress.count(p, "Kills")
+			if head then
+				Progress.count(p, "Headshots")
 			end
+			if weapon == "Frag" then
+				Progress.count(p, "Frags")
+			end
+			if distance > 100 / 0.28 then
+				Progress.count(p, "LongShots")
+			end
+			local paid = Progress.pay(p, Config.Coins.Kill)
+			Progress.addXp(p, Config.Xp.Kill + (if head then Config.Xp.Headshot else 0))
+			Net.Fx:FireClient(p, "Pay", { Text = if head then "ENEMY DOWN, HEADSHOT" else "ENEMY DOWN", Coins = paid })
+			Progress.funnel(p, 4, "FirstKill")
 		end
 	end
-	local map = workspace:FindFirstChild("Map")
-	if map then
-		local params = OverlapParams.new()
-		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { map }
-		for _, p in workspace:GetPartBoundsInRadius(pos, radius * 0.6, params) do
-			if p.Name == "Breakable" then
-				p:Destroy() -- cover is destructible; the next battle clones a fresh map
-			end
+	for helper, dealt in target.Hurt do
+		if helper ~= by and helper.Player and helper.Player.Parent and dealt >= 25 then
+			local paid = Progress.pay(helper.Player, Config.Coins.Assist)
+			Progress.addXp(helper.Player, Config.Xp.Assist)
+			Net.Fx:FireClient(helper.Player, "Pay", { Text = "ASSIST", Coins = paid })
 		end
 	end
+	Net.Fx:FireAllClients("Kill", {
+		By = if by and by ~= target then by.Name else nil,
+		ByTeam = if by then by.Team else nil,
+		Who = target.Name,
+		Team = target.Team,
+		Weapon = weapon,
+		Head = head,
+		Metres = math.floor(distance * 0.28),
+	})
+	Combat.onDeath(target, by)
+end
+
+function Combat.reload(unit: Unit)
+	local slot = unit.Slots[unit.Slot]
+	local w = Config.Weapons[slot.Id]
+	if slot.Mag >= w.Mag or slot.Spare <= 0 or os.clock() < unit.BusyUntil then
+		return
+	end
+	unit.BusyUntil = os.clock() + w.Reload * 0.94 -- a little early, so lag never eats the first shot
+	unit.Model:SetAttribute("Reloading", os.clock())
+	local index = unit.Slot
+	task.delay(w.Reload * 0.94, function()
+		if unit.Alive and unit.Slot == index then
+			local take = math.min(w.Mag - slot.Mag, slot.Spare)
+			slot.Mag += take
+			slot.Spare -= take
+			unit.Model:SetAttribute("Reloading", nil)
+		end
+	end)
+end
+
+function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
+	if unit.Frags <= 0 then
+		return
+	end
+	unit.Frags -= 1
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local source = assets and assets:FindFirstChild("Frag", true)
+	local body = Instance.new("Part")
+	body.Name = "Frag"
+	body.Shape = Enum.PartType.Ball
+	body.Size = Vector3.one * 0.4
+	body.Color, body.Material = Color3.fromRGB(58, 62, 44), Enum.Material.Metal
+	body.CustomPhysicalProperties = PhysicalProperties.new(4, 0.8, 0.25)
+	body.CollisionGroup = "Fallen"
+	if source and source:IsA("Model") then
+		local shell = source:Clone()
+		shell:PivotTo(body.CFrame)
+		for _, p in shell:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored, p.CanCollide, p.Massless = false, false, true
+				local w = Instance.new("WeldConstraint")
+				w.Part0, w.Part1, w.Parent = body, p, p
+			end
+		end
+		body.Transparency = 1
+		shell.Parent = body
+	end
+	body.Position = from
+	body.AssemblyLinearVelocity = velocity
+	body.AssemblyAngularVelocity = Vector3.new(9, 4, 6)
+	body.Parent = workspace:FindFirstChild("Soldiers")
+	body:SetNetworkOwner(nil)
+	task.delay(Config.Frag.Fuse, function()
+		local at = body.Position + Vector3.new(0, 0.6, 0)
+		body:Destroy()
+		Net.Fx:FireAllClients("Blast", { At = at })
+		for _, target in Soldiers.Units do
+			local d = (target.Root.Position - at).Magnitude
+			local friendly = target.Team == unit.Team and target ~= unit
+			if target.Alive and not friendly and d < Config.Frag.Radius and (Combat.clear(at, target.Head.Position) or Combat.clear(at, target.Root.Position)) then
+				Combat.hurt(target, Rules.blast(Config.Frag.Damage, Config.Frag.Radius, d), unit, "Frag", false, d, (target.Root.Position - at).Unit)
+			end
+		end
+	end)
+end
+
+-- Bots have no client to fly their rounds, so theirs land here after the same flight time.
+function Combat.botFire(unit: Unit, dir: Vector3)
+	local slot = unit.Slots[unit.Slot]
+	local w = Config.Weapons[slot.Id]
+	if slot.Mag <= 0 or os.clock() < unit.BusyUntil then
+		return
+	end
+	slot.Mag -= 1
+	local origin = unit.Head.Position
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { unit.Model }
+	local dirs = {}
+	for i = 1, w.Pellets do
+		local d = if w.Pellets == 1 then dir else (CFrame.lookAlong(Vector3.zero, dir) * CFrame.Angles(math.rad((math.random() - 0.5) * w.AimSpread * 2), math.rad((math.random() - 0.5) * w.AimSpread * 2), 0)).LookVector
+		dirs[i] = d
+		local hit = workspace:Raycast(origin, d * w.MaxRange, params)
+		local target = hit and Soldiers.of(hit.Instance)
+		if hit and target and target.Team ~= unit.Team then
+			local zone = Rules.zone(hit.Instance.Name)
+			task.delay(hit.Distance / w.Velocity, function()
+				Combat.hurt(target, Rules.damage(w, hit.Distance, Config.Body[zone]), unit, slot.Id, zone == "Head", hit.Distance, d)
+			end)
+		end
+	end
+	Net.Shot:FireAllClients(unit.Model, slot.Id, origin, dirs)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Guns
+-- Requests from players
 ----------------------------------------------------------------------------------------------------
-local function heldGun(s: Soldier, slot: unknown): string?
-	if slot == "Primary" then
-		return s.Primary
-	elseif slot == "Sidekick" then
-		return "Sidekick"
-	end
-	return nil
-end
+local requests: { [string]: (Unit, Player, any, any, any) -> () } = {}
 
-local function finishReload(s: Soldier, id: string)
-	local at = s.ReloadAt[id]
-	if at and os.clock() >= at then
-		s.ReloadAt[id] = nil
-		s.Ammo[id] = Config.Weapons[id].Mag
-	end
-end
-
-local function fire(s: Soldier, slot: unknown, origin: unknown, ends: unknown, hits: unknown)
-	local id = heldGun(s, slot)
-	if not (id and s.Head and Rules.finite(origin) and type(ends) == "table" and type(hits) == "table") then
+function requests.Fire(unit, player, shotId, origin, dirs)
+	local slot = unit.Slots[unit.Slot]
+	local w = Config.Weapons[slot.Id]
+	if type(shotId) ~= "number" or shotId ~= shotId or not Rules.finite(origin) or type(dirs) ~= "table" or #dirs ~= w.Pellets then
 		return
 	end
-	local w = Config.Weapons[id]
-	finishReload(s, id)
-	if s.Ammo[id] <= 0 then
+	if slot.Mag <= 0 or os.clock() < unit.BusyUntil or (origin - unit.Head.Position).Magnitude > 9 then
 		return
+	end
+	local clean: { Vector3 } = {}
+	for i = 1, w.Pellets do
+		local d = dirs[i]
+		if not Rules.finite(d) or math.abs(d.Magnitude - 1) > 0.01 then
+			return
+		end
+		clean[i] = d
 	end
 	local now = os.clock()
+	local r = rate[unit] or { N = 4, T = now }
+	rate[unit] = r
 	local ok
-	ok, s.Tokens.N = Rules.spend(s.Tokens.N, now - s.Tokens.T, w.Rpm / 60 * 1.1, math.max(2, w.Rpm / 60 * 0.35), 1)
-	s.Tokens.T = now
+	ok, r.N = Rules.spend(r.N, now - r.T, w.Rpm / 60 * 1.08, 4, 1)
+	r.T = now
 	if not ok then
 		return
 	end
-	s.Ammo[id] -= 1
-	s.ReloadAt[id] = nil
-	s.Safe = false
-	local from = origin :: Vector3
-	if (from - (s.Head :: BasePart).Position).Magnitude > 9 then
+	slot.Mag -= 1
+	unit.SafeUntil = 0 -- shooting ends spawn protection
+	local mine = rounds[unit] or {}
+	rounds[unit] = mine
+	for id, old in mine do
+		if now - old.At > 3 then
+			(mine :: any)[id] = nil
+		end
+	end
+	mine[shotId] = { Weapon = slot.Id, At = now, Origin = origin, Dirs = clean, Used = {} }
+	Net.others(player, Net.Shot, unit.Model, slot.Id, origin, clean)
+end
+
+function requests.Hit(unit, _, shotId, pellet, claim)
+	local round = rounds[unit] and type(shotId) == "number" and rounds[unit][shotId]
+	if not round or type(pellet) ~= "number" or type(claim) ~= "table" or round.Used[pellet] or not round.Dirs[pellet] then
 		return
 	end
-	if s.Player then
-		Progress.funnel(s.Player, 2, "FirstShot")
+	local part, at = claim.Part, claim.At
+	if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not Rules.finite(at) then
+		return
 	end
-	local first = (ends :: { unknown })[1]
-	if Rules.finite(first) then
-		Net.others(s.Player, Net.Shot, s.Model, first, id)
+	local target = Soldiers.of(part)
+	if not target or not target.Alive or target.Team == unit.Team then
+		return
 	end
-	for i = 1, w.Pellets do
-		local hit = (hits :: { any })[i]
-		if type(hit) ~= "table" then
-			continue -- that pellet missed
-		end
-		local victim = typeof(hit.Model) == "Instance" and Soldiers.ByModel[hit.Model]
-		if victim and victim.Root and Rules.finite(hit.At) then
-			local at = hit.At :: Vector3
-			local distance = (at - from).Magnitude
-			-- 13 studs = a sprinting target seen ~half a second late, plus body size
-			if (at - victim.Root.Position).Magnitude <= 13 and distance <= w.MaxRange and Combat.clear(from, at) then
-				local head = hit.Head == true
-				Soldiers.hurt(victim, s, Rules.damage(w, distance, head), id, head)
+	round.Used[pellet] = true
+	local w = Config.Weapons[round.Weapon]
+	local distance = (at - round.Origin).Magnitude
+	local flew = os.clock() - round.At
+	local path = round.Origin + round.Dirs[pellet] * distance - Vector3.new(0, Rules.drop(distance, w.Velocity, Config.Gravity), 0)
+	if distance > w.MaxRange or flew < distance / w.Velocity * 0.7 - 0.12 or flew > distance / w.Velocity + 0.6 then
+		return
+	end
+	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > 13 or not Combat.clear(round.Origin, at) then
+		return
+	end
+	local zone = Rules.zone(part.Name)
+	Combat.hurt(target, Rules.damage(w, distance, Config.Body[zone]), unit, round.Weapon, zone == "Head", distance, round.Dirs[pellet])
+end
+
+function requests.Reload(unit)
+	Combat.reload(unit)
+end
+
+function requests.Swap(unit, _, index)
+	if (index == 1 or index == 2) and index ~= unit.Slot then
+		unit.Slot = index
+		unit.BusyUntil = os.clock() + 0.35
+		unit.Model:SetAttribute("Reloading", nil)
+		Soldiers.holdGun(unit)
+	end
+end
+
+function requests.Frag(unit, _, dir)
+	if Rules.finite(dir) and math.abs(dir.Magnitude - 1) < 0.01 and os.clock() >= unit.BusyUntil then
+		unit.BusyUntil = os.clock() + 0.7
+		unit.SafeUntil = 0
+		Combat.throwFrag(unit, unit.Head.Position + dir * 1.5, dir * Config.Frag.Throw + Vector3.new(0, 14, 0) + unit.Root.AssemblyLinearVelocity * 0.6)
+	end
+end
+
+function requests.Bandage(unit)
+	if unit.Bandages > 0 and unit.Humanoid.Health < Config.Health.Max and os.clock() >= unit.BusyUntil then
+		unit.BusyUntil = os.clock() + Config.Health.BandageTime * 0.94
+		task.delay(Config.Health.BandageTime * 0.94, function()
+			if unit.Alive and unit.Bandages > 0 then
+				unit.Bandages -= 1
+				unit.Humanoid.Health = math.min(Config.Health.Max, unit.Humanoid.Health + Config.Health.BandageHeal)
 			end
-		end
+		end)
 	end
 end
 
-----------------------------------------------------------------------------------------------------
--- Abilities, unlocked by battle rank
-----------------------------------------------------------------------------------------------------
-local abilities: { [string]: (Soldier, Vector3) -> boolean } = {}
-
-local function aimDir(s: Soldier, target: Vector3): Vector3
-	local d = target - (s.Head :: BasePart).Position
-	return if d.Magnitude > 0.1 then d.Unit else (s.Head :: BasePart).CFrame.LookVector
+function requests.Crouch(unit, _, on)
+	unit.Model:SetAttribute("Crouch", on == true or nil)
 end
 
-function abilities.Grenade(s, target)
-	local a = Config.Abilities.Grenade
-	local dir = aimDir(s, target)
-	local g = Instance.new("Part")
-	g.Name = "Grenade"
-	g.Shape = Enum.PartType.Ball
-	g.Size = Vector3.new(1.1, 1.1, 1.1)
-	g.Color = Color3.fromRGB(66, 92, 52)
-	g.CanQuery = false
-	g.CustomPhysicalProperties = PhysicalProperties.new(2, 0.6, 0.35)
-	g.CFrame = CFrame.new((s.Head :: BasePart).Position + dir * 2)
-	local trail0, trail1 = Instance.new("Attachment"), Instance.new("Attachment")
-	trail0.Position, trail1.Position = Vector3.new(0, 0.3, 0), Vector3.new(0, -0.3, 0)
-	trail0.Parent, trail1.Parent = g, g
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = trail0, trail1
-	trail.Color = ColorSequence.new(Config.Teams[s.Team].Color)
-	trail.Lifetime = 0.35
-	trail.Parent = g
-	g.Parent = effects
-	g:SetNetworkOwner(nil)
-	g.AssemblyLinearVelocity = dir * 85 + Vector3.new(0, 24, 0)
-	task.delay(a.Fuse, function()
-		if g.Parent then
-			local pos = g.Position
-			g:Destroy()
-			Combat.explode(pos, a.Radius, a.Damage, s, "Grenade")
-		end
-	end)
-	return true
-end
-
-function abilities.Rocket(s, target)
-	local a = Config.Abilities.Rocket
-	local dir = aimDir(s, target)
-	local pos = (s.Head :: BasePart).Position + dir * 2
-	local rocket = Instance.new("Part")
-	rocket.Name = "Rocket"
-	rocket.Size = Vector3.new(0.6, 0.6, 2.2)
-	rocket.Color = Color3.fromRGB(70, 74, 80)
-	rocket.Anchored, rocket.CanCollide, rocket.CanQuery, rocket.CanTouch = true, false, false, false
-	rocket.CFrame = CFrame.lookAt(pos, pos + dir)
-	local fireFx = Instance.new("Fire")
-	fireFx.Size, fireFx.Heat = 4, 0
-	fireFx.Parent = rocket
-	rocket.Parent = effects
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = { s.Model :: Instance, effects }
-	local flown = 0
-	local conn: RBXScriptConnection
-	conn = RunService.Heartbeat:Connect(function(dt)
-		local step = dir * a.Speed * dt
-		local hit = workspace:Raycast(pos, step, params)
-		flown += step.Magnitude
-		if hit or flown > 500 then
-			conn:Disconnect()
-			rocket:Destroy()
-			if hit then
-				Combat.explode(hit.Position + hit.Normal * 0.5, a.Radius, a.Damage, s, "Rocket")
-			end
-			return
-		end
-		pos += step
-		rocket.CFrame = CFrame.lookAt(pos, pos + dir)
-	end)
-	return true
-end
-
-function abilities.Radar(s)
-	for _, mate in Soldiers.All do
-		if mate.Player and mate.Team == s.Team then
-			Net.Fx:FireClient(mate.Player, "Radar", { By = s.Name, Seconds = Config.Abilities.Radar.Duration })
-		end
+function requests.Look(unit, _, pitch) -- for other players' view of where this gun points
+	if type(pitch) == "number" and pitch == pitch then
+		unit.Model:SetAttribute("Pitch", math.clamp(pitch, -1.4, 1.4))
 	end
-	return true
 end
 
-function abilities.Airstrike(s, target)
-	local a = Config.Abilities.Airstrike
-	local root = s.Root :: BasePart
-	if (target - root.Position).Magnitude > a.MaxRange then
-		return false
-	end
-	local ground = workspace:Raycast(target + Vector3.new(0, 120, 0), Vector3.new(0, -260, 0), mapOnly)
-	local centre = if ground then ground.Position else target
-	local flat = (centre - root.Position) * Vector3.new(1, 0, 1)
-	local along = if flat.Magnitude > 1 then flat.Unit else Vector3.xAxis
-	Net.Fx:FireAllClients("Strike", { At = centre, Along = along, Team = s.Team, By = s.Name, Delay = a.Delay })
-	task.delay(a.Delay, function()
-		for i = 1, a.Bombs do
-			if not Soldiers.Live then
-				return
-			end
-			local jitter = Vector3.new(math.random(-6, 6), 0, math.random(-6, 6))
-			local p = centre + along * (i - (a.Bombs + 1) / 2) * 9 + jitter
-			local down = workspace:Raycast(p + Vector3.new(0, 120, 0), Vector3.new(0, -260, 0), mapOnly)
-			Combat.explode(if down then down.Position else p, a.Radius, a.Damage, s, "Airstrike")
-			task.wait(0.22)
-		end
-	end)
-	return true
-end
-
-local function useAbility(s: Soldier, name: unknown, target: unknown)
-	local fn = type(name) == "string" and abilities[name]
-	if not fn or not Rules.finite(target) or s.Rank < Config.RankIndex[name :: string] then
+local budget: { [Player]: { N: number, T: number } } = setmetatable({}, { __mode = "k" }) :: any
+Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, a: any, b: any, c: any)
+	local fn = type(name) == "string" and requests[name]
+	local unit = Soldiers.forPlayer(player)
+	if not (fn and unit and unit.Alive and Combat.Live) then
 		return
 	end
 	local now = os.clock()
-	if now < (s.Ready[name :: string] or 0) then
-		return
+	local t = budget[player] or { N = 60, T = now }
+	budget[player] = t
+	local ok
+	ok, t.N = Rules.spend(t.N, now - t.T, 45, 60, 1)
+	t.T = now
+	if ok then
+		fn(unit, player, a, b, c)
 	end
-	if fn(s, target :: Vector3) then
-		s.Safe = false
-		local cooldown = Config.Abilities[name :: string].Cooldown
-		s.Ready[name :: string] = now + cooldown - 0.25 -- the client's timer starts a moment earlier
-		if s.Player then
-			Net.Fx:FireClient(s.Player, "Cooldown", { Name = name, Seconds = cooldown })
-		end
-	end
-end
+end)
 
-----------------------------------------------------------------------------------------------------
-Net.Combat.OnServerEvent:Connect(function(player: Player, verb: unknown, a: unknown, b: unknown, c: unknown, d: unknown)
-	local s = Soldiers.ByPlayer[player]
-	if not (s and s.Alive and s.Root and s.Head and Soldiers.Live) then
-		return
-	end
-	if verb == "Fire" then
-		fire(s, a, b, c, d)
-	elseif verb == "Reload" then
-		local id = heldGun(s, a)
-		if id and not s.ReloadAt[id] then
-			local time = Config.Weapons[id].Reload * (if s.Rank >= Config.RankIndex.FastReload then 0.7 else 1)
-			s.ReloadAt[id] = os.clock() + time * 0.9
+-- Movement is simulated by each player's own machine, so watch for the impossible. One odd sample
+-- means nothing (falls, lag); three in a row puts them back.
+task.spawn(function()
+	local seen: { [Unit]: { P: Vector3, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
+	while true do
+		task.wait(1)
+		for _, unit in Soldiers.Units do
+			if unit.Player and unit.Alive then
+				local p, s = unit.Root.Position, seen[unit]
+				if s and ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6 then
+					s.Bad += 1
+					if s.Bad >= 3 then
+						unit.Model:PivotTo(CFrame.new(s.P))
+						s.Bad = 0
+					end
+				else
+					seen[unit] = { P = p, Bad = 0 }
+				end
+			end
 		end
-	elseif verb == "Swap" then
-		local id = if a == "Rocket" and s.Rank >= Config.RankIndex.Rocket then "Thumper" else heldGun(s, a)
-		local held = s.Model and s.Model:GetAttribute("Weapon")
-		if id and id ~= held and os.clock() >= (s.Ready.Swap or 0) then
-			s.Ready.Swap = os.clock() + 0.1
-			Soldiers.equip(s, id)
-		end
-	elseif verb == "Ability" then
-		useAbility(s, a, b)
 	end
 end)
 

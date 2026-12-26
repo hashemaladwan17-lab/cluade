@@ -1,24 +1,23 @@
 --!strict
--- UI kit: colours, fonts, and helpers that keep every panel readable from phone to TV.
+-- UI kit: a plain, dark, field-manual look. One accent colour, square corners, condensed type.
 local TweenService = game:GetService("TweenService")
 local rgb = Color3.fromRGB
 
 local Ui = {}
 
 Ui.C = {
-	Ink = rgb(16, 20, 32),
-	Panel = rgb(26, 32, 50),
-	Card = rgb(40, 48, 72),
-	CardHi = rgb(58, 68, 98),
-	White = rgb(255, 255, 255),
-	Sub = rgb(170, 182, 210),
-	Gold = rgb(255, 200, 40),
-	Green = rgb(62, 208, 110),
-	Red = rgb(245, 74, 66),
-	Blue = rgb(54, 146, 255),
+	Ink = rgb(12, 13, 13),
+	Panel = rgb(24, 26, 25),
+	Line = rgb(74, 78, 74),
+	Text = rgb(222, 222, 212),
+	Sub = rgb(150, 154, 146),
+	Accent = rgb(196, 164, 98),
+	Bad = rgb(176, 72, 58),
+	Good = rgb(132, 156, 104),
 }
-Ui.Head = Font.fromEnum(Enum.Font.FredokaOne)
-Ui.Body = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+Ui.Head = Font.fromEnum(Enum.Font.RobotoCondensed)
+Ui.Head.Weight = Enum.FontWeight.Bold
+Ui.Body = Font.fromEnum(Enum.Font.RobotoCondensed)
 
 function Ui.new(class: string, props: { [string]: any }?, children: { Instance }?): any
 	local inst: any = Instance.new(class :: any)
@@ -27,7 +26,7 @@ function Ui.new(class: string, props: { [string]: any }?, children: { Instance }
 	end
 	if inst:IsA("TextLabel") or inst:IsA("TextButton") then
 		inst.BackgroundTransparency = 1
-		inst.TextColor3 = Ui.C.White
+		inst.TextColor3 = Ui.C.Text
 		inst.FontFace = Ui.Body
 		inst.TextSize = 18
 		inst.Text = ""
@@ -50,28 +49,19 @@ function Ui.new(class: string, props: { [string]: any }?, children: { Instance }
 	return inst
 end
 
-function Ui.corner(r: number): UICorner
-	return Ui.new("UICorner", { CornerRadius = UDim.new(0, r) })
-end
-function Ui.stroke(color: Color3, thick: number?, text: boolean?): UIStroke
-	return Ui.new("UIStroke", { Color = color, Thickness = thick or 2, ApplyStrokeMode = if text then Enum.ApplyStrokeMode.Contextual else Enum.ApplyStrokeMode.Border })
+function Ui.stroke(color: Color3, thick: number?): UIStroke
+	return Ui.new("UIStroke", { Color = color, Thickness = thick or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 end
 function Ui.list(dir: Enum.FillDirection, gap: number, h: Enum.HorizontalAlignment?, v: Enum.VerticalAlignment?): UIListLayout
-	return Ui.new("UIListLayout", { FillDirection = dir, Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = h or Enum.HorizontalAlignment.Center, VerticalAlignment = v or Enum.VerticalAlignment.Center })
+	return Ui.new("UIListLayout", { FillDirection = dir, Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = h or Enum.HorizontalAlignment.Left, VerticalAlignment = v or Enum.VerticalAlignment.Top })
 end
 
+-- Left-aligned text with a soft shadow, so it reads over snow or sky.
 function Ui.text(parent: Instance?, text: string, size: number, props: { [string]: any }?): TextLabel
-	local label = Ui.new("TextLabel", { Text = text, TextSize = size, Size = UDim2.new(1, 0, 0, size + 4), Parent = parent })
+	local label = Ui.new("TextLabel", { Text = text, TextSize = size, Size = UDim2.new(1, 0, 0, size + 4), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.75, Parent = parent })
 	for k, v in props or {} do
 		(label :: any)[k] = v
 	end
-	return label
-end
--- Chunky title text that reads over any background.
-function Ui.title(parent: Instance?, text: string, size: number, props: { [string]: any }?): TextLabel
-	local label = Ui.text(parent, text, size, props)
-	label.FontFace = Ui.Head
-	Ui.stroke(Ui.C.Ink, math.max(2, size / 14), true).Parent = label
 	return label
 end
 
@@ -80,16 +70,13 @@ local scales: { UIScale } = {}
 local function rescale()
 	local cam = workspace.CurrentCamera
 	local view = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-	local s = math.clamp(math.min(view.X / 1280, view.Y / 720), 0.55, 1.6)
 	for _, u in scales do
-		u.Scale = s * (u:GetAttribute("K") or 1) :: number
+		u.Scale = math.clamp(math.min(view.X / 1280, view.Y / 720), 0.5, 1.8)
 	end
 end
 function Ui.cluster(parent: Instance, anchor: Vector2, pos: UDim2, size: Vector2): Frame
 	local f = Ui.new("Frame", { BackgroundTransparency = 1, AnchorPoint = anchor, Position = pos, Size = UDim2.fromOffset(size.X, size.Y), Parent = parent })
-	local u = Instance.new("UIScale")
-	u.Parent = f
-	table.insert(scales, u)
+	table.insert(scales, Ui.new("UIScale", { Parent = f }))
 	rescale()
 	return f
 end
@@ -103,27 +90,22 @@ end
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watch)
 watch()
 
-function Ui.tween(inst: Instance, time: number, goal: { [string]: any }, style: Enum.EasingStyle?): Tween
-	local t = TweenService:Create(inst, TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
+function Ui.tween(inst: Instance, time: number, goal: { [string]: any }): Tween
+	local t = TweenService:Create(inst, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
 	t:Play()
 	return t
 end
 
-function Ui.button(parent: Instance, text: string, color: Color3, size: UDim2, onClick: () -> ()): TextButton
-	local b = Ui.new("TextButton", { Text = text, TextSize = 20, BackgroundTransparency = 0, BackgroundColor3 = color, Size = size, Parent = parent, FontFace = Ui.Head }, { Ui.corner(10) })
-	Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(255, 255, 255), rgb(196, 200, 214)), Parent = b })
-	local scale = Ui.new("UIScale", { Parent = b })
+function Ui.button(parent: Instance, text: string, size: UDim2, strong: boolean, onClick: () -> ()): TextButton
+	local fill = if strong then Ui.C.Accent else Ui.C.Panel
+	local b = Ui.new("TextButton", { Text = text, TextSize = 18, FontFace = Ui.Head, TextColor3 = if strong then Ui.C.Ink else Ui.C.Text, BackgroundTransparency = if strong then 0 else 0.2, BackgroundColor3 = fill, Size = size, Parent = parent }, { Ui.stroke(if strong then Ui.C.Accent else Ui.C.Line) })
 	b.MouseEnter:Connect(function()
-		Ui.tween(scale, 0.1, { Scale = 1.04 })
+		Ui.tween(b, 0.1, { BackgroundColor3 = fill:Lerp(Color3.new(1, 1, 1), 0.16) })
 	end)
 	b.MouseLeave:Connect(function()
-		Ui.tween(scale, 0.1, { Scale = 1 })
+		Ui.tween(b, 0.15, { BackgroundColor3 = fill })
 	end)
-	b.Activated:Connect(function()
-		scale.Scale = 0.92
-		Ui.tween(scale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
-		onClick()
-	end)
+	b.Activated:Connect(onClick)
 	return b
 end
 

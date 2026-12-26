@@ -2,27 +2,6 @@
 -- Pure game rules: no Instances, no services, so tests/rules.spec.luau can run them outside Roblox.
 local Rules = {}
 
-type RankDef = { Xp: number }
-
-function Rules.rankFor(ranks: { any }, xp: number): number
-	local rank = 1
-	for i, r: RankDef in ranks do
-		if xp >= r.Xp then
-			rank = i
-		end
-	end
-	return rank
-end
-
--- A General who falls is demoted one rank; everyone else keeps their XP.
-function Rules.xpAfterDeath(ranks: { any }, xp: number): number
-	local top = #ranks
-	if Rules.rankFor(ranks, xp) == top then
-		return ranks[top - 1].Xp
-	end
-	return xp
-end
-
 -- Career level: level n -> n+1 costs 300 + 120 * (n - 1).
 function Rules.level(totalXp: number): (number, number, number)
 	local level, left, need = 1, math.max(0, totalXp), 300
@@ -34,10 +13,25 @@ function Rules.level(totalXp: number): (number, number, number)
 	return level, left, need
 end
 
-function Rules.damage(w: any, distance: number, head: boolean): number
+function Rules.damage(w: any, distance: number, part: number): number
 	local t = math.clamp((distance - w.Range) / math.max(1, w.MaxRange - w.Range), 0, 1)
-	local base = w.Damage + (w.MinDamage - w.Damage) * t
-	return base * (if head then w.Head else 1)
+	return (w.Damage + (w.MinDamage - w.Damage) * t) * part
+end
+
+-- "Head" | "Torso" | "Limb" for an R15 part name.
+function Rules.zone(partName: string): string
+	if partName == "Head" then
+		return "Head"
+	elseif partName == "UpperTorso" or partName == "LowerTorso" or partName == "HumanoidRootPart" then
+		return "Torso"
+	end
+	return "Limb"
+end
+
+-- How far a round has dropped after covering `distance`.
+function Rules.drop(distance: number, velocity: number, gravity: number): number
+	local t = distance / velocity
+	return 0.5 * gravity * t * t
 end
 
 function Rules.blast(maxDamage: number, radius: number, distance: number): number
@@ -60,10 +54,20 @@ function Rules.coins(base: number, vip: boolean, double: boolean, friend: number
 	return math.floor(base * (if double then 2 else 1) * (if vip then 1.5 else 1) * (1 + friend) + 0.5)
 end
 
--- progress runs 0 (Red) .. 1 (Blue). Owner flips only at the ends.
+-- One sector is fought over at a time. progress runs -1 (Red has it) .. 1 (Blue has it).
 function Rules.capture(progress: number, red: number, blue: number, dt: number, captureTime: number): number
-	local net = math.clamp(blue - red, -3, 3)
-	return math.clamp(progress + net * dt / (captureTime * 2), 0, 1)
+	local net = math.clamp(blue - red, -4, 4)
+	return math.clamp(progress + net * dt / captureTime, -1, 1)
+end
+
+-- Front line after a sector falls. active is the contested sector; returns the next one, or nil and
+-- the winner when the last enemy sector has gone.
+function Rules.advance(active: number, by: string, sectors: number): (number?, string?)
+	local nxt = active + (if by == "Red" then 1 else -1)
+	if nxt < 1 or nxt > sectors then
+		return nil, by
+	end
+	return nxt, nil
 end
 
 -- Same answer for everyone on the same day, without a server: `count` distinct picks from `list`.

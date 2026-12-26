@@ -122,7 +122,7 @@ function Progress.count(player: Player, id: string, n: number?)
 		if q.Id == id and def and q.N < def.Goal then
 			q.N = math.min(def.Goal, q.N + (n or 1))
 			if q.N == def.Goal then
-				Net.Fx:FireClient(player, "Toast", { Text = "QUEST DONE! Claim it in REWARDS", Good = true })
+				Net.Fx:FireClient(player, "Toast", { Text = "Assignment complete. Collect your pay.", Good = true })
 			end
 		end
 	end
@@ -133,11 +133,11 @@ local function claimSeason(player: Player, d: Profile.Data, gold: boolean)
 	local tier = math.min(20, math.floor(d.Season.Xp / Config.Season.XpPerTier))
 	while d.Season.Free < tier do
 		d.Season.Free += 1
-		grant(player, Config.Season.Free[d.Season.Free], "SEASON TIER " .. d.Season.Free)
+		grant(player, Config.Season.Free[d.Season.Free], "CAMPAIGN TIER " .. d.Season.Free)
 	end
 	while gold and d.Season.Gold < tier do
 		d.Season.Gold += 1
-		grant(player, Config.Season.Gold[d.Season.Gold], "GOLD TIER " .. d.Season.Gold)
+		grant(player, Config.Season.Gold[d.Season.Gold], "PASS TIER " .. d.Season.Gold)
 	end
 end
 
@@ -190,13 +190,13 @@ function actions.Buy(player, d, id)
 	end
 	local cost = price(id)
 	if d.Coins < cost then
-		Net.Fx:FireClient(player, "Toast", { Text = "You need " .. (cost - d.Coins) .. " more coins" })
+		Net.Fx:FireClient(player, "Toast", { Text = "Not enough pay: " .. (cost - d.Coins) .. " short" })
 		return
 	end
 	d.Coins -= cost
 	d.Owned[id] = true
 	d.Skin = id
-	Net.Fx:FireClient(player, "Reward", { Source = "NEW SKIN", Skin = id })
+	Net.Fx:FireClient(player, "Reward", { Source = "NEW FINISH", Skin = id })
 end
 function actions.Equip(_, d, id)
 	if type(id) == "string" and Config.Skins[id] and d.Owned[id] then
@@ -205,7 +205,7 @@ function actions.Equip(_, d, id)
 end
 function actions.Primary(_, d, id)
 	local w = type(id) == "string" and Config.Weapons[id]
-	if w and w.Kind == "Primary" and Rules.level(d.Xp) >= w.Level then
+	if w and id ~= "Pistol" and Rules.level(d.Xp) >= w.Level then
 		d.Primary = id
 	end
 end
@@ -217,13 +217,13 @@ function actions.Daily(player, d)
 	d.Daily.Day = day
 	d.Daily.Streak += 1
 	local n = (d.Daily.Streak - 1) % #Config.Daily + 1
-	grant(player, Config.Daily[n], "DAILY REWARD - DAY " .. n)
+	grant(player, Config.Daily[n], "DAILY PAY, DAY " .. n)
 end
 function actions.Gift(player, d)
 	local nextGift = Config.Playtime[d.Gifts.Claimed + 1]
 	if nextGift and d.Gifts.Seconds >= nextGift.Minutes * 60 then
 		d.Gifts.Claimed += 1
-		grant(player, nextGift, "PLAYTIME GIFT")
+		grant(player, nextGift, "SERVICE PAY")
 	end
 end
 function actions.Quest(player, d, index)
@@ -231,7 +231,7 @@ function actions.Quest(player, d, index)
 	local def = q and questDef(q.Id)
 	if q and def and not q.Claimed and q.N >= def.Goal then
 		q.Claimed = true
-		grant(player, { Coins = def.Coins }, "QUEST DONE")
+		grant(player, { Coins = def.Coins }, "ASSIGNMENT")
 	end
 end
 
@@ -275,8 +275,8 @@ function Progress.setPass(player: Player, name: string)
 		return
 	end
 	s.Passes[name] = true
-	if name == "Vip" and not d.Owned.Vip then
-		grant(player, { Skin = "Vip" }, "VIP")
+	if name == "Vip" and not d.Owned[Config.VipSkin] then
+		grant(player, { Skin = Config.VipSkin }, "SUPPORTER")
 	elseif name == "Season" then
 		claimSeason(player, d, true)
 	end
@@ -370,7 +370,7 @@ task.spawn(function()
 				d.Gifts.Seconds += 10
 				local gift = Config.Playtime[d.Gifts.Claimed + 1]
 				if gift and d.Gifts.Seconds >= gift.Minutes * 60 and d.Gifts.Seconds - 10 < gift.Minutes * 60 then
-					Net.Fx:FireClient(player, "Toast", { Text = "FREE GIFT ready in REWARDS", Good = true })
+					Net.Fx:FireClient(player, "Toast", { Text = "Service pay is ready to collect", Good = true })
 				end
 				Progress.push(player)
 			end

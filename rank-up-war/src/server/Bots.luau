@@ -1,259 +1,184 @@
 --!strict
--- Bot soldiers keep battles full while the game is small. They are always labelled BOT.
+-- Bots fill empty places in both squads. They move by path from cover to cover toward the contested
+-- sector, need time to notice you, aim worse at range and under fire, and shoot in bursts.
 local PathfindingService = game:GetService("PathfindingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
-local Rules = require(ReplicatedStorage.War.Rules)
 local Combat = require(script.Parent.Combat)
-local Net = require(script.Parent.Net)
 local Soldiers = require(script.Parent.Soldiers)
 
-type Soldier = Soldiers.Soldier
+type Unit = Soldiers.Unit
 
-local Bots = {}
+local Bots = { objective = Vector3.zero }
 
-local NAMES = { "Ace", "Bolt", "Cobra", "Dozer", "Echo", "Flint", "Ghost", "Hawk", "Iron", "Jinx", "Kodiak", "Lucky", "Maverick", "Nova", "Onyx", "Piston", "Quake", "Rook", "Sarge", "Tango", "Viper", "Wolf" }
-local GUNS = { "Ranger", "Ranger", "Buzz", "Breacher", "Hammer", "Scout" }
-local SIGHT = 130
-local nextName = math.random(#NAMES)
+local NAMES = { "Kovac", "Hale", "Orlov", "Mercer", "Dragan", "Pike", "Sorin", "Walsh", "Petrov", "Reyes", "Novak", "Briggs", "Stoica", "Tanner", "Milan", "Grant", "Vasil", "Cole", "Anton", "Decker", "Ilya", "Marsh", "Lazar", "Quinn" }
+local KIT = { "Rifle", "Rifle", "Rifle", "Smg", "Lmg", "Dmr", "Shotgun" }
 
-local ANIMS = { Run = "rbxassetid://507767714", Idle = "rbxassetid://507766388", Hold = "rbxassetid://507768375" } :: { [string]: string }
-
-local function animate(s: Soldier): (moving: boolean) -> ()
-	local animator = (s.Hum :: Humanoid):FindFirstChildOfClass("Animator") or Instance.new("Animator", s.Hum)
-	local tracks: { [string]: AnimationTrack } = {}
-	for name, id in ANIMS do
-		local a = Instance.new("Animation")
-		a.AnimationId = id
-		local ok, track = pcall(function()
-			return (animator :: Animator):LoadAnimation(a)
-		end)
-		if ok then
-			track.Looped = true
-			track.Priority = if name == "Hold" then Enum.AnimationPriority.Action else Enum.AnimationPriority.Movement
-			tracks[name] = track
-		end
-	end
-	if tracks.Hold then
-		tracks.Hold:Play()
-	end
-	local was: boolean? = nil
-	return function(moving)
-		if moving ~= was then
-			was = moving
-			local on, off = if moving then tracks.Run else tracks.Idle, if moving then tracks.Idle else tracks.Run
-			if off then
-				off:Stop(0.15)
-			end
-			if on then
-				on:Play(0.15)
-			end
-		end
-	end
+function Bots.name(n: number): string
+	return "[BOT] " .. NAMES[(n - 1) % #NAMES + 1]
+end
+function Bots.weapon(): string
+	return KIT[math.random(#KIT)]
 end
 
-local function nearestEnemy(s: Soldier): Soldier?
-	local eye = (s.Head :: BasePart).Position
-	local near: { { S: Soldier, D: number } } = {}
-	for _, other in Soldiers.All do
-		if other.Alive and other.Team ~= s.Team and other.Root and not Soldiers.isSafe(other) then
-			local d = (other.Root.Position - eye).Magnitude
-			if d < SIGHT then
-				table.insert(near, { S = other, D = d })
+local SIGHT = 380
+
+local function seeEnemy(unit: Unit): Unit?
+	local best, bestAt = nil, SIGHT
+	local eye = unit.Head.Position
+	local facing = unit.Root.CFrame.LookVector
+	local near: { { U: Unit, D: number } } = {}
+	for _, other in Soldiers.Units do
+		if other.Alive and other.Team ~= unit.Team then
+			local to = other.Head.Position - eye
+			local d = to.Magnitude
+			-- outside the field of view only close enemies are heard
+			if d < bestAt and (d < 45 or to.Unit:Dot(facing) > 0.25) then
+				table.insert(near, { U = other, D = d })
 			end
 		end
 	end
 	table.sort(near, function(a: any, b: any)
 		return a.D < b.D
 	end)
-	for i = 1, math.min(3, #near) do
-		if Combat.clear(eye, (near[i].S.Root :: BasePart).Position) then
-			return near[i].S
+	for i = 1, math.min(4, #near) do
+		if Combat.clear(eye, near[i].U.Head.Position) then
+			best, bestAt = near[i].U, near[i].D
+			break
 		end
 	end
-	return nil
+	return best
 end
 
--- Mostly the closest flag we don't hold; sometimes any flag, so they spread out.
-local function pickGoal(s: Soldier): Vector3?
-	local map = workspace:FindFirstChild("Map")
-	local flags = map and map:FindFirstChild("Flags")
-	local best, bestScore = nil, math.huge
-	for _, f in if flags then flags:GetChildren() else {} do
-		if f:IsA("BasePart") then
-			local score = (f.Position - (s.Root :: BasePart).Position).Magnitude + math.random(0, 90)
-			if Net.Battle:GetAttribute("Owner" .. f.Name) == s.Team then
-				score += 130
-			end
-			if score < bestScore then
-				best, bestScore = f.Position, score
-			end
-		end
-	end
-	if best then
-		local a, r = math.random() * math.pi * 2, math.random(3, 14)
-		return best + Vector3.new(math.cos(a) * r, 2, math.sin(a) * r)
-	end
-	return nil
+-- Somewhere to fight from, near the sector, on open ground or a floor.
+local function pickSpot(): Vector3?
+	local a, r = math.random() * math.pi * 2, 8 + math.random() * (Config.Match.CaptureRadius - 6)
+	local from = Bots.objective + Vector3.new(math.cos(a) * r, 80, math.sin(a) * r)
+	local hit = workspace:Raycast(from, Vector3.new(0, -160, 0), Combat.Cover)
+	return if hit and hit.Normal.Y > 0.7 then hit.Position else nil
 end
 
-local function life(s: Soldier)
-	local hum, root, head = s.Hum :: Humanoid, s.Root :: BasePart, s.Head :: BasePart
-	local gun = Config.Weapons[s.Primary]
-	local move = animate(s)
-	local path = PathfindingService:CreatePath({ AgentRadius = 2.4, AgentHeight = 5.5, AgentCanJump = true, WaypointSpacing = 6 })
+function Bots.run(unit: Unit)
+	unit.Humanoid.AutoRotate = false
+	local anchor = unit.Root:FindFirstChildOfClass("Attachment") or Instance.new("Attachment")
+	anchor.Parent = unit.Root
+	local turn = Instance.new("AlignOrientation")
+	turn.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	turn.Attachment0 = anchor
+	turn.MaxTorque, turn.Responsiveness = 1e6, 18
+	turn.CFrame = unit.Root.CFrame.Rotation * anchor.CFrame.Rotation
+	turn.Parent = unit.Root
+
+	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 6, AgentCanJump = true, WaypointSpacing = 9 })
 	local points: { PathWaypoint } = {}
-	local at = 1
-	local goalAt, lookAt, shootAt = 0, 0, os.clock() + 1
-	local burst = 0
-	local target: Soldier? = nil
-	local seenSince = 0
-	local lastPos, stuckAt = root.Position, os.clock()
-	hum.WalkSpeed = Config.Move.Walk * gun.Speed + math.random(-1, 2)
+	local at, goal, holdUntil, stuckFor, lastPos = 1, nil :: Vector3?, 0, 0, unit.Root.Position
+	local target: Unit?, noticed = nil, 0
+	local skill = 0.7 + math.random() * 0.7 -- aim error multiplier
 
-	while s.Alive and s.Root == root and not s.Removed do
-		local now = os.clock()
-		if not Soldiers.Live then
-			hum:MoveTo(root.Position)
-			move(false)
-			task.wait(0.3)
-			continue
+	local function face(dir: Vector3)
+		local flat = Vector3.new(dir.X, 0, dir.Z)
+		if flat.Magnitude > 0.05 then
+			turn.CFrame = CFrame.lookAlong(Vector3.zero, flat.Unit) * anchor.CFrame.Rotation
 		end
+	end
 
-		if now >= lookAt then
-			lookAt = now + 0.3 + math.random() * 0.2
-			local seen = nearestEnemy(s)
-			if seen ~= target then
-				target, seenSince = seen, now
-			end
-		end
-
-		-- walk
-		if now >= goalAt or at > #points then
-			goalAt = now + math.random(6, 11)
-			local goal = pickGoal(s)
-			if goal then
-				local ok = pcall(function()
-					path:ComputeAsync(root.Position, goal)
-				end)
-				if ok and path.Status == Enum.PathStatus.Success then
-					points, at = path:GetWaypoints(), 2
-				else
-					points, at = {}, 1
-					hum:MoveTo(goal)
-					goalAt = now + 2
+	-- legs
+	task.spawn(function()
+		while unit.Alive do
+			local pos = unit.Root.Position
+			if not goal and os.clock() > holdUntil then
+				local spot = pickSpot()
+				if spot then
+					local ok = pcall(path.ComputeAsync, path, pos, spot)
+					if ok and path.Status == Enum.PathStatus.Success then
+						points, at, goal = path:GetWaypoints(), 2, spot
+					else
+						-- no path (a ditch, a blocked door): walk straight for a moment, then try again
+						points, at, goal = { PathWaypoint.new(pos:Lerp(spot, math.min(1, 25 / math.max(1, (spot - pos).Magnitude))), Enum.PathWaypointAction.Walk) }, 1, spot
+					end
 				end
 			end
-		end
-		local point = points[at]
-		if point then
-			local flat = (point.Position - root.Position) * Vector3.new(1, 0, 1)
-			if flat.Magnitude < 3.5 then
-				at += 1
-				point = points[at]
-			end
+			local point = goal and points[at]
 			if point then
-				hum:MoveTo(point.Position)
-				if point.Action == Enum.PathWaypointAction.Jump then
-					hum.Jump = true
+				local to = (point.Position - pos) * Vector3.new(1, 0, 1)
+				if to.Magnitude < 3.2 then
+					at += 1
+					if not points[at] then
+						goal, holdUntil = nil, os.clock() + 3 + math.random() * 8
+						unit.Humanoid:Move(Vector3.zero)
+						unit.Model:SetAttribute("Crouch", math.random() < 0.6 or nil)
+					end
+				else
+					unit.Model:SetAttribute("Crouch", nil)
+					unit.Humanoid.WalkSpeed = if target then Config.Move.Walk * 0.75 else Config.Move.Run * 0.82
+					unit.Humanoid:Move(to.Unit)
+					if point.Action == Enum.PathWaypointAction.Jump then
+						unit.Humanoid.Jump = true
+					end
+					if not target then
+						face(to)
+					end
+				end
+				stuckFor = if (pos - lastPos).Magnitude < 0.35 then stuckFor + 0.12 else 0
+				lastPos = pos
+				if stuckFor > 1.2 then
+					unit.Humanoid.Jump = true
+					goal, stuckFor, holdUntil = nil, 0, 0
 				end
 			end
+			local going = goal
+			if going and (going - Bots.objective).Magnitude > Config.Match.CaptureRadius * 1.6 then
+				goal = nil -- the front has moved
+			end
+			task.wait(0.12)
 		end
-		if (root.Position - lastPos).Magnitude > 2 then
-			lastPos, stuckAt = root.Position, now
-		elseif now - stuckAt > 2 then
-			hum.Jump = true
-			goalAt, stuckAt = 0, now
-		end
-		move((root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude > 2)
+	end)
 
-		-- shoot: short bursts, slow to react, worse at range, so people win most fair fights
-		local foe = target
-		if foe and foe.Alive and foe.Root then
-			hum.AutoRotate = false
-			local p = foe.Root.Position
-			root.CFrame = CFrame.lookAt(root.Position, Vector3.new(p.X, root.Position.Y, p.Z))
-			if now >= shootAt and now - seenSince > 0.55 and not Soldiers.isSafe(s) then
-				if burst <= 0 then
-					burst = if gun.Auto then math.random(3, 6) else 1
+	-- eyes and trigger
+	while unit.Alive do
+		local slot = unit.Slots[unit.Slot]
+		local w = Config.Weapons[slot.Id]
+		if slot.Mag == 0 then
+			slot.Spare = math.max(slot.Spare, w.Mag) -- bots don't run dry
+			Combat.reload(unit)
+		end
+		local seen = if Combat.Live then seeEnemy(unit) else nil
+		if seen ~= target then
+			target, noticed = seen, os.clock()
+		end
+		if target then
+			local eye = unit.Head.Position
+			local torso = target.Model:FindFirstChild("UpperTorso") :: BasePart
+			local aim = torso.Position - eye
+			local d = aim.Magnitude
+			face(aim)
+			unit.Model:SetAttribute("Pitch", math.asin(math.clamp(aim.Y / d, -1, 1)))
+			local react = 0.45 + d / 500 + skill * 0.3
+			if os.clock() - noticed > react then
+				if d > 45 and d < 120 and unit.Frags > 0 and math.random() < 0.04 then
+					Combat.throwFrag(unit, eye + aim.Unit * 2, aim.Unit * math.min(75, d * 0.62) + Vector3.new(0, 30, 0))
 				end
-				burst -= 1
-				shootAt = now + (if burst > 0 then math.max(0.1, 60 / gun.Rpm) else 0.7 + math.random() * 0.9)
-				local distance = (p - head.Position).Magnitude
-				local chance = math.clamp(0.5 - distance / 300, 0.08, 0.45)
-				if foe.Root.AssemblyLinearVelocity.Magnitude > 20 then
-					chance *= 0.6 -- sprinting and sliding really do help
+				local burst = if w.Auto then math.random(2, if d < 90 then 6 else 3) else 1
+				for shot = 1, burst do
+					if not (unit.Alive and target.Alive) then
+						break
+					end
+					local settle = math.max(0.45, 1.5 - (os.clock() - noticed) * 0.25)
+					local moving = 1 + target.Root.AssemblyLinearVelocity.Magnitude / 22
+					local err = math.rad(1.15 * skill * settle * moving + shot * 0.12)
+					local lead = target.Root.AssemblyLinearVelocity * (d / w.Velocity)
+					local dir = CFrame.lookAlong(Vector3.zero, (torso.Position + lead - eye).Unit) * CFrame.Angles((math.random() - 0.5) * 2 * err, (math.random() - 0.5) * 2 * err, 0)
+					Combat.botFire(unit, dir.LookVector)
+					task.wait(60 / w.Rpm)
 				end
-				local hit = distance <= gun.MaxRange and math.random() < chance and Combat.clear(head.Position, p)
-				local miss = Vector3.new(math.random(-30, 30), math.random(-15, 20), math.random(-30, 30)) / 10
-				Net.others(nil, Net.Shot, s.Model, if hit then p else p + miss, s.Primary)
-				if hit then
-					local amount = Rules.damage(gun, distance, false) * math.max(1, gun.Pellets * 0.6)
-					Soldiers.hurt(foe, s, amount * (if foe.Player then 0.65 else 1), s.Primary, false)
-				end
+				task.wait(0.25 + math.random() * 0.6)
 			end
 		else
-			hum.AutoRotate = true
+			unit.Model:SetAttribute("Pitch", 0)
 		end
-		task.wait(0.1)
+		task.wait(0.2 + math.random() * 0.1)
 	end
 end
-
-local running: { [Soldier]: Model } = {}
-
-local function count(team: string, humans: boolean): number
-	local n = 0
-	for _, s in Soldiers.All do
-		if s.Team == team and (s.Player ~= nil) == humans then
-			n += 1
-		end
-	end
-	return n
-end
-Bots.count = count
-
--- Keep each side at TeamSize fighters. Call when people join, leave or switch.
-function Bots.fill()
-	for team in Config.Teams do
-		local want = math.max(0, Config.Match.TeamSize - count(team, true))
-		local have = count(team, false)
-		for _ = have + 1, want do
-			nextName = nextName % #NAMES + 1
-			local s = Soldiers.new(nil, "BOT " .. NAMES[nextName], team)
-			s.Primary = GUNS[math.random(#GUNS)]
-			s.Skin = Config.SkinOrder[math.random(3)]
-			if Soldiers.Live then
-				task.spawn(Soldiers.spawn, s)
-			end
-		end
-		for _ = want + 1, have do
-			for _, s in Soldiers.All do
-				if s.Team == team and not s.Player then
-					Soldiers.remove(s)
-					break
-				end
-			end
-		end
-	end
-end
-
--- Give every freshly spawned bot body a brain.
-task.spawn(function()
-	while true do
-		task.wait(0.25)
-		for _, s in Soldiers.All do
-			if not s.Player and s.Alive and s.Model and running[s] ~= s.Model then
-				running[s] = s.Model
-				task.spawn(life, s)
-			end
-		end
-		for s in running do
-			if s.Removed then
-				running[s] = nil
-			end
-		end
-	end
-end)
 
 return Bots

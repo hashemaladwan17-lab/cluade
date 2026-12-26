@@ -22,7 +22,7 @@ export type Data = {
 	Receipts: { string },
 }
 
-local STORE = "RankUpWar_v1"
+local STORE = "BlackRidge_v1"
 local AUTOSAVE = 60
 local LOCK_STALE = 150 -- the lock is refreshed every AUTOSAVE, so older means that server died
 local LOCK_TRIES = 6
@@ -41,7 +41,7 @@ local function fresh(): Data
 		V = 1,
 		Coins = 0,
 		Xp = 0,
-		Primary = "Ranger",
+		Primary = "Rifle",
 		Skin = "Standard",
 		Owned = { Standard = true },
 		Stats = {},
