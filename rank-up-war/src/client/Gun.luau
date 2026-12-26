@@ -43,7 +43,8 @@ local humanoid: Humanoid? = nil
 ----------------------------------------------------------------------------------------------------
 -- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
-type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, More: BasePart?, L1: number, L2: number, Sign: number }
+local SLIM = 0.86
+type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, More: { BasePart }, L1: number, L2: number, Sign: number }
 type View = { Model: Model, Gun: Model, Grip: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
 local view: View? = nil
 
@@ -118,13 +119,14 @@ local function buildView()
 						cloth:Destroy()
 					end
 					copy.Color, copy.Material = Color3.fromRGB(46, 43, 38), Enum.Material.SmoothPlastic
-				elseif cloth then -- sleeves this close to the eye look swollen at full width
+				elseif cloth then
 					cloth.Color = Color3.fromRGB(120, 120, 120)
-					copy.Size *= V(0.78, 1, 0.78)
-					for _, a in copy:GetChildren() do -- the joints narrow with it, or cuff and glove come apart
-						if a:IsA("Attachment") then
-							a.Position *= V(0.78, 1, 0.78)
-						end
+				end
+				-- this close to the eye an arm looks swollen; all of it shrinks alike, so that the glove still fits the cuff
+				copy.Size *= SLIM
+				for _, a in copy:GetChildren() do
+					if a:IsA("Attachment") then
+						a.Position *= SLIM
 					end
 				end
 				copy.Parent = holder
@@ -133,12 +135,12 @@ local function buildView()
 		end
 		if #parts == 3 then
 			local up, low = parts[1], parts[2]
-			local more: BasePart? = nil
-			if side == "Left" then -- the far hand is out of an arm's reach: more sleeve, so that its open end stays off the screen
+			local more: { BasePart } = {}
+			for _ = 1, if side == "Left" then 2 else 1 do -- a hand far out is beyond an arm's reach: more sleeve, so that its open end stays off the screen
 				local sleeve = up:Clone()
 				sleeve.Name = "Sleeve"
 				sleeve.Parent = holder
-				more = sleeve
+				table.insert(more, sleeve)
 			end
 			table.insert(arms, {
 				Upper = up,
@@ -175,7 +177,7 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
 	local wrist = joint(arm.Hand, side .. "WristRigAttachment", 1)
 	-- the right hand gives way toward the forearm, or the back of the glove stands off the wrist
-	local point = if right then (aim.LookVector + (hold - shoulder).Unit * 0.8).Unit else aim:VectorToWorldSpace(V(0.3, 0.3, -1)).Unit
+	local point = if right then (aim.LookVector + (hold - shoulder).Unit * 1.5).Unit else aim:VectorToWorldSpace(V(0.3, 0.3, -1)).Unit
 	-- the palm, not the wrist, belongs on the hold
 	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) else V(0, arm.Hand.Size.Z * 0.35, 0))
 	local elbow, from = Arms.bend(shoulder, hand, arm.L1, arm.L2, pole)
@@ -183,8 +185,8 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	local back = if right then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
 	local top, bottom, along = joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), (elbow - from).Unit
 	arm.Upper.CFrame = Arms.lay(top, bottom, from, along, pole)
-	if arm.More then
-		arm.More.CFrame = Arms.lay(top, bottom, from - along * arm.L1 * 0.85, along, pole)
+	for i, sleeve in arm.More do
+		sleeve.CFrame = Arms.lay(top, bottom, from - along * arm.L1 * 0.85 * i, along, pole)
 	end
 	arm.Lower.CFrame = Arms.lay(joint(arm.Lower, side .. "ElbowRigAttachment", 1), joint(arm.Lower, side .. "WristRigAttachment", -1), elbow, fore, back)
 	arm.Hand.CFrame = Arms.lay(wrist, Vector3.zero, hand, point, back)
@@ -570,7 +572,7 @@ local function update(dt: number)
 	end
 	for _, arm in v.Arms do
 		local right = arm.Sign > 0
-		local shoulder = look:PointToWorldSpace(if right then V(0.62, -1.05, 0.45) elseif Gun.Busy and Gun.Busy.Kind == "Reload" then V(-0.75, -1.45, 0.5) else V(-0.62, -1.1, 0.25))
+		local shoulder = look:PointToWorldSpace(if pistol then V(arm.Sign * 0.62, -1.6, 0.3) elseif right then V(0.62, -1.05, 0.45) elseif Gun.Busy and Gun.Busy.Kind == "Reload" then V(-0.75, -1.45, 0.5) else V(-0.62, -1.1, 0.25))
 		local hand = gunCf * (if right then v.Grip else leftTo)
 		bendArm(arm, shoulder, hand.Position, gunCf, look)
 	end
