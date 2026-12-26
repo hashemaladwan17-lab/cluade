@@ -399,7 +399,7 @@ RunService.RenderStepped:Connect(function(dt)
 		pointers[i].Frame.Visible = live
 		if live then
 			x = math.clamp(x, -200, 200)
-			x = Ui.apart(onStrip, V2(x, 0), V2(17, 1), V2(if x > 0 then -17 else 17, 0)).X
+			x = Ui.apart(onStrip, V2(x, 0), V2(22, 1), V2(if x > 0 then -22 else 22, 0)).X
 		end
 		pointers[i].Frame.Position = UDim2.new(0.5, x, 0, 28)
 		Ui.paint(pointers[i], owner, hot)

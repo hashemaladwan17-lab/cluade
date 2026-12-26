@@ -195,7 +195,9 @@ local function build(team: string, kind: string, at: CFrame): Tank
 	model.Name = kind
 	local box, size = model:GetBoundingBox()
 	-- work in a frame that sits on the ground under the hull, facing the way the model faces
-	local base = CFrame.new(box.Position - V(0, size.Y / 2, 0)) * (if source then (source :: Model):GetPivot().Rotation else CFrame.identity)
+	local hull = model:FindFirstChild("Hull")
+	local mid = (if hull and hull:IsA("Model") then hull:GetBoundingBox() else box).Position -- the barrel must not pull the frame forward
+	local base = CFrame.new(mid.X, box.Position.Y - size.Y / 2, mid.Z) * (if source then (source :: Model):GetPivot().Rotation else CFrame.identity)
 	local function point(name: string, fallback: Vector3): Vector3
 		local a = model:FindFirstChild(name, true)
 		return if a and a:IsA("Attachment") then base:PointToObjectSpace(a.WorldPosition) else fallback
@@ -418,6 +420,10 @@ local function leave(tank: Tank, role: string)
 	unit.Riding = nil
 	if unit.Humanoid.Parent then
 		unit.Humanoid.Sit = false
+	end
+	local hold = tank.Seats[role]:FindFirstChild("SeatWeld")
+	if hold then
+		hold:Destroy() -- or moving the soldier takes the vehicle along
 	end
 	settle(tank)
 	if unit.Alive then
