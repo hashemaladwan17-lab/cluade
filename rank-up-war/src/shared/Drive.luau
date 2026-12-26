@@ -1,11 +1,41 @@
 --!strict
 -- How a tank moves. Whoever owns its physics (the driver's machine, or the server for a bot crew) calls
--- this every step: six probes under the tracks find the ground, and the hull rides along it.
+-- this every step: probes under and ahead of each track find the ground, and the hull rests on the high spots.
 local Config = require(script.Parent.Config)
 
 export type State = { Speed: number, Yaw: number? }
 local Drive = {}
 local V = Vector3.new
+
+local terrainOnly: RaycastParams? = nil
+local function onlyTerrain(): RaycastParams
+	local p = terrainOnly
+	if not p then
+		p = RaycastParams.new()
+		p.FilterType, p.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
+		terrainOnly = p
+	end
+	return p :: RaycastParams
+end
+
+-- A track is stiff: it lies on the two high spots either side of its middle and spans what is between,
+-- so a trench is crossed and not nosed into. Gives the height at the middle and the climb toward the front.
+Drive.Probes = { -17, -13.5, -9.6, -6, -2, 2, 6, 9.6, 12 } -- along the hull, the front is minus
+function Drive.rest(h: { number }): (number, number)
+	local best, climb = -math.huge, 0
+	for i, a in Drive.Probes do
+		for j, b in Drive.Probes do
+			if a < 0 and b > 0 then
+				local slope = (h[i] - h[j]) / (b - a)
+				local middle = h[j] + slope * b
+				if middle > best then
+					best, climb = middle, slope
+				end
+			end
+		end
+	end
+	return best, climb
+end
 
 function Drive.step(body: BasePart, state: State, throttle: number, steer: number, dt: number, params: RaycastParams)
 	local move, turn = body:FindFirstChild("Move") :: LinearVelocity?, body:FindFirstChild("Turn") :: AlignOrientation?
@@ -23,22 +53,26 @@ function Drive.step(body: BasePart, state: State, throttle: number, steer: numbe
 	yaw = heading + math.clamp(lag, -0.3, 0.3) -- never winds up while the hull is held by a wall
 	state.Yaw = yaw
 
-	local halfW, halfL = body.Size.X * 0.42, body.Size.Z * 0.42
-	local h: { { number } } = {}
-	for i, z in { -halfL, 0, halfL } do
-		h[i] = {}
-		for j, x in { -halfW, halfW } do
+	local halfW = body.Size.X * 0.42
+	local earth = onlyTerrain()
+	local height, slope = {}, {}
+	for side, x in { -halfW, halfW } do
+		local h = {}
+		for i, z in Drive.Probes do
 			local from = cf * V(x, 1, z)
-			local hit = workspace:Raycast(from, V(0, -16, 0), params)
-			h[i][j] = if hit then hit.Position.Y else from.Y - 1 - t.Ride - 2
+			local hit = workspace:Raycast(from + V(0, 7, 0), V(0, -24, 0), earth)
+			h[i] = if hit then hit.Position.Y else from.Y - 17
+			if math.abs(z) < 10 then -- floors, bridges, sandbags; what stands ahead is for the hull to bump into
+				local on = workspace:Raycast(from, V(0, -16, 0), params)
+				h[i] = if on then math.max(h[i], on.Position.Y) else h[i]
+			end
 		end
+		height[side], slope[side] = Drive.rest(h)
 	end
-	local front, mid, back = (h[1][1] + h[1][2]) / 2, (h[2][1] + h[2][2]) / 2, (h[3][1] + h[3][2]) / 2
-	local left, right = (h[1][1] + h[2][1] + h[3][1]) / 3, (h[1][2] + h[2][2] + h[3][2]) / 3
-	local pitch = math.clamp(math.atan2(front - back, halfL * 2), -0.6, 0.6)
-	local roll = math.clamp(math.atan2(right - left, halfW * 2), -0.45, 0.45)
+	local pitch = math.clamp(math.atan((slope[1] + slope[2]) / 2), -0.6, 0.6)
+	local roll = math.clamp(math.atan2(height[2] - height[1], halfW * 2), -0.45, 0.45)
 	turn.CFrame = CFrame.fromOrientation(pitch, yaw, roll)
-	local ride = math.max(mid, (front + back) / 2) + t.Ride -- long enough to bridge a trench
+	local ride = (height[1] + height[2]) / 2 + t.Ride
 	move.VectorVelocity = look * V(1, 0, 1) * state.Speed + V(0, math.clamp((ride - cf.Y) * 7, -45, 22), 0)
 end
 

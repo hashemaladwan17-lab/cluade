@@ -60,6 +60,36 @@ function Rules.capture(progress: number, red: number, blue: number, dt: number, 
 	return math.clamp(progress + net * dt / captureTime, -1, 1)
 end
 
+-- Where to steer for to get from one place to another by road: a spot `ahead` studs further along it.
+function Rules.byRoad(road: { { number } }, x: number, z: number, toX: number, toZ: number, ahead: number): (number, number)
+	local length = { 0 }
+	for i = 2, #road do
+		length[i] = length[i - 1] + math.sqrt((road[i][1] - road[i - 1][1]) ^ 2 + (road[i][2] - road[i - 1][2]) ^ 2)
+	end
+	local function nearest(px: number, pz: number): number
+		local best, at = math.huge, 0
+		for i = 2, #road do
+			local a, b = road[i - 1], road[i]
+			local dx, dz = b[1] - a[1], b[2] - a[2]
+			local t = math.clamp(((px - a[1]) * dx + (pz - a[2]) * dz) / (dx * dx + dz * dz), 0, 1)
+			local d = (a[1] + dx * t - px) ^ 2 + (a[2] + dz * t - pz) ^ 2
+			if d < best then
+				best, at = d, length[i - 1] + (length[i] - length[i - 1]) * t
+			end
+		end
+		return at
+	end
+	local from, to = nearest(x, z), nearest(toX, toZ)
+	local s = from + math.clamp(to - from, -ahead, ahead)
+	for i = 2, #road do
+		if s <= length[i] or i == #road then
+			local t = (s - length[i - 1]) / (length[i] - length[i - 1])
+			return road[i - 1][1] + (road[i][1] - road[i - 1][1]) * t, road[i - 1][2] + (road[i][2] - road[i - 1][2]) * t
+		end
+	end
+	return toX, toZ
+end
+
 -- Capture the Points: tickets each army loses to the points the other one holds.
 function Rules.drain(owner: { string }, dt: number): (number, number)
 	local red, blue = 0, 0

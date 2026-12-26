@@ -92,6 +92,7 @@ function Chart.update(map: Map)
 	local function on(x: number, z: number): Vector2
 		return corner + V2((x + HX) * scale, (z + HZ) * scale)
 	end
+	local placed: { Vector2 } = {}
 	for i, s in Config.Sectors do
 		local p, mark = on(s.X, s.Z), map.Signs[i]
 		local owner, live = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Live" .. i) == true
@@ -99,7 +100,13 @@ function Chart.update(map: Map)
 		zone.Visible = live
 		zone.BackgroundColor3 = Ui.team(owner)
 		local edge = V2(math.clamp(p.X, 11, wide - 11), math.clamp(p.Y, 11, tall - 22))
-		mark.Sign.Frame.Position = UDim2.fromOffset(edge.X, edge.Y)
+		if map.Small then -- along the edge, toward its middle
+			local step = if edge.X ~= p.X then V2(0, if edge.Y > tall / 2 then -30 else 30) else V2(if edge.X > wide / 2 then -34 else 34, 0)
+			local free = Ui.apart(placed, edge, V2(34, 30), step)
+			mark.Sign.Frame.Position = UDim2.fromOffset(free.X, free.Y)
+		else
+			mark.Sign.Frame.Position = UDim2.fromOffset(edge.X, edge.Y)
+		end
 		mark.Sign.Back.BackgroundTransparency = if live or not map.Small then 0 else 0.5
 		Ui.paint(mark.Sign, owner, battle:GetAttribute("Hot" .. i) == true)
 		if map.Small then

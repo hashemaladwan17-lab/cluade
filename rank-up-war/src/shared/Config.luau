@@ -71,6 +71,12 @@ Config.Sectors = {
 	{ Name = "COALITION HQ", X = 540, Z = 70 },
 }
 
+-- The main road, west to centre. The east half is the same road turned half round.
+Config.Road = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
+for i = #Config.Road - 1, 1, -1 do
+	table.insert(Config.Road, { -Config.Road[i][1], -Config.Road[i][2] })
+end
+
 Config.Body = { Head = 4, Torso = 1, Limb = 0.65 } :: { [string]: number } -- hit multipliers
 Config.Health = { Max = 100, BandageHeal = 45, BandageTime = 3.2 }
 Config.Move = { Walk = 11, Run = 21, Crouch = 6, Stamina = 9, StaminaBack = 0.7 }

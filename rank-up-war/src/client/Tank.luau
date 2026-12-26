@@ -74,6 +74,7 @@ local function drive(model: Model, h: Humanoid)
 	gui.Enabled = true
 	local zoom, sentAt = false, 0
 	local around = RaycastParams.new()
+	around.CollisionGroup = "Tank" -- what it crushes does not lift it
 	around.FilterDescendantsInstances = { vehicles, workspace:WaitForChild("Soldiers"), workspace:FindFirstChild("Fx") :: any }
 	local sight = RaycastParams.new()
 	sight.FilterDescendantsInstances = { model, me.Character :: any, workspace:FindFirstChild("Fx") :: any }

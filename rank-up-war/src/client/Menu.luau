@@ -209,7 +209,7 @@ local function updateMap()
 	-- the rear: behind the front, or behind your headquarters when every point is open
 	local front = if battle:GetAttribute("Mode") == "Points" then (if side == "Red" then 1 else #Config.Sectors) else (battle:GetAttribute("Active") or 3) :: number
 	local x = math.clamp(Config.Sectors[front].X + (if side == "Red" then -160 else 160), -Config.World.HalfX + 30, Config.World.HalfX - 30)
-	spots[0].Position = UDim2.fromOffset((x + Config.World.HalfX) * map.Scale, (Config.Sectors[front].Z + Config.World.HalfZ) * map.Scale);
+	spots[0].Position = UDim2.fromOffset(math.clamp((x + Config.World.HalfX) * map.Scale, 30, 640), (Config.Sectors[front].Z + Config.World.HalfZ) * map.Scale);
 	(spots[0]:FindFirstChild("Base") :: Frame).BackgroundColor3 = Ui.team(side)
 	ring.Visible = Down.Where >= 0
 	if Down.Where >= 0 then

@@ -1,6 +1,7 @@
 --!strict
 -- One tank for each army. Any soldier of that army can climb in; left alone for a while, a bot crew
 -- takes it to the front. Rockets, drones, artillery and the other tank can destroy it, bullets can't.
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -8,6 +9,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
+local Rules = require(ReplicatedStorage.War.Rules)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
@@ -45,6 +47,46 @@ folder.Parent = workspace
 
 local ground = RaycastParams.new()
 ground.FilterDescendantsInstances = { folder, workspace:WaitForChild("Soldiers") }
+
+-- A tank goes straight through sandbags, road barriers and fences, and leaves them pressed into the ground.
+PhysicsService:RegisterCollisionGroup("Tank")
+PhysicsService:RegisterCollisionGroup("Crushable")
+PhysicsService:CollisionGroupSetCollidable("Tank", "Crushable", false)
+ground.CollisionGroup = "Tank"
+local crushable: { [Instance]: PVInstance } = {} -- part -> the thing it belongs to
+local crushed: { [PVInstance]: CFrame } = {} -- where it stood
+local inReach = OverlapParams.new()
+inReach.FilterType = Enum.RaycastFilterType.Include
+local function findCrushable()
+	local map, parts = workspace:FindFirstChild("Map"), {}
+	for _, thing in if map and not next(crushable) then map:GetChildren() else {} do
+		if thing:IsA("PVInstance") and (thing.Name:match("^Sandbag") or thing.Name:match("^Barrier") or thing.Name:match("^Fence")) then
+			local own = thing:GetDescendants()
+			table.insert(own, thing)
+			for _, p in own do
+				if p:IsA("BasePart") then
+					p.CollisionGroup = "Crushable"
+					crushable[p] = thing
+					table.insert(parts, p)
+				end
+			end
+		end
+	end
+	if #parts > 0 then
+		inReach.FilterDescendantsInstances = parts
+	end
+end
+local function crush(tank: Tank)
+	for _, p in workspace:GetPartBoundsInBox(tank.Body.CFrame, V(12, 7, 27), inReach) do
+		local thing = crushable[p]
+		if thing and not crushed[thing] then
+			local at = thing:GetPivot()
+			local tall = if thing:IsA("Model") then thing:GetExtentsSize().Y else (thing :: BasePart).Size.Y
+			crushed[thing] = at
+			thing:PivotTo(at - V(0, tall * 0.75, 0))
+		end
+	end
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Building one
@@ -127,6 +169,7 @@ local function build(team: string, at: CFrame): Tank
 		end
 	end
 	local body = root("Body", V(11.4, 4.4, 23), V(0, 0.4, 0))
+	body.CollisionGroup = "Tank"
 	body.CanCollide, body.CustomPhysicalProperties = true, PhysicalProperties.new(1.2, 0, 0, 100, 1)
 	model.PrimaryPart = body
 	local turretRoot, barrelRoot = root("TurretRoot", Vector3.one, ring), root("BarrelRoot", Vector3.one, pivot)
@@ -426,8 +469,11 @@ local function crew(tank: Tank)
 	while tank.Crew == unit and tank.Health > 0 and Combat.Live do
 		local dt = RunService.Heartbeat:Wait()
 		local body = tank.Body
-		local to = body.CFrame:PointToObjectSpace(Vector3.new(Tanks.objective.X, body.Position.Y, Tanks.objective.Z))
-		local away = Vector3.new(to.X, 0, to.Z).Magnitude
+		-- by road: across country there are trenches, walls and woods
+		local goal = Tanks.objective
+		local x, z = Rules.byRoad(Config.Road, body.Position.X, body.Position.Z, goal.X, goal.Z, 32)
+		local to = body.CFrame:PointToObjectSpace(Vector3.new(x, body.Position.Y, z))
+		local away = ((goal - body.Position) * V(1, 0, 1)).Magnitude
 		local bend = math.atan2(to.X, -to.Z)
 		local throttle, steer = 0, 0
 		if os.clock() < backing then
@@ -489,11 +535,16 @@ function Tanks.clear()
 		tank.Model:Destroy()
 	end
 	table.clear(tanks)
+	for thing, at in crushed do
+		thing:PivotTo(at)
+	end
+	table.clear(crushed)
 	folder:ClearAllChildren()
 end
 
 -- Runs for as long as the battle does.
 function Tanks.run()
+	findCrushable()
 	for _, team in { "Red", "Blue" } do
 		dueAt[team] = os.clock() + Config.Tank.First
 	end
@@ -516,6 +567,9 @@ function Tanks.run()
 			-- anyone in front of a moving tank should have moved
 			local speed = tank.Body.AssemblyLinearVelocity
 			local by = tank.Driver or tank.Crew
+			if by and speed.Magnitude > 1.5 and next(crushable) then
+				crush(tank)
+			end
 			if by and speed.Magnitude > 7 and dt > 0 then
 				for _, u in Soldiers.Units do
 					if u.Alive and u.Team ~= team and not u.Riding then

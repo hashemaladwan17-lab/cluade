@@ -173,10 +173,10 @@ local function isFree(x: number, z: number): boolean
 	return not busy[at(ix, iz)]
 end
 
-local BUNKERS = { { -462, -20 }, { -470, -84 }, { -190, 24 }, { -166, -92 }, { -372, 128 } } -- slits face the centre (+X)
+local BUNKERS = { { -462, -40 }, { -470, -84 }, { -190, -4 }, { -166, -92 }, { -372, 128 } } -- slits face the centre (+X)
 -- Bombed-out apartment blocks around the village (solid: cover and skyline, not rooms)
 local RUINS = { { Name = "Ruin1", X = 4, Z = -160, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -80, Z = -222, Yaw = math.pi / 2 }, { Name = "Ruin4", X = -20, Z = 252, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
-local MAIN_ROAD = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
+local MAIN_ROAD = table.move(Config.Road, 1, (#Config.Road + 1) // 2, 1, {}) -- the west half; everything here is mirrored
 local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -60, -120 }, { -12, -20 } }
 local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 60, 300 } }
 

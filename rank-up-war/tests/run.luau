@@ -62,6 +62,13 @@ ok(nxt == nil and winner == "Red", "last sector wins")
 local red, blue = Rules.drain({ "Red", "Red", "", "Red", "Blue" }, 4)
 ok(red == 1 and blue == 3, "each point held costs the other army a ticket every four seconds")
 
+local bend = { { 0, 0 }, { 100, 0 }, { 100, 100 } }
+local rx, rz = Rules.byRoad(bend, 90, 5, 100, 80, 30)
+ok(math.abs(rx - 100) < 1e-6 and math.abs(rz - 20) < 1e-6, "the road goes round the corner")
+rx, rz = Rules.byRoad(bend, 100, 60, 10, 0, 30)
+ok(rx == 100 and rz == 30, "and back the other way")
+rx, rz = Rules.byRoad(bend, 50, 9, 60, 9, 30)
+ok(rx == 60 and rz == 0, "and stops beside the goal")
 eq(Rules.finite(rbx.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
 eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")
@@ -156,6 +163,57 @@ for i, s in Config.Sectors do
 		ok(open >= 8, `{s.Name}: only {open} of 40 arrival points are open on side {dir}`)
 	end
 end
+-- a bot tank keeps to the main road: it must pass every sector and have nothing in its way
+for _, s in Config.Sectors do
+	local x, z = Rules.byRoad(Config.Road, s.X, s.Z, s.X, s.Z, 0)
+	ok((x - s.X) ^ 2 + (z - s.Z) ^ 2 < Config.Tank.BotStop ^ 2, s.Name .. " is too far from the road for a tank")
+end
+-- and a player may cross the trenches: the belly stays clear of the ground all the way over
+for _, run in { { -450, -340, -40 }, { -340, -450, -40 }, { -440, -350, 100 }, { -180, -80, -120 }, { -80, -180, -120 } } do
+	local x, stop, z = run[1], run[2], run[3]
+	local way = math.sign(stop - x)
+	local y, pitch, least = World.height(x, z) + Config.Tank.Ride, nil, 99
+	while (stop - x) * way > 0 do
+		local h = {}
+		for i, p in Drive.Probes do h[i] = World.height(x - p * way, z) end
+		local middle, slope = Drive.rest(h)
+		y += math.clamp((middle + Config.Tank.Ride - y) * 7, -45, 22) / 60
+		local want = math.clamp(math.atan(slope), -0.6, 0.6)
+		pitch = pitch or want
+		pitch += (want - pitch) * 12 / 60
+		x += way * 22 / 60
+		for f = -11, 11 do
+			local belly = y - 1.8 + math.tan(pitch) * f
+			least = math.min(least, belly - World.height(x + f * way, z))
+		end
+	end
+	ok(least > -0.6, `the tank digs {least} into the ground crossing at z {z}, way {way}`)
+end
+local function crushed(q)
+	local thing = if q.Parent == map then q else q.Parent
+	return thing.Name:match("^Sandbag") or thing.Name:match("^Barrier") or thing.Name:match("^Fence")
+end
+local blocked = {}
+for i = 2, #Config.Road do
+	local a, b = Config.Road[i - 1], Config.Road[i]
+	local a3, b3 = v3(a[1], 0, a[2]), v3(b[1], 0, b[2])
+	for t = 0, 1, 4 / (b3 - a3).Magnitude do
+		local p = a3:Lerp(b3, t)
+		local y = World.height(p.X, p.Z)
+		for _, q in map:GetDescendants() do
+			if q:IsA("BasePart") and q.CanCollide and q.Name ~= "Border" and not crushed(q) and (q.CFrame.Position - p).Magnitude < 120 then
+				local size = q.Size / 2
+				local near = q.CFrame:PointToObjectSpace(v3(p.X, y + 3, p.Z))
+				local gap = v3(math.max(0, math.abs(near.X) - size.X), math.max(0, math.abs(near.Y) - size.Y), math.max(0, math.abs(near.Z) - size.Z))
+				if gap.Magnitude < 2.9 or (gap * v3(1, 0, 1)).Magnitude < 6 and gap.Magnitude < 6 and q.CFrame.Position.Y + size.Y > y + 2 then
+					blocked[q:GetFullName() .. " " .. tostring(q.CFrame.Position)] = tostring(q.Size)
+				end
+			end
+		end
+	end
+end
+for what, size in blocked do print("on the road:", what, size) end
+ok(next(blocked) == nil, "the main road is blocked")
 if process.args[1] then
 	local grid = {}
 	for z = -600, 600, 8 do

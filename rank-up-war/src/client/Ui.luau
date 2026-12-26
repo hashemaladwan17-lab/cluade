@@ -173,4 +173,20 @@ function Ui.comma(n: number): string
 	end
 end
 
+-- Markers that would cover each other step aside. `placed` holds the ones already drawn this frame.
+function Ui.apart(placed: { Vector2 }, at: Vector2, size: Vector2, step: Vector2): Vector2
+	local i = 1
+	while i <= #placed do
+		local gap = placed[i] - at
+		if math.abs(gap.X) < size.X and math.abs(gap.Y) < size.Y then
+			at += step
+			i = 1
+		else
+			i += 1
+		end
+	end
+	table.insert(placed, at)
+	return at
+end
+
 return Ui

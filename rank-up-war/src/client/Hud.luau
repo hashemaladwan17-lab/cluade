@@ -384,6 +384,7 @@ RunService.RenderStepped:Connect(function(dt)
 	facing.Text = ({ "N", "NE", "E", "SE", "S", "SW", "W", "NW" })[(heading + 22.5) // 45 % 8 + 1] .. (" %03d"):format(heading)
 
 	local eye = cam.CFrame.Position
+	local onStrip: { Vector2 }, onScreen: { Vector2 } = {}, {}
 	for i, g in goals do
 		local owner, live, hot = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Live" .. i) == true, battle:GetAttribute("Hot" .. i) == true
 		local p = num("Progress" .. i)
@@ -396,12 +397,19 @@ RunService.RenderStepped:Connect(function(dt)
 		local to = spot - eye
 		local x = offset(math.deg(math.atan2(to.X, -to.Z)) % 360)
 		pointers[i].Frame.Visible = live
-		pointers[i].Frame.Position = UDim2.new(0.5, math.clamp(x, -200, 200), 0, 28)
+		if live then
+			x = math.clamp(x, -200, 200)
+			x = Ui.apart(onStrip, V2(x, 0), V2(17, 1), V2(if x > 0 then -17 else 17, 0)).X
+		end
+		pointers[i].Frame.Position = UDim2.new(0.5, x, 0, 28)
 		Ui.paint(pointers[i], owner, hot)
 		local flat = (to * Vector3.new(1, 0, 1)).Magnitude
 		local screen, on = cam:WorldToViewportPoint(spot)
 		g.Sign.Frame.Visible = on and live and flat > Config.Match.CaptureRadius and not Gun.Scoped and Gun.Aim < 0.5
-		g.Sign.Frame.Position = UDim2.fromOffset(screen.X, screen.Y)
+		if g.Sign.Frame.Visible then -- the ones behind go on top
+			local free = Ui.apart(onScreen, V2(screen.X, screen.Y), V2(44, 38), V2(0, -38))
+			g.Sign.Frame.Position = UDim2.fromOffset(free.X, free.Y)
+		end
 		g.Text.Text = math.floor(flat * 0.28) .. " M"
 		Ui.paint(g.Sign, owner, hot)
 	end
