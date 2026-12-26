@@ -43,17 +43,18 @@ Config.Match = {
 	-- CaptureTime (one soldier alone; more are faster, up to 3x) and Regroup (seconds before the next
 	-- sector can start to change hands) are per mode, below
 	CaptureRadius = 46,
-	RespawnTime = 8,
-	SpawnProtection = 4,
+	RespawnTime = 6,
+	SpawnProtection = 7, -- ends with your first shot
+	Safe = 55, -- no enemy may be this close to where you deploy
 }
 
 -- Battles take turns through these.
-Config.ModeOrder = { "Frontline", "Points", "Random" }
+Config.ModeOrder = { "Points", "Frontline", "Points", "Random" }
 Config.Modes = {
 	Frontline = { Name = "FRONTLINE", Goal = 0, CaptureTime = 90, Regroup = 30, Text = "One sector is fought over at a time. Take it and the front moves toward the enemy headquarters. Take the last one and the battle is won." },
-	Points = { Name = "CAPTURE THE POINTS", Goal = 200, CaptureTime = 45, Regroup = 0, Text = "Three sectors are open at once. Every sector your army holds earns a point every three seconds. The first army to 200 wins." },
+	Points = { Name = "CAPTURE THE POINTS", Goal = 0, Tickets = 800, CaptureTime = 45, Regroup = 0, Text = "Capture and hold the points. Every point your army holds drains the enemy's tickets, and so does every enemy you put down. The army that runs out loses." },
 	Random = { Name = "RANDOM POINT", Goal = 4, CaptureTime = 45, Regroup = 15, Text = "One sector at a time, and nobody knows which is next. The first army to secure four wins." },
-} :: { [string]: { Name: string, Goal: number, CaptureTime: number, Regroup: number, Text: string } }
+} :: { [string]: { Name: string, Goal: number, Tickets: number?, CaptureTime: number, Regroup: number, Text: string } }
 
 Config.Teams = {
 	Red = { Name = "FEDERATION", Color = rgb(214, 70, 56), Cloth = rgb(74, 80, 60), Gear = "B" },
@@ -61,7 +62,7 @@ Config.Teams = {
 } :: { [string]: { Name: string, Color: Color3, Cloth: Color3, Gear: string } }
 
 -- Battlefield: half-lengths in studs. 1440 x 960 is about 400 m x 270 m.
-Config.World = { HalfX = 720, HalfZ = 480 }
+Config.World = { HalfX = 720, HalfZ = 480, Pixel = 3 } -- Pixel: studs to a pixel on the map
 Config.Sectors = {
 	{ Name = "FEDERATION HQ", X = -540, Z = -70 },
 	{ Name = "SAWMILL", X = -270, Z = 110 },
@@ -75,7 +76,7 @@ Config.Health = { Max = 100, BandageHeal = 45, BandageTime = 3.2 }
 Config.Move = { Walk = 11, Run = 21, Crouch = 6, Stamina = 9, StaminaBack = 0.7 }
 Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 }
 -- Anyone can get a fallen teammate back on their feet; a medic does it in half the time.
-Config.Revive = { Window = 20, Time = 4, Reach = 9, Health = 45 }
+Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 18 } -- Bodies: seconds a bot's body stays
 Config.Supply = { Time = 1.2, Reach = 11, Every = 25 }
 Config.Drone = { Speed = 62, Battery = 40, Range = 850, Radius = 24, Damage = 190, Heard = 130, BotHit = 0.22 }
 Config.Artillery = { Range = 1300, Near = 70, Delay = 5, Shells = 6, Scatter = 34, Radius = 34, Damage = 170, Every = 75 }

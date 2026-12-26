@@ -1,10 +1,12 @@
 --!strict
--- In the field: a compass, the state of the front, your magazine, and very little else.
+-- In the field: the score and the sectors, a compass, the map, what you carry, and who killed whom.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Chart = require(script.Parent.Chart)
 local Gun = require(script.Parent.Gun)
 local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.World)
@@ -23,10 +25,7 @@ local always = Ui.new("ScreenGui", { Name = "WarNotes", ResetOnSpawn = false, Ig
 
 local calls = Ui.new("ScreenGui", { Name = "WarCalls", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 3, Parent = playerGui }) -- feed and headlines: never over a menu
 
-local function teamColor(team: any): Color3
-	local t = Config.Teams[team or ""]
-	return if t then t.Color else C.Sub
-end
+local teamColor = Ui.team
 
 ----------------------------------------------------------------------------------------------------
 -- Wounds, scope
@@ -49,47 +48,96 @@ for i = 1, 4 do -- holdover marks
 end
 
 ----------------------------------------------------------------------------------------------------
--- Top: compass and the front line
+-- Top: tickets, clock, the sectors, a compass, and what is happening to the ground you stand on
 ----------------------------------------------------------------------------------------------------
-local top = Ui.cluster(field2d, V2(0.5, 0), UDim2.new(0.5, 0, 0, 14), V2(520, 92))
-local strip = Ui.new("Frame", { Size = UDim2.fromOffset(420, 22), Position = UDim2.fromOffset(50, 0), BackgroundTransparency = 1, ClipsDescendants = true, Parent = top })
+local FADE = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0), NumberSequenceKeypoint.new(0.8, 0), NumberSequenceKeypoint.new(1, 1) })
+local function plate(parent: Instance, size: Vector2, y: number, clear: number): Frame -- a dark strip that fades out at both ends
+	return Ui.new("Frame", { Size = UDim2.fromOffset(size.X, size.Y), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), BackgroundColor3 = C.Ink, BackgroundTransparency = clear, Parent = parent }, { Ui.new("UIGradient", { Transparency = FADE }) })
+end
+local top = Ui.cluster(field2d, V2(0.5, 0), UDim2.new(0.5, 0, 0, 6), V2(520, 150))
+plate(top, V2(500, 28), 0, 0.35)
+local clock = Ui.text(top, "", 17, { Position = UDim2.fromOffset(0, 3), TextXAlignment = X.Center, FontFace = Ui.Head })
+local tallies: { [string]: { Text: TextLabel, Bar: Frame } } = {}
+for team, left in { Red = true, Blue = false } :: { [string]: boolean } do
+	local text = Ui.text(top, "", 20, { Position = UDim2.fromOffset(if left then 70 else 350, 1), Size = UDim2.fromOffset(100, 25), TextXAlignment = if left then X.Right else X.Left, TextColor3 = Ui.team(team), FontFace = Ui.Head })
+	local line = Ui.new("Frame", { Size = UDim2.fromOffset(48, 2), AnchorPoint = V2(if left then 1 else 0, 0.5), Position = UDim2.fromOffset(if left then 228 else 292, 14), BackgroundColor3 = C.Line, Parent = top })
+	tallies[team] = { Text = text, Bar = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), AnchorPoint = V2(if left then 1 else 0, 0), Position = UDim2.fromScale(if left then 1 else 0, 0), BackgroundColor3 = Ui.team(team), Parent = line }) }
+end
+local signs: { { Sign: Ui.Sign, Bar: Frame, Fill: Frame } } = {}
+local pointers: { Ui.Sign } = {} -- the same sectors on the compass
+local strip = Ui.new("Frame", { Size = UDim2.fromOffset(420, 38), Position = UDim2.fromOffset(50, 60), BackgroundTransparency = 1, ClipsDescendants = true, Parent = top })
+for i = 1, #Config.Sectors do
+	local sign = Ui.sign(top, Ui.letter(i), 22)
+	sign.Frame.Position = UDim2.fromOffset(260 + (i - (#Config.Sectors + 1) / 2) * 32, 41)
+	local bar = Ui.new("Frame", { Size = UDim2.fromOffset(20, 2), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 1, 2), BackgroundColor3 = C.Line, Parent = sign.Frame })
+	signs[i] = { Sign = sign, Bar = bar, Fill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), Parent = bar }) }
+	pointers[i] = Ui.sign(strip, Ui.letter(i), 14)
+end
 local marks: { { Label: TextLabel, Deg: number } } = {}
 for deg = 0, 345, 15 do
 	local names: { [number]: string } = { [0] = "N", [45] = "NE", [90] = "E", [135] = "SE", [180] = "S", [225] = "SW", [270] = "W", [315] = "NW" }
-	local label = Ui.text(strip, names[deg] or tostring(deg), if names[deg] then 17 else 12, { Size = UDim2.fromOffset(40, 22), AnchorPoint = V2(0.5, 0), TextXAlignment = X.Center, TextColor3 = if names[deg] then C.Text else C.Sub, FontFace = Ui.Head })
+	local label = Ui.text(strip, names[deg] or "|", if names[deg] then 14 else 7, { Size = UDim2.fromOffset(40, 16), AnchorPoint = V2(0.5, 0), TextXAlignment = X.Center, TextColor3 = if names[deg] then C.Text else C.Sub, FontFace = Ui.Head })
 	table.insert(marks, { Label = label, Deg = deg })
 end
-local goalMark = Ui.new("Frame", { Size = UDim2.fromOffset(2, 8), AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), BackgroundColor3 = C.Accent, Parent = strip })
-Ui.new("Frame", { Size = UDim2.fromOffset(1, 5), AnchorPoint = V2(0.5, 0), Position = UDim2.fromOffset(260, 24), BackgroundColor3 = C.Text, Parent = top })
-local pips: { Frame } = {}
-for i = 1, #Config.Sectors do
-	pips[i] = Ui.new("Frame", { Size = UDim2.fromOffset(44, 4), Position = UDim2.fromOffset(140 + (i - 1) * 49, 34), BackgroundColor3 = C.Sub, Parent = top })
+local bearing = Ui.text(strip, "", 12, { Position = UDim2.fromOffset(0, 20), TextXAlignment = X.Center, FontFace = Ui.Head })
+local zone = plate(top, V2(300, 40), 104, 0.3)
+local zoneName = Ui.text(zone, "", 17, { Position = UDim2.fromOffset(0, 0), TextXAlignment = X.Center, FontFace = Ui.Head })
+local zoneText = Ui.text(zone, "", 12, { Position = UDim2.fromOffset(0, 20), TextXAlignment = X.Center })
+local zoneBar = Ui.new("Frame", { Size = UDim2.fromOffset(160, 2), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 1, -2), BackgroundColor3 = C.Line, Parent = zone })
+local zoneFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), Parent = zoneBar })
+
+----------------------------------------------------------------------------------------------------
+-- Bottom left: what you carry. Bottom centre: condition. Top right: the map. M: the big map.
+----------------------------------------------------------------------------------------------------
+local ammo = Ui.cluster(field2d, V2(0, 1), UDim2.new(0, 8, 1, -8), V2(250, 260))
+local rack = Ui.new("Frame", { Size = UDim2.new(0, 126, 1, 0), BackgroundTransparency = 1, Parent = ammo }, { Ui.list(Enum.FillDirection.Vertical, 4, nil, Enum.VerticalAlignment.Bottom) })
+type Row = { Frame: Frame, Name: TextLabel, Count: TextLabel, Edge: UIStroke, Gun: ViewportFrame?, Shown: string }
+local rows: { Row } = {}
+for i = 1, 5 do
+	local edge = Ui.stroke(C.Line)
+	local frame = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, BackgroundColor3 = C.Ink, BackgroundTransparency = 0.3, Parent = rack }, { edge })
+	local key = Ui.text(frame, tostring(i), 12, { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(6, 7), TextXAlignment = X.Center, FontFace = Ui.Head, ZIndex = 2 })
+	Ui.stroke(C.Sub).Parent = key
+	rows[i] = {
+		Frame = frame,
+		Name = Ui.text(frame, "", 12, { AnchorPoint = V2(0, 1), FontFace = Ui.Head, ZIndex = 2 }),
+		Count = Ui.text(frame, "", 13, { AnchorPoint = V2(1, 1), Position = UDim2.new(1, -7, 1, -6), TextXAlignment = X.Right, FontFace = Ui.Head, ZIndex = 2 }),
+		Edge = edge,
+		Gun = nil,
+		Shown = "",
+	}
 end
-local sectorName = Ui.text(top, "", 16, { Position = UDim2.fromOffset(0, 42), TextXAlignment = X.Center, FontFace = Ui.Head })
-local bar = Ui.new("Frame", { Size = UDim2.fromOffset(160, 2), Position = UDim2.fromOffset(180, 66), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.4, Parent = top })
-local fill = Ui.new("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = C.Sub, Parent = bar })
-local clock = Ui.text(top, "", 14, { Position = UDim2.fromOffset(0, 70), TextXAlignment = X.Center, TextColor3 = C.Sub })
+local fire = Ui.new("Frame", { Size = UDim2.fromOffset(108, 48), AnchorPoint = V2(0, 1), Position = UDim2.new(0, 134, 1, 0), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.3, Parent = ammo })
+local fireEdge = Ui.new("Frame", { Size = UDim2.new(0, 2, 1, 0), Parent = fire })
+local mode = Ui.text(fire, "", 11, { Position = UDim2.fromOffset(10, 3), TextColor3 = C.Sub })
+local mag = Ui.text(fire, "", 25, { Position = UDim2.fromOffset(10, 15), FontFace = Ui.Head })
+local spare = Ui.text(fire, "", 14, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, -10, 0, 18), TextXAlignment = X.Right, TextColor3 = C.Sub, FontFace = Ui.Head })
+local cond = Ui.cluster(field2d, V2(0.5, 1), UDim2.new(0.5, 0, 1, -8), V2(260, 60))
+local state = Ui.text(cond, "", 15, { FontFace = Ui.Head, TextXAlignment = X.Center })
+local breathText = Ui.text(cond, "STAMINA", 10, { Position = UDim2.fromOffset(0, 34), TextColor3 = C.Sub })
+local breathBar = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 2), Position = UDim2.fromOffset(0, 50), BackgroundColor3 = C.Text, Parent = cond })
+local safe = Ui.cluster(field2d, V2(0.5, 0), UDim2.fromScale(0.5, 0.78), V2(260, 26))
+plate(safe, V2(260, 24), 0, 0.35)
+local safeText = Ui.text(safe, "", 14, { TextXAlignment = X.Center, FontFace = Ui.Head, Position = UDim2.fromOffset(0, 2) })
+
+local corner = Ui.cluster(field2d, V2(1, 0), UDim2.new(1, -8, 0, 8), V2(176, 176))
+local small = Chart.new(corner, V2(176, 176), 0.42, true)
+local facing = Ui.text(small.Frame, "", 11, { Position = UDim2.new(0, 6, 1, -17), ZIndex = 6, TextStrokeTransparency = 0.3 })
+local sheetGui = Ui.new("ScreenGui", { Name = "WarMap", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = playerGui })
+local large = Chart.new(Ui.cluster(sheetGui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.52), V2(930, 620)), V2(930, 620), 0.645, false)
+UserInputService.InputBegan:Connect(function(input, taken)
+	if not taken and (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) then
+		sheetGui.Enabled = Gun.Alive and not sheetGui.Enabled
+	end
+end)
 
 ----------------------------------------------------------------------------------------------------
--- Bottom right: weapon. Bottom left: condition.
+-- Objective markers, friendly names, hit tick
 ----------------------------------------------------------------------------------------------------
-local ammo = Ui.cluster(field2d, V2(1, 1), UDim2.new(1, -28, 1, -24), V2(260, 84))
-local mag = Ui.text(ammo, "", 40, { TextXAlignment = X.Right, FontFace = Ui.Head })
-local gunName = Ui.text(ammo, "", 15, { Position = UDim2.fromOffset(0, 44), TextXAlignment = X.Right, TextColor3 = C.Sub })
-local kit = Ui.text(ammo, "", 14, { Position = UDim2.fromOffset(0, 62), TextXAlignment = X.Right, TextColor3 = C.Sub })
-local cond = Ui.cluster(field2d, V2(0, 1), UDim2.new(0, 28, 1, -24), V2(260, 46))
-local state = Ui.text(cond, "", 16, { FontFace = Ui.Head })
-local breathBar = Ui.new("Frame", { Size = UDim2.fromOffset(140, 2), Position = UDim2.fromOffset(0, 28), BackgroundColor3 = C.Text, BackgroundTransparency = 0.35, Parent = cond })
-
-----------------------------------------------------------------------------------------------------
--- Objective marker, friendly names, hit tick
-----------------------------------------------------------------------------------------------------
-local goals: { { Frame: Frame, Text: TextLabel, Stroke: UIStroke } } = {} -- one per sector
+local goals: { { Sign: Ui.Sign, Text: TextLabel } } = {} -- one per sector
 for i = 1, #Config.Sectors do
-	local frame = Ui.new("Frame", { Size = UDim2.fromOffset(120, 40), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = field2d })
-	local line = Ui.stroke(C.Accent, 1.5)
-	Ui.new("Frame", { Size = UDim2.fromOffset(8, 8), Rotation = 45, AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), BackgroundTransparency = 1, Parent = frame }, { line })
-	goals[i] = { Frame = frame, Text = Ui.text(frame, "", 13, { Position = UDim2.fromOffset(0, 16), TextXAlignment = X.Center, TextColor3 = C.Accent }), Stroke = line }
+	local sign = Ui.sign(field2d, Ui.letter(i), 22)
+	goals[i] = { Sign = sign, Text = Ui.text(sign.Frame, "", 12, { AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(80, 16), Position = UDim2.fromScale(0.5, 1), TextXAlignment = X.Center }) }
 end
 local friend = Ui.text(field2d, "", 14, { Size = UDim2.fromOffset(200, 18), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), TextXAlignment = X.Center, TextColor3 = Color3.fromRGB(150, 176, 196) })
 local tick = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Rotation = 45, Visible = false, Parent = field2d })
@@ -135,8 +183,8 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Kill feed (top right), pay (under the centre), notices (left)
 ----------------------------------------------------------------------------------------------------
-local feed = Ui.cluster(calls, V2(1, 0), UDim2.new(1, -24, 0, 18), V2(460, 150))
-Ui.list(Enum.FillDirection.Vertical, 2, Enum.HorizontalAlignment.Right).Parent = feed
+local feed = Ui.cluster(calls, V2(1, 0), UDim2.new(1, -8, 0, 192), V2(460, 170))
+Ui.list(Enum.FillDirection.Vertical, 4, Enum.HorizontalAlignment.Right).Parent = feed
 local n = 0
 local function hex(c: Color3): string
 	return "#" .. c:ToHex()
@@ -147,26 +195,30 @@ end
 function Hud.kill(k: any)
 	n += 1
 	local w = Config.Weapons[k.Weapon]
-	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Tank" then "Run over" else "Grenade") .. (if k.Head then ", headshot" else "") .. (if k.Metres > 60 then ", " .. k.Metres .. " m" else "")
+	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Tank" then "Run over" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
 	local who = ('<font color="%s">%s</font>'):format(hex(teamColor(k.Team)), clean(k.Who))
-	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Sub), how, who) else who .. " was killed in action"
-	local label = Ui.text(feed, text, 14, { RichText = true, TextXAlignment = X.Right, LayoutOrder = n })
-	task.delay(5, function()
-		Ui.tween(label, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>%s  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Accent), how, if k.Head then ('  <font color="%s">HEADSHOT</font>'):format(hex(C.Bad)) else "", who) else who .. " was killed in action"
+	local label = Ui.text(feed, text, 14, { RichText = true, Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = n, BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, FontFace = Ui.Head })
+	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = label })
+	if k.By == me.Name or k.Who == me.Name then -- about you
+		Ui.stroke(teamColor(k.ByTeam)).Parent = label
+	end
+	task.delay(7, function()
+		Ui.tween(label, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1, BackgroundTransparency = 1 })
 		task.wait(0.5)
 		label:Destroy()
 	end)
-	local rows: { TextLabel } = {}
+	local lines: { TextLabel } = {}
 	for _, c in feed:GetChildren() do
 		if c:IsA("TextLabel") then
-			table.insert(rows, c)
+			table.insert(lines, c)
 		end
 	end
-	if #rows > 6 then
-		table.sort(rows, function(a: TextLabel, b: TextLabel)
+	if #lines > 6 then
+		table.sort(lines, function(a: TextLabel, b: TextLabel)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
-		rows[1]:Destroy()
+		lines[1]:Destroy()
 	end
 end
 
@@ -194,12 +246,13 @@ function Hud.note(text: string, color: Color3?)
 	end)
 end
 
--- Two quiet lines in the upper middle, for the front moving and the end of a battle.
-local head = Ui.cluster(calls, V2(0.5, 0), UDim2.fromScale(0.5, 0.2), V2(900, 90))
-local h1 = Ui.text(head, "", 34, { TextXAlignment = X.Center, FontFace = Ui.Head, TextTransparency = 1, TextStrokeTransparency = 1 })
-local h2 = Ui.text(head, "", 18, { Position = UDim2.fromOffset(0, 42), TextXAlignment = X.Center, TextTransparency = 1, TextStrokeTransparency = 1 })
+-- A banner in the colour of the army it is about, for sectors changing hands and the end of a battle.
+local head = Ui.cluster(calls, V2(0.5, 0), UDim2.new(0.5, 0, 0.2, 14), V2(620, 58))
+local cloth = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = head }, { Ui.new("UIGradient", { Transparency = FADE }) })
+local h1 = Ui.text(head, "", 24, { Position = UDim2.fromOffset(0, 4), TextXAlignment = X.Center, FontFace = Ui.Head, TextTransparency = 1, TextStrokeTransparency = 1 })
+local h2 = Ui.text(head, "", 14, { Position = UDim2.fromOffset(0, 34), TextXAlignment = X.Center, TextTransparency = 1, TextStrokeTransparency = 1 })
 local shown = 0
-function Hud.headline(a: string, b: string, seconds: number)
+function Hud.headline(a: string, b: string, seconds: number, team: string?)
 	if not Gun.Alive then
 		Hud.note(a .. ".  " .. b)
 		return
@@ -207,11 +260,14 @@ function Hud.headline(a: string, b: string, seconds: number)
 	shown += 1
 	local mine = shown
 	h1.Text, h2.Text = a, b
+	cloth.BackgroundColor3 = if team then teamColor(team):Lerp(C.Ink, 0.45) else C.Ink
+	Ui.tween(cloth, 0.3, { BackgroundTransparency = 0.25 })
 	for _, l in { h1, h2 } do
 		Ui.tween(l, 0.3, { TextTransparency = 0, TextStrokeTransparency = 0.75 })
 	end
 	task.delay(seconds, function()
 		if shown == mine then
+			Ui.tween(cloth, 0.6, { BackgroundTransparency = 1 })
 			for _, l in { h1, h2 } do
 				Ui.tween(l, 0.6, { TextTransparency = 1, TextStrokeTransparency = 1 })
 			end
@@ -222,33 +278,52 @@ end
 ----------------------------------------------------------------------------------------------------
 function Hud.sectorPoint(i: number): Vector3
 	local s = Config.Sectors[i]
-	local focus = workspace:FindFirstChild("Focus") :: BasePart?
-	return Vector3.new(s.X, if focus then focus.Position.Y - 25 else 30, s.Z)
+	return Vector3.new(s.X, ((battle:GetAttribute("Y" .. i) or 10) :: number) + 20, s.Z)
 end
--- The sector to show: the one being fought over, or with several open, the nearest.
-function Hud.active(): number
-	local best, bestAt = (battle:GetAttribute("Active") or 3) :: number, math.huge
-	if battle:GetAttribute("Mode") == "Points" and Gun.Alive then
-		local eye = World.eye()
-		for i in Config.Sectors do
-			local d = (Hud.sectorPoint(i) - eye).Magnitude
-			if battle:GetAttribute("Live" .. i) and d < bestAt then
-				best, bestAt = i, d
-			end
+-- The open sector you are standing in.
+local function standing(at: Vector3): number?
+	for i, z in Config.Sectors do
+		if battle:GetAttribute("Live" .. i) and (at.X - z.X) ^ 2 + (at.Z - z.Z) ^ 2 < Config.Match.CaptureRadius ^ 2 then
+			return i
 		end
 	end
-	return best
+	return nil
+end
+local function num(name: string): number
+	return (battle:GetAttribute(name) or 0) :: number
 end
 function Hud.clock(): string
 	local left = math.max(0, ((battle:GetAttribute("EndsAt") or 0) :: number) - workspace:GetServerTimeNow())
 	return ("%d:%02d"):format(left // 60, left % 60)
 end
-function Hud.pipColors(list: { Frame })
-	for i, p in list do
-		local on = battle:GetAttribute("Live" .. i)
-		p.BackgroundColor3 = teamColor(battle:GetAttribute("Owner" .. i))
-		p.BackgroundTransparency = if on then 0 else 0.5
-		p.Size = UDim2.fromOffset(p.Size.X.Offset, if on then 6 else 3)
+
+-- The five things you carry, the gun in your hands drawn large.
+local function carry()
+	local gadget = Config.Fighters[Gun.Slots[1].Id].Gadget
+	for i, row in rows do
+		local slot = Gun.Slots[i]
+		local held = i == Gun.Slot
+		local count = if slot then nil elseif i == 3 then Gun.Frags elseif i == 4 then Gun.Bandages else Gun.Gadget
+		row.Frame.Visible = i < 5 or gadget ~= nil
+		row.Frame.Size = UDim2.new(1, 0, 0, if held then 78 else 30)
+		row.Edge.Color = if held then teamColor(World.side()) else C.Line
+		row.Name.Text = string.upper(if slot then Config.Weapons[slot.Id].Name elseif i == 3 then "Grenade" elseif i == 4 then "Bandage" elseif gadget then Config.Gadgets[gadget].Name else "")
+		row.Name.Position = if held then UDim2.new(0, 8, 1, -4) else UDim2.new(0, 29, 1, -7)
+		row.Name.TextTransparency = if count == 0 then 0.6 else 0
+		row.Count.Text = if count then tostring(count) else ""
+		if slot then
+			local skin = (me:GetAttribute("Skin") :: string?) or "Standard"
+			if row.Shown ~= slot.Id .. skin then
+				if row.Gun then
+					row.Gun:Destroy()
+				end
+				row.Shown = slot.Id .. skin
+				row.Gun = Ui.gun(row.Frame, slot.Id, skin, UDim2.new(1, -10, 1, -22), UDim2.fromOffset(5, 8))
+			end
+			if row.Gun then
+				row.Gun.Visible = held
+			end
+		end
 	end
 end
 
@@ -256,8 +331,10 @@ RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
 	field2d.Visible, calls.Enabled = Gun.Alive and Gun.Flying ~= "Drone", Gun.Alive
 	ammo.Visible, cond.Visible = not Gun.Flying, not Gun.Flying
-	notes.Position = UDim2.new(0, 28, if Gun.Alive then 0.28 else 0.74, 0)
+	notes.Position = if Gun.Alive then UDim2.new(0, 28, 0.28, 0) else UDim2.fromScale(0.04, 0.87)
+	corner.Visible = not sheetGui.Enabled
 	if not (Gun.Alive and cam) then
+		sheetGui.Enabled = false
 		pain = 0
 		return
 	end
@@ -270,41 +347,81 @@ RunService.RenderStepped:Connect(function(dt)
 	scope.Visible = Gun.Scoped
 	tick.Visible = os.clock() < tickUntil
 
+	-- the score
+	local side = World.side()
+	local rules = Config.Modes[(battle:GetAttribute("Mode") or "Frontline") :: string]
+	clock.Text = Hud.clock()
+	for team, t in tallies do
+		local score = num("Score" .. team)
+		t.Text.Text = if rules.Tickets or rules.Goal > 0 then tostring(score) else Config.Teams[team].Name
+		t.Text.TextSize = if rules.Tickets or rules.Goal > 0 then 20 else 13
+		t.Bar.Size = UDim2.fromScale(if rules.Tickets then score / rules.Tickets elseif rules.Goal > 0 then score / rules.Goal else 1, 1)
+	end
+
 	-- compass: north is -Z
 	local look = cam.CFrame.LookVector
 	local heading = math.deg(math.atan2(look.X, -look.Z)) % 360
 	local function offset(deg: number): number
-		return ((deg - heading + 540) % 360 - 180) * 3.6
+		return ((deg - heading + 540) % 360 - 180) * 3
 	end
 	for _, m in marks do
 		local x = offset(m.Deg)
-		m.Label.Position = UDim2.new(0.5, x, 0, 0)
+		m.Label.Position = UDim2.new(0.5, x, 0, if m.Label.Text ~= "|" then 0 else 4)
 		m.Label.TextTransparency = math.clamp(math.abs(x) / 210, 0, 1)
 	end
-	local active = Hud.active()
-	local at = Hud.sectorPoint(active)
-	local to = at - cam.CFrame.Position
-	goalMark.Position = UDim2.new(0.5, math.clamp(offset(math.deg(math.atan2(to.X, -to.Z)) % 360), -208, 208), 1, 0)
-	Hud.pipColors(pips)
-	sectorName.Text = Config.Sectors[active].Name
-	local ours, theirs = World.side(), if World.side() == "Red" then "Blue" else "Red"
-	local goalScore = Config.Modes[(battle:GetAttribute("Mode") or "Frontline") :: string].Goal
-	clock.Text = if goalScore > 0 then ("US %d     %s     THEM %d"):format((battle:GetAttribute("Score" .. ours) or 0) :: number, Hud.clock(), (battle:GetAttribute("Score" .. theirs) or 0) :: number) else Hud.clock()
-	local side = if World.side() == "Red" then -1 else 1
-	local p = ((battle:GetAttribute("Progress" .. active) or 0) :: number) * side
-	fill.Size = UDim2.fromScale((p + 1) / 2, 1)
-	fill.BackgroundColor3 = if p >= 0 then teamColor(World.side()) else teamColor(if World.side() == "Red" then "Blue" else "Red")
+	bearing.Text = ("%03d"):format(heading)
+	facing.Text = ({ "N", "NE", "E", "SE", "S", "SW", "W", "NW" })[(heading + 22.5) // 45 % 8 + 1] .. (" %03d"):format(heading)
 
+	local eye = cam.CFrame.Position
 	for i, g in goals do
+		local owner, live, hot = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Live" .. i) == true, battle:GetAttribute("Hot" .. i) == true
+		local p = num("Progress" .. i)
+		Ui.paint(signs[i].Sign, owner, hot)
+		signs[i].Sign.Frame.Size = UDim2.fromOffset(if live then 22 else 15, if live then 22 else 15)
+		signs[i].Bar.Visible = live and math.abs(p) < 1 and p ~= 0
+		signs[i].Fill.Size = UDim2.fromScale(math.abs(p), 1)
+		signs[i].Fill.BackgroundColor3 = teamColor(if p < 0 then "Red" else "Blue")
 		local spot = Hud.sectorPoint(i)
-		local flat = ((spot - cam.CFrame.Position) * Vector3.new(1, 0, 1)).Magnitude
+		local to = spot - eye
+		local x = offset(math.deg(math.atan2(to.X, -to.Z)) % 360)
+		pointers[i].Frame.Visible = live
+		pointers[i].Frame.Position = UDim2.new(0.5, math.clamp(x, -200, 200), 0, 28)
+		Ui.paint(pointers[i], owner, hot)
+		local flat = (to * Vector3.new(1, 0, 1)).Magnitude
 		local screen, on = cam:WorldToViewportPoint(spot)
-		g.Frame.Visible = on and battle:GetAttribute("Live" .. i) == true and flat > Config.Match.CaptureRadius and not Gun.Scoped and Gun.Aim < 0.5
-		g.Frame.Position = UDim2.fromOffset(screen.X, screen.Y)
-		g.Text.Text = math.floor(flat * 0.28) .. " m"
-		local holder = battle:GetAttribute("Owner" .. i)
-		local color = if goalScore > 0 and holder and holder ~= "" then teamColor(holder) else C.Accent
-		g.Text.TextColor3, g.Stroke.Color = color, color
+		g.Sign.Frame.Visible = on and live and flat > Config.Match.CaptureRadius and not Gun.Scoped and Gun.Aim < 0.5
+		g.Sign.Frame.Position = UDim2.fromOffset(screen.X, screen.Y)
+		g.Text.Text = math.floor(flat * 0.28) .. " M"
+		Ui.paint(g.Sign, owner, hot)
+	end
+
+	-- the ground you stand on
+	local here = if me.Character and me.Character.PrimaryPart then me.Character.PrimaryPart.Position else eye
+	local i = standing(here)
+	zone.Visible = i ~= nil
+	if i then
+		local sign = if side == "Red" then -1 else 1
+		local p, push = num("Progress" .. i) * sign, num("Push" .. i) * sign
+		local opens = num("Opens") - workspace:GetServerTimeNow()
+		local letter = Ui.letter(i)
+		if opens > 0 then
+			zoneName.Text, zoneText.Text = "GET READY AT " .. letter, ("CAPTURING STARTS IN %d S"):format(math.ceil(opens))
+		elseif p >= 1 and push >= 0 then
+			zoneName.Text, zoneText.Text = "HOLDING " .. letter, "THE POINT IS YOURS"
+		elseif push > 0 then
+			zoneName.Text, zoneText.Text = "CAPTURING " .. letter, ("STAY IN THE ZONE  ~%d S"):format(math.ceil((1 - p) * rules.CaptureTime / push))
+		elseif push < 0 then
+			zoneName.Text, zoneText.Text = "LOSING " .. letter, "MORE OF THEM THAN OF YOU"
+		else
+			zoneName.Text, zoneText.Text = "CONTESTED " .. letter, "CLEAR THE ENEMY OUT"
+		end
+		zoneName.TextColor3 = if push < 0 then C.Bad else teamColor(side)
+		zoneFill.Size = UDim2.fromScale((p + 1) / 2, 1)
+		zoneFill.BackgroundColor3 = teamColor(side)
+	end
+	Chart.update(small)
+	if sheetGui.Enabled then
+		Chart.update(large)
 	end
 
 	-- a diamond in your own colour over every teammate, nothing over an enemy; the name when you look at them
@@ -343,20 +460,21 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
 	if slot and w then
+		carry()
+		fireEdge.BackgroundColor3 = teamColor(side)
+		mode.Text = if w.Auto then "AUTO" elseif slot.Id == "Sniper" then "BOLT" elseif slot.Id == "Shotgun" then "PUMP" else "SEMI"
 		mag.Text = if Gun.Busy and Gun.Busy.Kind == "Reload" then "--" else tostring(slot.Mag)
 		mag.TextColor3 = if slot.Mag <= w.Mag * 0.2 then C.Bad else C.Text
-		gunName.Text = w.Name .. "   " .. slot.Spare
-		kit.Text = "Grenades " .. Gun.Frags .. "   Bandages " .. Gun.Bandages
-		local gadget = Config.Fighters[Gun.Slots[1].Id].Gadget
-		if gadget then
-			kit.Text ..= "   T  " .. Config.Gadgets[gadget].Name .. " " .. Gun.Gadget
-		end
+		spare.Text = "/ " .. slot.Spare
 	end
+	local left = ((me.Character and me.Character:GetAttribute("SafeUntil") or 0) :: number) - workspace:GetServerTimeNow()
+	safe.Visible = Gun.Quiet and left > 0
+	safeText.Text = "SPAWN PROTECTION " .. math.ceil(left)
 	local patient = Gun.patient()
 	state.Text = if patient and not Gun.Busy then "H TO TREAT " .. string.upper(patient.Name) elseif Gun.Busy and Gun.Busy.Kind == "Bandage" then "BANDAGING" elseif health > 0.75 then "" elseif Gun.Bandages > 0 then (if health > 0.4 then "WOUNDED" else "BADLY WOUNDED") .. "   H TO BANDAGE" else "WOUNDED"
 	state.TextColor3 = if health > 0.4 then C.Text else C.Bad
-	breathBar.Size = UDim2.fromOffset(140 * Gun.Stamina, 2)
-	breathBar.Visible = Gun.Stamina < 0.99
+	breathBar.Size = UDim2.new(Gun.Stamina, 0, 0, 2)
+	breathBar.Visible, breathText.Visible = Gun.Stamina < 0.99, Gun.Stamina < 0.99
 end)
 
 return Hud

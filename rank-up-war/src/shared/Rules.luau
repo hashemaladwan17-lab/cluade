@@ -60,6 +60,19 @@ function Rules.capture(progress: number, red: number, blue: number, dt: number, 
 	return math.clamp(progress + net * dt / captureTime, -1, 1)
 end
 
+-- Capture the Points: tickets each army loses to the points the other one holds.
+function Rules.drain(owner: { string }, dt: number): (number, number)
+	local red, blue = 0, 0
+	for _, team in owner do
+		if team == "Blue" then
+			red += dt / 4
+		elseif team == "Red" then
+			blue += dt / 4
+		end
+	end
+	return red, blue
+end
+
 -- Front line after a sector falls. active is the contested sector; returns the next one, or nil and
 -- the winner when the last enemy sector has gone.
 function Rules.advance(active: number, by: string, sectors: number): (number?, string?)

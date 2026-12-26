@@ -23,6 +23,7 @@ local Gun = {
 	Bandages = 0,
 	Gadget = 0,
 	Flying = nil :: string?, -- "Drone" or "Tank": the camera and controls are there, not here
+	Quiet = true, -- nothing fired or thrown since deploying: spawn protection still holds
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -225,6 +226,7 @@ local function shoot()
 		return
 	end
 	slot.Mag -= 1
+	Gun.Quiet = false
 	shotId += 1
 	shotsFired += 1
 	lastShot = os.clock()
@@ -309,6 +311,7 @@ local controls: { [string]: (boolean) -> () } = {
 		local cam = workspace.CurrentCamera
 		if down and cam and Gun.Alive and Gun.Frags > 0 and not Gun.Busy then
 			Gun.Frags -= 1
+			Gun.Quiet = false
 			busy("Frag", 0.8)
 			combat:FireServer("Frag", cam.CFrame.LookVector.Unit)
 		end
@@ -331,6 +334,7 @@ local controls: { [string]: (boolean) -> () } = {
 function controls.Gadget(down)
 	local cam, slot = workspace.CurrentCamera, Gun.Slots[1]
 	if down and cam and slot and Gun.Alive and not Gun.Busy and Config.Fighters[slot.Id].Gadget and Gun.Gadget > 0 then
+		Gun.Quiet = false
 		combat:FireServer("Gadget", cam.CFrame.LookVector.Unit)
 	end
 end
@@ -376,8 +380,17 @@ local function bind(on: boolean)
 	end
 end
 UserInputService.InputBegan:Connect(function(input, taken)
-	if not taken and (input.KeyCode == K.One or input.KeyCode == K.Two) then
-		swap(if input.KeyCode == K.One then 1 else 2)
+	local n = input.KeyCode.Value - K.One.Value + 1
+	if taken or not Gun.Alive or Gun.Flying then
+		return
+	elseif n == 1 or n == 2 then
+		swap(n)
+	elseif n == 3 then
+		controls.Frag(true)
+	elseif n == 4 then
+		controls.Bandage(true)
+	elseif n == 5 then
+		controls.Gadget(true)
 	end
 end)
 
@@ -555,7 +568,7 @@ local function start(model: Model)
 	character, humanoid = model, h
 	Gun.Slots = { { Id = (model:GetAttribute("Fighter") :: string?) or "Rifle", Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } }
 	Gun.fill()
-	Gun.Slot, Gun.Stamina, Gun.Flying = 1, 1, nil
+	Gun.Slot, Gun.Stamina, Gun.Flying, Gun.Quiet = 1, 1, nil, true
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
 	nextShot = 0
 	cam.CameraType = Enum.CameraType.Custom

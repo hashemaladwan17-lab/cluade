@@ -171,6 +171,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, primary: st
 	}
 	Soldiers.fill(unit)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model:SetAttribute("SafeUntil", workspace:GetServerTimeNow() + Config.Match.SpawnProtection)
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Fighter", primary)
 	model:SetAttribute("Bot", player == nil)
@@ -249,7 +250,7 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 	if torso and push.Magnitude > 0 then
 		torso:ApplyImpulse(push * torso.AssemblyMass)
 	end
-	task.delay(Config.Revive.Window + 2, Soldiers.remove, unit)
+	task.delay(if unit.Player then Config.Revive.Window + 2 else Config.Revive.Bodies, Soldiers.remove, unit)
 end
 
 function Soldiers.remove(unit: Unit)

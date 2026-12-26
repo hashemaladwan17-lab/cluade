@@ -59,6 +59,9 @@ eq((Rules.advance(3, "Blue", 5)), 2, "Blue pushes west")
 local nxt, winner = Rules.advance(5, "Red", 5)
 ok(nxt == nil and winner == "Red", "last sector wins")
 
+local red, blue = Rules.drain({ "Red", "Red", "", "Red", "Blue" }, 4)
+ok(red == 1 and blue == 3, "each point held costs the other army a ticket every four seconds")
+
 eq(Rules.finite(rbx.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
 eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")

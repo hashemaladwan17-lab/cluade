@@ -14,13 +14,16 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("War"):WaitForChild("Config"))
+local Chart = require(script.Parent:WaitForChild("Chart"))
+local Down = require(script.Parent:WaitForChild("Down"))
 local World = require(script.Parent:WaitForChild("World"))
 local Gun = require(script.Parent:WaitForChild("Gun"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
-local Menu = require(script.Parent:WaitForChild("Menu"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+require(script.Parent:WaitForChild("Menu"))
 require(script.Parent:WaitForChild("Drone"))
 require(script.Parent:WaitForChild("Tank"))
+require(script.Parent:WaitForChild("Zones"))
 
 local net = ReplicatedStorage:WaitForChild("WarNet")
 
@@ -38,7 +41,8 @@ end
 local events: { [string]: (any) -> () } = {
 	Kill = Hud.kill,
 	Struck = Hud.struck,
-	Down = Menu.down,
+	Down = Down.show,
+	Photo = Chart.photo,
 }
 function events.Hurt(info)
 	Hud.hurt(info.From, info.Amount)
@@ -63,11 +67,12 @@ function events.Pay(info)
 	Hud.pay(info.Text, info.Coins)
 end
 function events.Sector(info)
-	local ours = info.Team == World.side()
-	Hud.headline(info.Name .. (if ours then " SECURED" else " LOST"), if not info.Next then "" elseif Config.Modes[(net:WaitForChild("Battle"):GetAttribute("Mode") or "Frontline") :: string].Goal > 0 then "Next: " .. info.Next else (if ours then "Advance on " else "Fall back to ") .. info.Next, 5)
+	local what = Config.Teams[info.Team].Name .. " HAVE SECURED " .. Ui.letter(info.Index) .. ", " .. Config.Sectors[info.Index].Name
+	local more = ("Federation holds %d, Coalition holds %d"):format(info.Red, info.Blue)
+	Hud.headline(what, if info.Next then more .. ".  Next: " .. info.Next else more, 5, info.Team)
 end
 function events.Result(info)
-	Hud.headline(if info.Draw then "CEASEFIRE" elseif info.Won then "BATTLE WON" else "BATTLE LOST", Ui.comma(info.Coins) .. " pay for the battle", 10)
+	Hud.headline(if info.Draw then "CEASEFIRE" elseif info.Won then "BATTLE WON" else "BATTLE LOST", Ui.comma(info.Coins) .. " pay for the battle", 10, if info.Won then World.side() else nil)
 end
 function events.LevelUp(info)
 	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Weapons[info.Gun].Class .. " fighter unlocked" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)

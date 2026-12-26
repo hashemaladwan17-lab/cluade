@@ -1,7 +1,7 @@
 # Black Ridge (working title)
 
 A realistic Roblox war shooter for ages 16+. Two armies of 12 fight over a 1440 x 960 stud valley in
-three modes (Frontline, Capture the Points, Random Point), with revives, supply crates, FPV drones, artillery and tanks; bots fill empty places and are labelled `[BOT]`.
+three modes (Capture the Points with tickets, Frontline, Random Point), with revives, supply crates, FPV drones, artillery and tanks; bots fill empty places and are labelled `[BOT]`.
 
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
@@ -15,6 +15,9 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
 - `Drone`: a quadcopter, nose toward -Z. `Vehicles`: `Tank_A` and `Tank_B`, front toward -Z, parts grouped in child models
   `Hull Turret Barrel`, attachments `TurretRing BarrelPivot Muzzle`. Without them, plain stand-ins are built.
 
+The maps use `EditableImage`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
+or they stay plain green.
+
 `rojo build default.project.json -o BlackRidge.rbxl`, add `Assets`, then run this once in the command bar so the
 battlefield is saved in the place (otherwise the server builds it at start-up):
 
@@ -25,7 +28,8 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 - `src/server` `WorldBuilder` map, `Match` front line, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery and rockets, `Tanks`, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
-- `src/client` `Gun` handling, `World` rounds, sound, effects, `Drone`, `Tank`, `Hud`, `Menu`
+- `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank`, `Hud`, `Down`, `Menu`
 
 ## Check
 `lune run tests/run`

@@ -9,6 +9,8 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.War.Config)
 local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Chart = require(script.Parent.Chart)
+local Down = require(script.Parent.Down)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
 local Ui = require(script.Parent.Ui)
@@ -16,33 +18,38 @@ local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
 local net = ReplicatedStorage:WaitForChild("WarNet")
-local action, combat = net:WaitForChild("Action") :: RemoteEvent, net:WaitForChild("Combat") :: RemoteEvent
+local action = net:WaitForChild("Action") :: RemoteEvent
 local battle = net:WaitForChild("Battle")
 local C, V2 = Ui.C, Vector2.new
 local X = Enum.TextXAlignment
 
 local Menu = {}
 local state: any = nil
-local tab = "DEPLOY"
-local readyAt = 0
+local tab = "DEPLOYMENT"
 
 local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 -- A visible Modal button frees the mouse, which first person otherwise locks to the centre.
-Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.45, 0.4), NumberSequenceKeypoint.new(1, 0.72) }) }) })
+Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new(0.06, 0.24) }) })
 local page = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1180, 660))
-Ui.text(page, Config.Title, 44, { Position = UDim2.fromOffset(0, 18), FontFace = Ui.Head })
-local sub = Ui.text(page, "", 16, { Position = UDim2.fromOffset(2, 66), TextColor3 = C.Sub })
-local money = Ui.text(page, "", 16, { Position = UDim2.fromOffset(0, 14), TextXAlignment = X.Right, TextColor3 = C.Sub })
-local nav = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(190, 300), Position = UDim2.fromOffset(0, 104), Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 4) })
-local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(940, 460), Position = UDim2.fromOffset(240, 104), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.Line, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 8), Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }) })
+-- along the top: title, pages, pay and level
+Ui.new("Frame", { Size = UDim2.new(0, 4000, 0, 1), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), BackgroundColor3 = C.Line, Parent = page })
+Ui.text(page, Config.Title, 20, { Position = UDim2.fromOffset(150, 8), FontFace = Ui.Head })
+local nav = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 40), Position = UDim2.fromOffset(290, 0), Parent = page }, { Ui.list(Enum.FillDirection.Horizontal, 0, Enum.HorizontalAlignment.Center) })
+local money = Ui.text(page, "", 16, { Position = UDim2.fromOffset(780, 10), Size = UDim2.fromOffset(160, 20), TextXAlignment = X.Right, TextColor3 = C.Accent, FontFace = Ui.Head })
+local rank = Ui.text(page, "", 14, { Position = UDim2.fromOffset(950, 4), Size = UDim2.fromOffset(230, 18), TextXAlignment = X.Right, FontFace = Ui.Head })
+local rankBar = Ui.new("Frame", { Size = UDim2.fromOffset(150, 2), AnchorPoint = V2(1, 0), Position = UDim2.fromOffset(1180, 30), BackgroundColor3 = C.Line, Parent = page })
+local rankFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Accent, Parent = rankBar })
+local title = Ui.text(page, "", 38, { Position = UDim2.fromOffset(0, 52), FontFace = Ui.Head })
+local sub = Ui.text(page, "", 14, { Position = UDim2.fromOffset(2, 98), TextColor3 = C.Sub })
+local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(1180, 456), Position = UDim2.fromOffset(0, 124), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.Line, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 8), Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }) })
 
 local function deploy()
-	if gui.Enabled and os.clock() >= readyAt and battle:GetAttribute("Phase") == "Live" then
-		combat:FireServer("Deploy")
+	if gui.Enabled and battle:GetAttribute("Phase") == "Live" then
+		Down.redeploy()
 	end
 end
 local go = Ui.button(page, "DEPLOY", UDim2.fromOffset(260, 54), true, deploy)
-go.Position, go.TextSize = UDim2.fromOffset(920, 594), 24
+go.Position, go.TextSize, go.TextColor3 = UDim2.fromOffset(920, 594), 22, C.Text
 UserInputService.InputBegan:Connect(function(input, taken)
 	if not taken and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
 		deploy()
@@ -57,12 +64,12 @@ local function section(text: string)
 end
 local function grid(w: number, h: number): Frame
 	order += 1
-	return Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(916, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order, Parent = body }, { Ui.new("UIGridLayout", { CellSize = UDim2.fromOffset(w, h), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	return Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(1164, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order, Parent = body }, { Ui.new("UIGridLayout", { CellSize = UDim2.fromOffset(w, h), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
 end
 local cardN = 0
 local function card(parent: Instance, lit: boolean?): Frame
 	cardN += 1
-	return Ui.new("Frame", { BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, LayoutOrder = cardN, Parent = parent }, { Ui.stroke(if lit then C.Accent else C.Line) })
+	return Ui.new("Frame", { BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, LayoutOrder = cardN, Parent = parent }, { Ui.stroke(if lit then Ui.team(World.side()) else C.Line) })
 end
 local function put(c: Frame, text: string, size: number, x: number, y: number, props: { [string]: any }?): TextLabel
 	local label = Ui.text(c, text, size, { Position = UDim2.fromOffset(x, y), Size = UDim2.new(1, -x - 10, 0, size + 4) })
@@ -76,32 +83,6 @@ local function footer(c: Frame, text: string, strong: boolean, onClick: () -> ()
 end
 local function status(c: Frame, text: string, color: Color3?)
 	put(c, text, 15, 12, 0, { Position = UDim2.new(0, 12, 1, -36), TextColor3 = color or C.Sub })
-end
-
-local function preview(parent: Instance, weaponId: string, skinId: string, size: UDim2, pos: UDim2)
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local guns = assets and assets:FindFirstChild("Guns")
-	local source = guns and guns:FindFirstChild(weaponId)
-	if not (source and source:IsA("Model")) then
-		return
-	end
-	local vf = Ui.new("ViewportFrame", { Size = size, Position = pos, BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 146), LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(-1, -1.4, -0.4), Parent = parent })
-	local model = source:Clone()
-	model:PivotTo(CFrame.identity)
-	local skin = Config.Skins[skinId]
-	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") and skin and skin.Price ~= 0 then
-			p.Color = p.Color:Lerp(skin.Tint, 0.55)
-		end
-	end
-	model.Parent = vf
-	local cf, box = model:GetBoundingBox()
-	local long = math.max(box.X, box.Y, box.Z)
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 24
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(long * 1.55, long * 0.22, -long * 0.3), cf.Position)
-	cam.Parent = vf
-	vf.CurrentCamera = cam
 end
 
 -- The fighter in your army's uniform, seen from the waist up.
@@ -163,36 +144,93 @@ end
 ----------------------------------------------------------------------------------------------------
 local pages: { [string]: () -> () } = {}
 
-function pages.DEPLOY()
-	local side = Config.Teams[World.side()]
-	local mode = Config.Modes[(battle:GetAttribute("Mode") or "Frontline") :: string]
-	section(mode.Name)
-	local g = grid(176, 74)
-	for i, s in Config.Sectors do
-		local active = battle:GetAttribute("Live" .. i) == true
-		local holder = battle:GetAttribute("Owner" .. i)
-		local c = card(g, active)
-		put(c, s.Name, 15, 10, 12, { FontFace = Ui.Head })
-		put(c, if active then "FIGHTING NOW" elseif holder and holder ~= "" then Config.Teams[holder :: string].Name else "", 13, 10, 40, { TextColor3 = if active then C.Accent elseif holder and holder ~= "" then Config.Teams[holder :: string].Color else C.Sub })
+-- The deployment page is built once and kept: a live map in the middle, your fighter on the left and
+-- the points on the right.
+local pane = Ui.new("Frame", { Size = body.Size, Position = body.Position, BackgroundTransparency = 1, Visible = false, Parent = page })
+local kitCard = Ui.new("Frame", { Size = UDim2.fromOffset(240, 456), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, Parent = pane }, { Ui.stroke(C.Line) })
+local map = Chart.new(pane, V2(670, 447), 0.4653, false)
+map.Frame.Position = UDim2.fromOffset(254, 0)
+local spots: { [number]: TextButton } = {} -- 0 the rear, 1..5 the sectors
+local ring = Ui.new("Frame", { Size = UDim2.fromOffset(40, 40), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 6, Parent = map.Frame }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Text, 2) })
+for i = 0, #Config.Sectors do
+	local s = Config.Sectors[i]
+	local b = Ui.new("TextButton", { Size = UDim2.fromOffset(44, 44), AnchorPoint = V2(0.5, 0.5), ZIndex = 7, Parent = map.Frame })
+	if s then
+		b.Position = UDim2.fromOffset((s.X + Config.World.HalfX) * map.Scale, (s.Z + Config.World.HalfZ) * map.Scale)
+	else
+		Ui.new("Frame", { Name = "Base", Size = UDim2.fromOffset(16, 16), AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = b }, { Ui.stroke(C.Text, 1) })
+		Ui.text(b, "REAR", 12, { Position = UDim2.fromOffset(0, 32), TextXAlignment = X.Center, TextStrokeTransparency = 0.3 })
 	end
-	section("YOUR ORDERS")
-	order += 1
-	Ui.text(body, "You fight for the " .. side.Name .. (if World.side() == "Red" then ", in green, against the army in white" else ", in white, against the army in green") .. ". Teammates have a diamond over their heads. Stand in a marked sector with more soldiers than the enemy to take it. " .. mode.Text, 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 66), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
-	section("CONTROLS")
-	order += 1
-	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers\nE  revive, resupply at a crate, or drive a tank      T  drone, artillery or rocket, whichever your fighter carries", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 64), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
-	section("YOUR FIGHTER")
-	local kitRow = grid(452, 120)
-	local c = card(kitRow)
-	preview(c, state.Primary, state.Skin, UDim2.fromOffset(240, 110), UDim2.fromOffset(200, 5))
-	put(c, Config.Weapons[state.Primary].Class, 20, 14, 14, { FontFace = Ui.Head })
-	put(c, Config.Weapons[state.Primary].Name, 14, 14, 42, { TextColor3 = C.Sub })
+	b.Activated:Connect(function()
+		if i == 0 or battle:GetAttribute("Owner" .. i) == World.side() then
+			Down.Where = i
+			World.sound("Click")
+		end
+	end)
+	spots[i] = b
+end
+local points = Ui.new("Frame", { Size = UDim2.fromOffset(240, 456), Position = UDim2.fromOffset(938, 0), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, Parent = pane }, { Ui.stroke(C.Line) })
+Ui.text(points, "THE POINTS", 15, { Position = UDim2.fromOffset(12, 10), FontFace = Ui.Head })
+local holding: { { Sign: Ui.Sign, Text: TextLabel } } = {}
+for i, s in Config.Sectors do
+	local y = 26 + i * 44
+	local sign = Ui.sign(points, Ui.letter(i), 26)
+	sign.Frame.Position = UDim2.fromOffset(26, y)
+	Ui.text(points, s.Name, 15, { Position = UDim2.fromOffset(50, y - 18), FontFace = Ui.Head })
+	holding[i] = { Sign = sign, Text = Ui.text(points, "", 12, { Position = UDim2.fromOffset(50, y + 2), TextColor3 = C.Sub }) }
+end
+local rulesText = Ui.text(points, "", 13, { Position = UDim2.fromOffset(12, 286), Size = UDim2.new(1, -24, 0, 160), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+local where = Ui.text(page, "", 24, { Position = UDim2.fromOffset(268, 606), Size = UDim2.fromOffset(560, 30), FontFace = Ui.Head })
+local whereSub = Ui.text(page, "DEPLOYING AT", 12, { Position = UDim2.fromOffset(268, 590), Size = UDim2.fromOffset(560, 16), TextColor3 = C.Sub })
+local whereEdge = Ui.new("Frame", { Size = UDim2.fromOffset(2, 48), Position = UDim2.fromOffset(256, 590), Parent = page })
+
+local function updateMap()
+	local side = World.side()
+	if Down.Where > 0 and battle:GetAttribute("Owner" .. Down.Where) ~= side then
+		Down.Where = 0 -- it fell while you were choosing
+	end
+	Chart.update(map)
+	-- the rear: behind the front, or behind your headquarters when every point is open
+	local front = if battle:GetAttribute("Mode") == "Points" then (if side == "Red" then 1 else #Config.Sectors) else (battle:GetAttribute("Active") or 3) :: number
+	local x = math.clamp(Config.Sectors[front].X + (if side == "Red" then -160 else 160), -Config.World.HalfX + 30, Config.World.HalfX - 30)
+	spots[0].Position = UDim2.fromOffset((x + Config.World.HalfX) * map.Scale, (Config.Sectors[front].Z + Config.World.HalfZ) * map.Scale);
+	(spots[0]:FindFirstChild("Base") :: Frame).BackgroundColor3 = Ui.team(side)
+	ring.Position = spots[Down.Where].Position
+	for i, h in holding do
+		local owner, hot = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Hot" .. i) == true
+		Ui.paint(h.Sign, owner, hot)
+		h.Text.Text = if hot then "UNDER ATTACK" elseif owner == side then "YOURS, YOU CAN DEPLOY HERE" elseif owner and owner ~= "" then "HELD BY THE ENEMY" else "NOBODY HOLDS IT"
+		h.Text.TextColor3 = if hot then C.Bad elseif owner == side then C.Good else C.Sub
+	end
+	where.Text = if Down.Where == 0 then "THE REAR" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
+	whereEdge.BackgroundColor3 = Ui.team(side)
+end
+
+function pages.DEPLOYMENT()
+	local mode = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string]
+	rulesText.Text = mode.Name .. "\n\n" .. mode.Text
+	for _, child in kitCard:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local fighter = Config.Fighters[state.Primary]
+	put(kitCard, string.upper(Config.Weapons[state.Primary].Class), 20, 12, 8, { FontFace = Ui.Head })
+	put(kitCard, Config.Weapons[state.Primary].Name, 13, 12, 34, { TextColor3 = C.Sub })
+	Ui.gun(kitCard, state.Primary, state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
+	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags, fighter.Bandages) .. (if fighter.Gadget then "\n" .. Config.Gadgets[fighter.Gadget].Name .. " " .. Config.Gadgets[fighter.Gadget].Count else ""), 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
+	Ui.button(kitCard, "CHANGE FIGHTER", UDim2.new(1, -24, 0, 30), false, function()
+		Menu.go("FIGHTERS")
+	end).Position = UDim2.fromOffset(12, 180)
+	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
+	put(kitCard, "Shift  sprint          C  crouch\nR  reload              Q  switch gun\nG  grenade          H  bandage\nM  map                Tab  soldiers\nE  revive, resupply, enter a tank\nT  your fighter's gadget", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 110), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 end
 
 local function skinCard(parent: Instance, id: string)
 	local skin = Config.Skins[id]
 	local c = card(parent, state.Skin == id)
-	preview(c, state.Primary, id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
+	Ui.gun(c, state.Primary, id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
 	put(c, skin.Name, 15, 12, 92, { FontFace = Ui.Head })
 	if state.Skin == id then
 		status(c, "In use", C.Accent)
@@ -214,7 +252,7 @@ end
 function pages.FIGHTERS()
 	local level = Rules.level(state.Xp)
 	section("CHOOSE YOUR FIGHTER FOR THE NEXT DEPLOYMENT")
-	local g = grid(452, 206)
+	local g = grid(574, 206)
 	for _, id in Config.PrimaryOrder do
 		local w, f = Config.Weapons[id], Config.Fighters[id]
 		local open = level >= w.Level
@@ -222,8 +260,8 @@ function pages.FIGHTERS()
 		portrait(c, id)
 		put(c, string.upper(w.Class), 20, 140, 10, { FontFace = Ui.Head })
 		put(c, f.Text, 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
-		preview(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(170, 62), UDim2.fromOffset(136, 88))
-		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. (if f.Gadget then "\n" .. Config.Gadgets[f.Gadget].Name else ""), 13, 318, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
+		Ui.gun(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(260, 66), UDim2.fromOffset(136, 86))
+		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. (if f.Gadget then "\n" .. Config.Gadgets[f.Gadget].Name else ""), 13, 430, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
 		if state.Primary == id then
 			status(c, "Selected", C.Accent)
 		elseif open then
@@ -301,7 +339,7 @@ function pages.STORE()
 	end
 end
 
-function pages.ASSIGNMENTS()
+function pages.REWARDS()
 	section("TODAY'S ASSIGNMENTS")
 	local g = grid(300, 116)
 	for i, q in state.Quests.List do
@@ -382,16 +420,19 @@ function pages.CAMPAIGN()
 end
 
 ----------------------------------------------------------------------------------------------------
-local TABS = { "DEPLOY", "FIGHTERS", "STORE", "ASSIGNMENTS", "CAMPAIGN" }
+local TABS = { "DEPLOYMENT", "FIGHTERS", "STORE", "REWARDS", "CAMPAIGN" }
 local render: () -> ()
 local tabs: { [string]: TextButton } = {}
+function Menu.go(name: string)
+	tab = name
+	body.CanvasPosition = Vector2.zero
+	World.sound("Click")
+	render()
+end
 for i, name in TABS do
-	local b = Ui.new("TextButton", { Text = name, TextSize = 20, FontFace = Ui.Head, TextXAlignment = X.Left, Size = UDim2.fromOffset(190, 34), LayoutOrder = i, Parent = nav })
+	local b = Ui.new("TextButton", { Text = name, TextSize = 14, FontFace = Ui.Head, Size = UDim2.fromOffset(108, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
 	b.Activated:Connect(function()
-		tab = name
-		body.CanvasPosition = Vector2.zero
-		World.sound("Click")
-		render()
+		Menu.go(name)
 	end)
 	tabs[name] = b
 end
@@ -408,11 +449,18 @@ render = function()
 	end
 	order, cardN = 0, 0
 	for name, b in tabs do
-		b.TextColor3 = if name == tab then C.Accent else C.Sub
-		b.Text = if name == "ASSIGNMENTS" and toCollect() then name .. "  •" else name
+		local line = b:FindFirstChild("Line") :: Frame
+		line.Visible, line.BackgroundColor3 = name == tab, Ui.team(World.side())
+		b.TextColor3 = if name == tab then C.Text elseif name == "STORE" or name == "REWARDS" then C.Accent else C.Sub
+		b.Text = if name == "REWARDS" and toCollect() then name .. "  •" else name
 	end
 	local level, into, need = Rules.level(state.Xp)
-	money.Text = ("%s     Level %d   %d / %d     %s pay%s"):format(me.DisplayName, level, into, need, Ui.comma(state.Coins), if state.Saved then "" else "     NOT SAVING")
+	money.Text = Ui.comma(state.Coins) .. " PAY"
+	rank.Text = ("%s     LV %d     %d / %d"):format(me.DisplayName, level, into, need) .. (if state.Saved then "" else "     NOT SAVING")
+	rankFill.Size = UDim2.fromScale(into / need, 1)
+	title.Text = tab
+	pane.Visible, body.Visible = tab == "DEPLOYMENT", tab ~= "DEPLOYMENT"
+	where.Visible, whereSub.Visible, whereEdge.Visible = pane.Visible, pane.Visible, pane.Visible
 	pages[tab]()
 	task.defer(function()
 		body.CanvasPosition = scroll
@@ -424,7 +472,7 @@ end
 	render()
 end)
 battle.AttributeChanged:Connect(function(name)
-	if tab == "DEPLOY" and not name:find("^Progress") and not name:find("^Score") then
+	if tab == "DEPLOYMENT" and name == "Mode" then
 		render()
 	end
 end)
@@ -437,12 +485,6 @@ local function open()
 	gui.Enabled = true
 	render()
 end
-function Menu.down(info: any)
-	readyAt = os.clock() + info.Wait
-	sub.Text = if info.By then "Killed by " .. info.By else "Killed in action"
-	sub.Text ..= ".  A teammate can still revive you"
-end
-
 local fallen: BasePart? = nil
 local lastAlive = -10
 RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, function()
@@ -453,13 +495,15 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 	if Gun.Alive then
 		lastAlive = os.clock()
 		gui.Enabled = false
-		sub.Text = ""
+		Down.hide()
 		local c = me.Character
 		fallen = c and c:FindFirstChild("UpperTorso") :: BasePart?
 		return
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
-	if os.clock() - lastAlive > 3.2 then
+	local live = battle:GetAttribute("Phase") == "Live"
+	Down.update(if fallen and fallen.Parent then fallen.Position else nil, live)
+	if not Down.Open and os.clock() - lastAlive > 1 then
 		open()
 	end
 	if not gui.Enabled and fallen and fallen.Parent then -- the last seconds: looking at where you fell
@@ -472,9 +516,13 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 		cam.FieldOfView = 55
 		cam.CFrame = CFrame.lookAt(at + Vector3.new(math.cos(a) * 150, 46, math.sin(a) * 150), at)
 	end
-	local wait = math.ceil(readyAt - os.clock())
-	local live = battle:GetAttribute("Phase") == "Live"
-	go.Text = if not live then "NEXT BATTLE " .. Hud.clock() elseif wait > 0 then "REINFORCING " .. wait else "DEPLOY"
+	if gui.Enabled and pane.Visible then
+		updateMap()
+	end
+	sub.Text = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string].Name .. "     " .. Hud.clock() .. (if battle:GetAttribute("Mode") == "Points" then ("     FEDERATION %d     COALITION %d TICKETS"):format((battle:GetAttribute("ScoreRed") or 0) :: number, (battle:GetAttribute("ScoreBlue") or 0) :: number) else "")
+	go.BackgroundColor3, (go:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = Ui.team(World.side()), Ui.team(World.side())
+	local wait = math.ceil(Down.ReadyAt - os.clock())
+	go.Text = if not live then "NEXT BATTLE " .. Hud.clock() elseif wait > 0 then "DEPLOY IN " .. wait else "DEPLOY"
 end)
 
 return Menu

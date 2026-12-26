@@ -1,23 +1,34 @@
 --!strict
--- UI kit: a plain, dark, field-manual look. One accent colour, square corners, condensed type.
+-- UI kit: near-black panels, thin lines, condensed capitals. Your army's colour marks what is selected,
+-- gold marks pay.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local Config = require(ReplicatedStorage.War.Config)
 local rgb = Color3.fromRGB
 
 local Ui = {}
 
 Ui.C = {
-	Ink = rgb(12, 13, 13),
-	Panel = rgb(24, 26, 25),
-	Line = rgb(74, 78, 74),
-	Text = rgb(222, 222, 212),
-	Sub = rgb(150, 154, 146),
-	Accent = rgb(196, 164, 98),
-	Bad = rgb(176, 72, 58),
-	Good = rgb(132, 156, 104),
+	Ink = rgb(9, 10, 12),
+	Panel = rgb(20, 22, 27),
+	Line = rgb(58, 62, 70),
+	Text = rgb(236, 236, 230),
+	Sub = rgb(150, 154, 160),
+	Accent = rgb(214, 176, 92),
+	Bad = rgb(206, 70, 58),
+	Good = rgb(116, 196, 112),
 }
-Ui.Head = Font.fromEnum(Enum.Font.RobotoCondensed)
+Ui.Head = Font.fromEnum(Enum.Font.Oswald)
 Ui.Head.Weight = Enum.FontWeight.Bold
 Ui.Body = Font.fromEnum(Enum.Font.RobotoCondensed)
+
+function Ui.team(team: any): Color3
+	local t = Config.Teams[team or ""]
+	return if t then t.Color else Ui.C.Sub
+end
+function Ui.letter(sector: number): string
+	return string.char(64 + sector)
+end
 
 function Ui.new(class: string, props: { [string]: any }?, children: { Instance }?): any
 	local inst: any = Instance.new(class :: any)
@@ -107,6 +118,48 @@ function Ui.button(parent: Instance, text: string, size: UDim2, strong: boolean,
 	end)
 	b.Activated:Connect(onClick)
 	return b
+end
+
+-- A sector's sign: a diamond in its owner's colour with its letter.
+export type Sign = { Frame: Frame, Back: Frame, Letter: TextLabel }
+function Ui.sign(parent: Instance, letter: string, px: number): Sign
+	local frame = Ui.new("Frame", { Size = UDim2.fromOffset(px, px), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Parent = parent })
+	local back = Ui.new("Frame", { Size = UDim2.fromScale(0.72, 0.72), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Rotation = 45, Parent = frame }, { Ui.stroke(Ui.C.Text, 1) })
+	local label = Ui.text(frame, letter, px * 0.58 // 1, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head, ZIndex = 2 })
+	return { Frame = frame, Back = back, Letter = label }
+end
+function Ui.paint(sign: Sign, owner: any, hot: boolean?)
+	local held = Config.Teams[owner or ""] ~= nil
+	local blink = hot and os.clock() % 0.7 < 0.35 -- under attack
+	sign.Back.BackgroundColor3 = if held and not blink then Ui.team(owner) else Ui.C.Ink
+end
+
+-- A gun seen from its left side.
+function Ui.gun(parent: Instance, weaponId: string, skinId: string, size: UDim2, pos: UDim2): ViewportFrame?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local guns = assets and assets:FindFirstChild("Guns")
+	local source = guns and guns:FindFirstChild(weaponId)
+	if not (source and source:IsA("Model")) then
+		return nil
+	end
+	local vf = Ui.new("ViewportFrame", { Size = size, Position = pos, BackgroundTransparency = 1, Ambient = rgb(150, 150, 146), LightColor = rgb(255, 246, 230), LightDirection = Vector3.new(-1, -1.4, -0.4), Parent = parent })
+	local model = source:Clone()
+	model:PivotTo(CFrame.identity)
+	local skin = Config.Skins[skinId]
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and skin and skin.Price ~= 0 then
+			p.Color = p.Color:Lerp(skin.Tint, 0.55)
+		end
+	end
+	model.Parent = vf
+	local cf, box = model:GetBoundingBox()
+	local long = math.max(box.X, box.Y, box.Z)
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 24
+	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(long * 1.55, long * 0.22, -long * 0.3), cf.Position)
+	cam.Parent = vf
+	vf.CurrentCamera = cam
+	return vf
 end
 
 function Ui.comma(n: number): string

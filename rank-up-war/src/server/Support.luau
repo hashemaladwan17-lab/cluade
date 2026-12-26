@@ -102,14 +102,22 @@ end
 
 local saver: { [Unit]: Unit } = setmetatable({}, { __mode = "k" }) :: any -- one bot per body
 
+-- A player who called for a medic is worth a longer run.
+function Support.call(unit: Unit)
+	if not unit.Alive and os.clock() < unit.DownUntil and not unit.Model:GetAttribute("Calling") then
+		unit.Model:SetAttribute("Calling", true)
+		tell(unit.Team, unit.Name .. " is down and calling for a medic")
+	end
+end
+
 -- The nearest player this bot could reach in time to help.
 function Support.fallen(bot: Unit): Unit?
-	local best, bestAt = nil, 90
+	local best, bestAt = nil, math.huge
 	for _, u in Soldiers.Units do
 		local other = saver[u]
 		if u.Player and not u.Alive and (other == nil or other == bot or not other.Alive) and u.Team == bot.Team and os.clock() < u.DownUntil - 3 then
 			local d = (torsoOf(u).Position - bot.Root.Position).Magnitude
-			if d < bestAt then
+			if d < bestAt and d < (if u.Model:GetAttribute("Calling") then 260 else 90) then
 				best, bestAt = u, d
 			end
 		end

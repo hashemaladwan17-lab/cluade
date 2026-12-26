@@ -1,8 +1,9 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Deploy" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankLeave"
+--  Combat (client -> server): "Deploy" (where: 0 the rear, 1..5 a sector) | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Crouch" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankLeave"
 --  Action (client -> server): menu requests, see Progress
 --  Fx     (server -> client): one-off events (kill feed, explosions, pay...)
+--  Mates  (server -> client, unreliable): where your own army is, as pairs of int16 studs
 --  Shot   (server -> client, unreliable): other soldiers' rounds
 --  State  (server -> client): the player's own saved data, for menus
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,9 +24,11 @@ local Net = {
 	Action = remote("Action", "RemoteEvent") :: RemoteEvent,
 	Fx = remote("Fx", "RemoteEvent") :: RemoteEvent,
 	State = remote("State", "RemoteEvent") :: RemoteEvent,
+	Mates = remote("Mates", "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	Shot = remote("Shot", "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	-- Live battle state as attributes: Mode, Phase, EndsAt, Active, Winner, ScoreRed/Blue,
-	-- and per sector Live1..5, Progress1..5, Owner1..5
+	-- Opens (when capturing starts), and per sector Live, Progress, Owner, Push (men ahead: - Red, + Blue),
+	-- Hot (enemies of its owner are on it) and Y (ground height), each followed by 1..5
 	Battle = Instance.new("Folder"),
 }
 Net.Battle.Name = "Battle"
