@@ -40,12 +40,20 @@ Config.Match = {
 	Length = 1200,
 	Intermission = 15,
 	TeamSize = 12, -- bots fill each side up to this
-	CaptureTime = 90, -- one soldier alone; more are faster, up to 3x
-	Regroup = 30, -- seconds after a sector falls before the next can start to change hands
+	-- CaptureTime (one soldier alone; more are faster, up to 3x) and Regroup (seconds before the next
+	-- sector can start to change hands) are per mode, below
 	CaptureRadius = 46,
 	RespawnTime = 8,
 	SpawnProtection = 4,
 }
+
+-- Battles take turns through these.
+Config.ModeOrder = { "Frontline", "Points", "Random" }
+Config.Modes = {
+	Frontline = { Name = "FRONTLINE", Goal = 0, CaptureTime = 90, Regroup = 30, Text = "One sector is fought over at a time. Take it and the front moves toward the enemy headquarters. Take the last one and the battle is won." },
+	Points = { Name = "CAPTURE THE POINTS", Goal = 200, CaptureTime = 45, Regroup = 0, Text = "Three sectors are open at once. Every sector your army holds earns a point every three seconds. The first army to 200 wins." },
+	Random = { Name = "RANDOM POINT", Goal = 4, CaptureTime = 45, Regroup = 15, Text = "One sector at a time, and nobody knows which is next. The first army to secure four wins." },
+} :: { [string]: { Name: string, Goal: number, CaptureTime: number, Regroup: number, Text: string } }
 
 Config.Teams = {
 	Red = { Name = "FEDERATION", Color = rgb(214, 70, 56), Cloth = rgb(74, 80, 60), Gear = "B" },

@@ -165,10 +165,11 @@ local pages: { [string]: () -> () } = {}
 
 function pages.DEPLOY()
 	local side = Config.Teams[World.side()]
-	section("THE FRONT")
+	local mode = Config.Modes[(battle:GetAttribute("Mode") or "Frontline") :: string]
+	section(mode.Name)
 	local g = grid(176, 74)
 	for i, s in Config.Sectors do
-		local active = battle:GetAttribute("Active") == i
+		local active = battle:GetAttribute("Live" .. i) == true
 		local holder = battle:GetAttribute("Owner" .. i)
 		local c = card(g, active)
 		put(c, s.Name, 15, 10, 12, { FontFace = Ui.Head })
@@ -176,7 +177,7 @@ function pages.DEPLOY()
 	end
 	section("YOUR ORDERS")
 	order += 1
-	Ui.text(body, "You fight for the " .. side.Name .. (if World.side() == "Red" then ", in green, against the army in white" else ", in white, against the army in green") .. ". Teammates have a diamond over their heads. Take the sector marked in amber and hold it with more soldiers than the enemy. Each sector you take moves the front toward their headquarters. Take the last one and the battle is won.", 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 66), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	Ui.text(body, "You fight for the " .. side.Name .. (if World.side() == "Red" then ", in green, against the army in white" else ", in white, against the army in green") .. ". Teammates have a diamond over their heads. Stand in a marked sector with more soldiers than the enemy to take it. " .. mode.Text, 16, { LayoutOrder = order, Size = UDim2.fromOffset(860, 66), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	section("CONTROLS")
 	order += 1
 	Ui.text(body, "Left mouse  fire      Right mouse  aim      R  reload      Q  switch weapon      Shift  sprint\nC  crouch      G  grenade      H  bandage, or treat a teammate as a medic      Tab  soldiers\nE  revive, resupply at a crate, or drive a tank      T  drone, artillery or rocket, whichever your fighter carries", 15, { LayoutOrder = order, Size = UDim2.fromOffset(860, 64), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
@@ -423,7 +424,7 @@ end
 	render()
 end)
 battle.AttributeChanged:Connect(function(name)
-	if tab == "DEPLOY" and name ~= "Progress" then
+	if tab == "DEPLOY" and not name:find("^Progress") and not name:find("^Score") then
 		render()
 	end
 end)

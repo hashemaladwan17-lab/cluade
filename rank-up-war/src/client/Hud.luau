@@ -84,9 +84,13 @@ local breathBar = Ui.new("Frame", { Size = UDim2.fromOffset(140, 2), Position = 
 ----------------------------------------------------------------------------------------------------
 -- Objective marker, friendly names, hit tick
 ----------------------------------------------------------------------------------------------------
-local goal = Ui.new("Frame", { Size = UDim2.fromOffset(120, 40), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Parent = field2d })
-Ui.new("Frame", { Size = UDim2.fromOffset(8, 8), Rotation = 45, AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), BackgroundTransparency = 1, Parent = goal }, { Ui.stroke(C.Accent, 1.5) })
-local goalText = Ui.text(goal, "", 13, { Position = UDim2.fromOffset(0, 16), TextXAlignment = X.Center, TextColor3 = C.Accent })
+local goals: { { Frame: Frame, Text: TextLabel, Stroke: UIStroke } } = {} -- one per sector
+for i = 1, #Config.Sectors do
+	local frame = Ui.new("Frame", { Size = UDim2.fromOffset(120, 40), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = field2d })
+	local line = Ui.stroke(C.Accent, 1.5)
+	Ui.new("Frame", { Size = UDim2.fromOffset(8, 8), Rotation = 45, AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), BackgroundTransparency = 1, Parent = frame }, { line })
+	goals[i] = { Frame = frame, Text = Ui.text(frame, "", 13, { Position = UDim2.fromOffset(0, 16), TextXAlignment = X.Center, TextColor3 = C.Accent }), Stroke = line }
+end
 local friend = Ui.text(field2d, "", 14, { Size = UDim2.fromOffset(200, 18), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), TextXAlignment = X.Center, TextColor3 = Color3.fromRGB(150, 176, 196) })
 local tick = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Rotation = 45, Visible = false, Parent = field2d })
 for _, p in { { 0.5, 0, 0 }, { 0.5, 1, 1 }, { 0, 0.5, 2 }, { 1, 0.5, 3 } } do
@@ -221,16 +225,30 @@ function Hud.sectorPoint(i: number): Vector3
 	local focus = workspace:FindFirstChild("Focus") :: BasePart?
 	return Vector3.new(s.X, if focus then focus.Position.Y - 25 else 30, s.Z)
 end
+-- The sector to show: the one being fought over, or with several open, the nearest.
+function Hud.active(): number
+	local best, bestAt = (battle:GetAttribute("Active") or 3) :: number, math.huge
+	if battle:GetAttribute("Mode") == "Points" and Gun.Alive then
+		local eye = World.eye()
+		for i in Config.Sectors do
+			local d = (Hud.sectorPoint(i) - eye).Magnitude
+			if battle:GetAttribute("Live" .. i) and d < bestAt then
+				best, bestAt = i, d
+			end
+		end
+	end
+	return best
+end
 function Hud.clock(): string
 	local left = math.max(0, ((battle:GetAttribute("EndsAt") or 0) :: number) - workspace:GetServerTimeNow())
 	return ("%d:%02d"):format(left // 60, left % 60)
 end
 function Hud.pipColors(list: { Frame })
-	local active = battle:GetAttribute("Active")
 	for i, p in list do
+		local on = battle:GetAttribute("Live" .. i)
 		p.BackgroundColor3 = teamColor(battle:GetAttribute("Owner" .. i))
-		p.BackgroundTransparency = if i == active then 0 else 0.5
-		p.Size = UDim2.fromOffset(p.Size.X.Offset, if i == active then 6 else 3)
+		p.BackgroundTransparency = if on then 0 else 0.5
+		p.Size = UDim2.fromOffset(p.Size.X.Offset, if on then 6 else 3)
 	end
 end
 
@@ -263,23 +281,31 @@ RunService.RenderStepped:Connect(function(dt)
 		m.Label.Position = UDim2.new(0.5, x, 0, 0)
 		m.Label.TextTransparency = math.clamp(math.abs(x) / 210, 0, 1)
 	end
-	local active = (battle:GetAttribute("Active") or 3) :: number
+	local active = Hud.active()
 	local at = Hud.sectorPoint(active)
 	local to = at - cam.CFrame.Position
 	goalMark.Position = UDim2.new(0.5, math.clamp(offset(math.deg(math.atan2(to.X, -to.Z)) % 360), -208, 208), 1, 0)
 	Hud.pipColors(pips)
 	sectorName.Text = Config.Sectors[active].Name
-	clock.Text = Hud.clock()
+	local ours, theirs = World.side(), if World.side() == "Red" then "Blue" else "Red"
+	local goalScore = Config.Modes[(battle:GetAttribute("Mode") or "Frontline") :: string].Goal
+	clock.Text = if goalScore > 0 then ("US %d     %s     THEM %d"):format((battle:GetAttribute("Score" .. ours) or 0) :: number, Hud.clock(), (battle:GetAttribute("Score" .. theirs) or 0) :: number) else Hud.clock()
 	local side = if World.side() == "Red" then -1 else 1
-	local p = ((battle:GetAttribute("Progress") or 0) :: number) * side
+	local p = ((battle:GetAttribute("Progress" .. active) or 0) :: number) * side
 	fill.Size = UDim2.fromScale((p + 1) / 2, 1)
 	fill.BackgroundColor3 = if p >= 0 then teamColor(World.side()) else teamColor(if World.side() == "Red" then "Blue" else "Red")
 
-	local flat = (to * Vector3.new(1, 0, 1)).Magnitude
-	local screen, on = cam:WorldToViewportPoint(at)
-	goal.Visible = on and flat > Config.Match.CaptureRadius and not Gun.Scoped and Gun.Aim < 0.5
-	goal.Position = UDim2.fromOffset(screen.X, screen.Y)
-	goalText.Text = math.floor(flat * 0.28) .. " m"
+	for i, g in goals do
+		local spot = Hud.sectorPoint(i)
+		local flat = ((spot - cam.CFrame.Position) * Vector3.new(1, 0, 1)).Magnitude
+		local screen, on = cam:WorldToViewportPoint(spot)
+		g.Frame.Visible = on and battle:GetAttribute("Live" .. i) == true and flat > Config.Match.CaptureRadius and not Gun.Scoped and Gun.Aim < 0.5
+		g.Frame.Position = UDim2.fromOffset(screen.X, screen.Y)
+		g.Text.Text = math.floor(flat * 0.28) .. " m"
+		local holder = battle:GetAttribute("Owner" .. i)
+		local color = if goalScore > 0 and holder and holder ~= "" then teamColor(holder) else C.Accent
+		g.Text.TextColor3, g.Stroke.Color = color, color
+	end
 
 	-- a diamond in your own colour over every teammate, nothing over an enemy; the name when you look at them
 	local nameText = ""

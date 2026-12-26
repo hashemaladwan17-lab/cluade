@@ -50,7 +50,7 @@ eq(Rules.pickTeam(1, 1, 50, 10), "Blue", "losing side")
 
 -- front line
 local p = 0
-for _ = 1, 4 * Config.Match.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.Match.CaptureTime) end
+for _ = 1, 4 * Config.Modes.Frontline.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.Modes.Frontline.CaptureTime) end
 eq(p, 1, "one soldier takes a neutral sector within CaptureTime")
 eq(Rules.capture(0.5, 3, 3, 1, 25), 0.5, "even numbers hold")
 eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 3, 1, 25), "crowds cap at three")
@@ -86,6 +86,9 @@ for _, target in { v3(100, 5, -200), v3(-150, 2, 80), v3(0, 10, 300) } do
 end
 ok(Config.Tank.Hurt.Rocket * 2 < Config.Tank.Health and Config.Tank.Hurt.Rocket * 3 >= Config.Tank.Health, "a tank takes three rockets from the front")
 
+for _, id in Config.ModeOrder do
+	ok(Config.Modes[id].CaptureTime > 0 and Config.Modes[id].Text, id .. " is a complete mode")
+end
 for id, f in Config.Fighters do
 	ok(not f.Gadget or Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
 end

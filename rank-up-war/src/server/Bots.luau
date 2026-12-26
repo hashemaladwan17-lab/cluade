@@ -12,7 +12,7 @@ local Tanks = require(script.Parent.Tanks)
 
 type Unit = Soldiers.Unit
 
-local Bots = { objective = Vector3.zero }
+local Bots = { goals = { Vector3.zero } } -- every sector being fought over
 
 local NAMES = { "Kovac", "Hale", "Orlov", "Mercer", "Dragan", "Pike", "Sorin", "Walsh", "Petrov", "Reyes", "Novak", "Briggs", "Stoica", "Tanner", "Milan", "Grant", "Vasil", "Cole", "Anton", "Decker", "Ilya", "Marsh", "Lazar", "Quinn" }
 local KIT = { "Rifle", "Rifle", "Rifle", "Smg", "Lmg", "Dmr", "Shotgun", "Sniper" }
@@ -56,7 +56,7 @@ end
 -- Somewhere to fight from, near the sector, on open ground or a floor.
 local function pickSpot(): Vector3?
 	local a, r = math.random() * math.pi * 2, 8 + math.random() * (Config.Match.CaptureRadius - 6)
-	local from = Bots.objective + Vector3.new(math.cos(a) * r, 80, math.sin(a) * r)
+	local from = Bots.goals[math.random(#Bots.goals)] + Vector3.new(math.cos(a) * r, 80, math.sin(a) * r)
 	local hit = workspace:Raycast(from, Vector3.new(0, -160, 0), Combat.Cover)
 	return if hit and hit.Normal.Y > 0.7 then hit.Position else nil
 end
@@ -148,8 +148,14 @@ function Bots.run(unit: Unit)
 				end
 			end
 			local going = goal
-			if going and not saving and (going - Bots.objective).Magnitude > Config.Match.CaptureRadius * 1.6 then
-				goal = nil -- the front has moved
+			if going and not saving then
+				local far = math.huge
+				for _, g in Bots.goals do
+					far = math.min(far, (going - g).Magnitude)
+				end
+				if far > Config.Match.CaptureRadius * 1.6 then
+					goal = nil -- the front has moved
+				end
 			end
 			task.wait(0.12)
 		end

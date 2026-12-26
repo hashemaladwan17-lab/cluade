@@ -24,7 +24,8 @@ local Net = {
 	Fx = remote("Fx", "RemoteEvent") :: RemoteEvent,
 	State = remote("State", "RemoteEvent") :: RemoteEvent,
 	Shot = remote("Shot", "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
-	-- Live battle state as attributes: Phase, EndsAt, Active, Progress, Owner1..5, Winner
+	-- Live battle state as attributes: Mode, Phase, EndsAt, Active, Winner, ScoreRed/Blue,
+	-- and per sector Live1..5, Progress1..5, Owner1..5
 	Battle = Instance.new("Folder"),
 }
 Net.Battle.Name = "Battle"

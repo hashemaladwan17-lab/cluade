@@ -64,7 +64,7 @@ function events.Pay(info)
 end
 function events.Sector(info)
 	local ours = info.Team == World.side()
-	Hud.headline(info.Name .. (if ours then " SECURED" else " LOST"), (if ours then "Advance on " else "Fall back to ") .. info.Next, 5)
+	Hud.headline(info.Name .. (if ours then " SECURED" else " LOST"), if not info.Next then "" elseif Config.Modes[(net:WaitForChild("Battle"):GetAttribute("Mode") or "Frontline") :: string].Goal > 0 then "Next: " .. info.Next else (if ours then "Advance on " else "Fall back to ") .. info.Next, 5)
 end
 function events.Result(info)
 	Hud.headline(if info.Draw then "CEASEFIRE" elseif info.Won then "BATTLE WON" else "BATTLE LOST", Ui.comma(info.Coins) .. " pay for the battle", 10)
