@@ -144,9 +144,12 @@ local function fighting(team: string): number
 	return n
 end
 
+local turn = math.random(0, 1)
 local function fillBots()
 	local now = os.clock()
-	for team, seats in botSeats do
+	turn = 1 - turn -- one body per tick, the armies taking turns: no hitch, and no head start
+	for _, team in { if turn == 0 then "Red" else "Blue" } do
+		local seats = botSeats[team]
 		local want = math.max(0, Config.Match.TeamSize - fighting(team))
 		for i = 1, Config.Match.TeamSize do
 			local seat = seats[i]
@@ -163,7 +166,7 @@ local function fillBots()
 				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, Bots.weapon(), spawnPoint(team))
 				seats[i] = unit
 				task.spawn(Bots.run, unit)
-				break -- one per side per tick: no frame gets twelve bodies, and no side gets a head start
+				return
 			end
 		end
 	end

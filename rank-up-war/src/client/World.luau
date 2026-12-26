@@ -105,6 +105,9 @@ end
 
 function World.flash(at: Vector3, dir: Vector3, near: boolean)
 	burst(at, dir, 3, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 214, 150), Color3.fromRGB(255, 150, 70)), Size = grow(if near then 0.35 else 0.9, if near then 0.7 else 1.6), Transparency = fade(0.2), Lifetime = NumberRange.new(0.03, 0.06), Speed = NumberRange.new(8, 16), LightEmission = 1, LightInfluence = 0 })
+	if (at - World.eye()).Magnitude > 160 then
+		return -- too far off to see smoke or lit walls, and a dozen rifles make a lot of both
+	end
 	burst(at, dir, 2, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 148, 142)), Size = grow(0.2, 1.5), Transparency = fade(0.8), Lifetime = NumberRange.new(0.4, 0.9), Speed = NumberRange.new(3, 8), Drag = 4, Acceleration = V(0, 1.5, 0) })
 	local p = spot(at, 0.05)
 	local light = Instance.new("PointLight")
@@ -116,7 +119,7 @@ local holes: { Part } = {}
 local function impact(hit: RaycastResult)
 	local soil = hit.Material == Enum.Material.Grass or hit.Material == Enum.Material.LeafyGrass or hit.Material == Enum.Material.Ground or hit.Material == Enum.Material.Mud
 	local color = if hit.Instance == workspace.Terrain then Color3.fromRGB(104, 90, 70) else hit.Instance.Color:Lerp(Color3.fromRGB(150, 145, 136), 0.5)
-	if (hit.Position - World.eye()).Magnitude > 500 then
+	if (hit.Position - World.eye()).Magnitude > 220 then
 		return
 	end
 	dust(hit.Position, hit.Normal, color, if soil then 2.2 else 1.5)

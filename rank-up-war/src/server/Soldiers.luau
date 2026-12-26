@@ -227,7 +227,7 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 	if torso and push.Magnitude > 0 then
 		torso:ApplyImpulse(push * torso.AssemblyMass)
 	end
-	task.delay(18, Soldiers.remove, unit)
+	task.delay(12, Soldiers.remove, unit)
 end
 
 function Soldiers.remove(unit: Unit)

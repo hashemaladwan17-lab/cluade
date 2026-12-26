@@ -539,20 +539,23 @@ local function start(model: Model)
 	end)
 	-- your own head and gun must not block your view
 	RunService:UnbindFromRenderStep("WarHide")
+	local own: { BasePart } = {}
+	local function track(p: Instance)
+		if p:IsA("BasePart") then
+			table.insert(own, p)
+		end
+	end
+	for _, p in model:GetDescendants() do
+		track(p)
+	end
+	model.DescendantAdded:Connect(track)
 	RunService:BindToRenderStep("WarHide", Enum.RenderPriority.Last.Value, function()
-		if model.Parent and h.Health > 0 then
-			for _, p in model:GetDescendants() do
-				if p:IsA("BasePart") then
-					p.LocalTransparencyModifier = 1
-				end
-			end
-		else
+		local alive = model.Parent ~= nil and h.Health > 0
+		for _, p in own do
+			p.LocalTransparencyModifier = if alive then 1 else 0
+		end
+		if not alive then
 			RunService:UnbindFromRenderStep("WarHide")
-			for _, p in model:GetDescendants() do
-				if p:IsA("BasePart") then
-					p.LocalTransparencyModifier = 0
-				end
-			end
 		end
 	end)
 end
