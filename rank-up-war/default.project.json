@@ -1,0 +1,66 @@
+{
+  "name": "RankUpWar",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "War": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "War": { "$path": "src/server" }
+    },
+    "ServerStorage": {
+      "Maps": { "$path": "place/Maps.rbxm" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson",
+        "CharacterWalkSpeed": 16,
+        "CharacterUseJumpPower": true,
+        "CharacterJumpPower": 46,
+        "AutoJumpEnabled": false
+      },
+      "StarterPlayerScripts": {
+        "War": { "$path": "src/client" }
+      },
+      "StarterCharacterScripts": {
+        "Health": { "$className": "Script" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false,
+        "FallenPartsDestroyHeight": -80
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "ShadowMap",
+        "Brightness": 2.6,
+        "ClockTime": 14,
+        "GeographicLatitude": 32,
+        "OutdoorAmbient": [0.56, 0.6, 0.68],
+        "Ambient": [0.42, 0.44, 0.5],
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.4
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": { "Density": 0.26, "Offset": 0.1, "Haze": 1.1, "Color": [0.8, 0.87, 0.95], "Decay": [0.6, 0.7, 0.85] }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": { "Intensity": 0.35, "Size": 20, "Threshold": 1.6 }
+      },
+      "Grade": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": { "Saturation": 0.14, "Contrast": 0.08 }
+      }
+    },
+    "SoundService": {
+      "$properties": { "RespectFilteringEnabled": true }
+    }
+  }
+}
