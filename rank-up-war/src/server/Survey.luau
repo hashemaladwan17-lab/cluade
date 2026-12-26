@@ -41,7 +41,7 @@ return function(): buffer
 	-- leaves are not solid, so the rays fall through them
 	local map = workspace:FindFirstChild("Map")
 	for _, m in if map then map:GetDescendants() else {} do
-		if m:IsA("Model") and (m.Name:find("^Pine") or m.Name:find("^Tree%d") or m.Name:find("^Bush")) then
+		if m:IsA("Model") and (m.Name:find("^Pine") or m.Name:find("^Tree") or m.Name:find("^Bush")) then
 			local cf, size = m:GetBoundingBox()
 			local r = math.max(1, math.min(size.X, size.Z) * 0.42 / step)
 			local cx, cz = (cf.X + Config.World.HalfX) / step, (cf.Z + Config.World.HalfZ) / step

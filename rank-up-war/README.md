@@ -11,7 +11,7 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
 - `Soldiers`: `A` (white uniform) and `B` (green), dressed R15 rigs with Motor6D joints and rig attachments. Optional
   looks per fighter: `A_Sniper`, `B_Smg` and so on, named by weapon.
 - `Props`, `Nature`: any of `Sandbag Barrier Hesco BurntCar Tank Truck Crate Rubble Wire PowerPole Fence Tower`,
-  `Pine DeadTree Rock Bush`. Number the variants (`Pine1`, `Pine2`). Missing ones are built from parts or left out.
+  `Pine Tree DeadTree Rock Bush Grass Poppy`. Number the variants (`Pine1`, `Pine2`). Missing ones are built from parts or left out.
 - `Drone`: a quadcopter, nose toward -Z. `Vehicles`: `Tank_A` and `Tank_B`, front toward -Z, parts grouped in child models
   `Hull Turret Barrel`, attachments `TurretRing BarrelPivot Muzzle`. Without them, plain stand-ins are built.
 

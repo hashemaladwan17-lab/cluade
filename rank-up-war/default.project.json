@@ -37,51 +37,66 @@
         "StreamingMinRadius": 256,
         "StreamingTargetRadius": 900,
         "FallenPartsDestroyHeight": -120
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "Clouds": {
+          "$className": "Clouds",
+          "$properties": {
+            "Cover": 0.56,
+            "Density": 0.5,
+            "Color": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
       }
     },
     "Lighting": {
       "$properties": {
         "Technology": "Future",
-        "Brightness": 2.4,
-        "ClockTime": 7.7,
+        "Brightness": 3,
+        "ClockTime": 13.6,
         "GeographicLatitude": 44,
         "OutdoorAmbient": [
-          0.27,
-          0.275,
-          0.28
+          0.4,
+          0.43,
+          0.48
         ],
         "Ambient": [
-          0.07,
-          0.07,
-          0.075
+          0.1,
+          0.1,
+          0.11
         ],
         "EnvironmentDiffuseScale": 0.7,
         "EnvironmentSpecularScale": 1,
-        "ExposureCompensation": 0.1,
-        "ShadowSoftness": 0.25,
+        "ExposureCompensation": 0,
+        "ShadowSoftness": 0.12,
         "GlobalShadows": true,
         "ColorShift_Top": [
-          0.16,
-          0.1,
-          0.03
+          0.08,
+          0.06,
+          0.02
         ]
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.4,
-          "Offset": 0.05,
-          "Haze": 2.6,
-          "Glare": 0.1,
+          "Density": 0.27,
+          "Offset": 0.15,
+          "Haze": 1.1,
+          "Glare": 0.15,
           "Color": [
-            0.74,
-            0.72,
-            0.68
+            0.78,
+            0.83,
+            0.88
           ],
           "Decay": [
-            0.5,
-            0.46,
-            0.4
+            0.55,
+            0.62,
+            0.7
           ]
         }
       },
@@ -96,12 +111,12 @@
       "Grade": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Saturation": -0.16,
-          "Contrast": 0.16,
+          "Saturation": 0.06,
+          "Contrast": 0.12,
           "TintColor": [
             1,
-            0.975,
-            0.93
+            0.985,
+            0.95
           ]
         }
       },

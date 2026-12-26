@@ -200,9 +200,9 @@ local function shapeGround()
 		pad(r.X, r.Z, 56, M.Ground)
 		reserve(r.X, r.Z, 64)
 	end
-	road(TRACK_N, 6, M.Mud)
-	road(TRACK_S, 6, M.Mud)
-	road(MAIN_ROAD, 9, M.Asphalt)
+	road(TRACK_N, 6, M.Sand)
+	road(TRACK_S, 6, M.Sand)
+	road(MAIN_ROAD, 9, M.Sand)
 	trench({ { -128, -150 }, { -118, -104 }, { -134, -72 }, { -120, -36 }, { -134, -8 } })
 	trench({ { -128, 40 }, { -118, 82 }, { -136, 118 }, { -122, 164 }, { -138, 206 } })
 	trench({ { -398, -60 }, { -388, -14 } })
@@ -246,7 +246,7 @@ local function shapeGround()
 		for ix = 1, NX - 2 do
 			local i = iz * NX + ix + 1
 			local slope = math.max(math.abs(height[i + 1] - height[i - 1]), math.abs(height[i + NX] - height[i - NX])) / (2 * CELL)
-			if slope > 0.95 and ground[i] ~= M.Mud then
+			if slope > 0.95 and ground[i] ~= M.Mud and ground[i] ~= M.Sand then
 				ground[i] = M.Rock
 			end
 		end
@@ -256,10 +256,11 @@ end
 local function writeTerrain(terrain: any)
 	terrain:Clear()
 	for material, color in {
-		[M.Grass] = rgb(88, 92, 60),
-		[M.LeafyGrass] = rgb(92, 88, 56),
-		[M.Ground] = rgb(196, 184, 166),
-		[M.Mud] = rgb(176, 160, 140),
+		[M.Grass] = rgb(134, 128, 70),
+		[M.LeafyGrass] = rgb(112, 114, 62),
+		[M.Ground] = rgb(190, 164, 128),
+		[M.Mud] = rgb(172, 146, 112),
+		[M.Sand] = rgb(214, 190, 150),
 		[M.Rock] = rgb(104, 102, 98),
 		[M.Asphalt] = rgb(150, 147, 140),
 	} do
@@ -335,7 +336,7 @@ local function find(group: string, name: string): { Model }
 	end
 	return variants[key]
 end
-local function place(group: string, name: string, x: number, z: number, yaw: number, scale: number?, sink: number?): boolean
+local function place(group: string, name: string, x: number, z: number, yaw: number, scale: number?, sink: number?, soft: boolean?): boolean
 	local list = find(group, name)
 	if #list == 0 then
 		return false
@@ -350,6 +351,9 @@ local function place(group: string, name: string, x: number, z: number, yaw: num
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") then
 			p.Anchored = true
+			if soft then -- grass and flowers: nothing walks into them, stops a bullet or blocks a bot's eye
+				p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = false, false, false, false
+			end
 		end
 	end
 	m.Parent = root
@@ -619,7 +623,7 @@ end
 -- Shell-stripped tree
 local function deadTree(x: number, z: number, scale: number)
 	local model = Instance.new("Model")
-	model.Name = "Tree"
+	model.Name = "Stump"
 	local bark = shade(rgb(86, 74, 62), rnd(0.8, 1.1))
 	local function limb(cf: CFrame, length: number, thick: number, ghost: boolean): CFrame
 		local p = part(model, V(length, thick, thick), cf * CF(0, length / 2, 0) * CFrame.Angles(0, 0, math.pi / 2), bark, M.Wood, ghost)
@@ -774,7 +778,7 @@ local function furnish()
 	-- woods: thick on the flanks, thin near the road, nothing on sites
 	local planted = 0
 	for _ = 1, 4000 do
-		if planted >= 260 then
+		if planted >= 340 then
 			break
 		end
 		local x, z = rnd(-HX * 0.98, 0), rnd(-HZ * 0.98, HZ * 0.98)
@@ -784,13 +788,15 @@ local function furnish()
 			reserve(x, z, 5)
 			local s = rnd(0.8, 1.35)
 			both(x, z, rnd(0, 6.28), function(px, pz, yaw)
-				if (planted % 4 == 0 and not place("Nature", "DeadTree", px, pz, yaw, s, 0.8)) or (planted % 4 ~= 0 and not place("Nature", "Pine", px, pz, yaw, s, 0.8)) then
+				-- mostly pines, with leafy trees between them and a shell-stripped one here and there
+				local kind = if planted % 12 == 0 then "DeadTree" elseif planted % 5 < 2 then "Tree" else "Pine"
+				if not (place("Nature", kind, px, pz, yaw, s, 0.8) or (kind == "Tree" and place("Nature", "Pine", px, pz, yaw, s, 0.8))) then
 					deadTree(px, pz, s)
 				end
 			end)
 		end
 	end
-	for i = 1, 150 do
+	for i = 1, 260 do
 		local x, z = rnd(-HX * 0.96, 0), rnd(-HZ * 0.96, HZ * 0.96)
 		if isFree(x, z) then
 			both(x, z, rnd(0, 6.28), function(px, pz, yaw)
@@ -799,6 +805,23 @@ local function furnish()
 				else
 					place("Nature", "Bush", px, pz, yaw, rnd(0.8, 1.3), 0.9)
 				end
+			end)
+		end
+	end
+	-- tall grass in drifts, and poppies where it thins out; roads, trenches and yards stay bare
+	local grown = 0
+	for _ = 1, 9000 do
+		if grown >= 1000 then
+			break
+		end
+		local x, z = rnd(-HX * 0.97, 0), rnd(-HZ * 0.97, HZ * 0.97)
+		local ix, iz = cell(x, z)
+		local soil = ground[at(ix, iz)]
+		local n = math.noise(x / 60 + 21, z / 60 + 8)
+		if n > -0.12 and not busy[at(ix, iz)] and (soil == M.Grass or soil == M.LeafyGrass) then
+			grown += 1
+			both(x, z, rnd(0, 6.28), function(px, pz, yaw)
+				place("Nature", if n < 0 then "Poppy" else "Grass", px, pz, yaw, rnd(0.8, 1.35), 0.2, true)
 			end)
 		end
 	end
