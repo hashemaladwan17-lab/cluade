@@ -201,14 +201,22 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 				local a, b = Instance.new("Attachment"), Instance.new("Attachment")
 				a.CFrame, b.CFrame = joint.C0, joint.C1
 				a.Parent, b.Parent = joint.Part0, joint.Part1
-				local socket = Instance.new("BallSocketConstraint")
-				socket.Attachment0, socket.Attachment1 = a, b
-				socket.LimitsEnabled, socket.TwistLimitsEnabled = true, true
-				local hinge = joint.Name:find("Elbow") or joint.Name:find("Knee")
-				socket.UpperAngle = if joint.Name == "Neck" then 35 elseif hinge then 80 else 60
-				socket.TwistLowerAngle, socket.TwistUpperAngle = -25, 25
-				socket.MaxFrictionTorque = 12
-				socket.Parent = joint.Part0
+				local elbow, knee = joint.Name:find("Elbow"), joint.Name:find("Knee")
+				if elbow or knee then -- elbows and knees only fold one way
+					local hinge = Instance.new("HingeConstraint")
+					hinge.Attachment0, hinge.Attachment1 = a, b
+					hinge.LimitsEnabled = true
+					hinge.LowerAngle, hinge.UpperAngle = if knee then -125 else -5, if knee then 5 else 125
+					hinge.Parent = joint.Part0
+				else
+					local socket = Instance.new("BallSocketConstraint")
+					socket.Attachment0, socket.Attachment1 = a, b
+					socket.LimitsEnabled, socket.TwistLimitsEnabled = true, true
+					socket.UpperAngle = if joint.Name == "Waist" then 20 elseif joint.Name == "Neck" then 35 else 65
+					socket.TwistLowerAngle, socket.TwistUpperAngle = -25, 25
+					socket.MaxFrictionTorque = 1.5
+					socket.Parent = joint.Part0
+				end
 				joint:Destroy()
 			end
 		elseif joint:IsA("BasePart") then

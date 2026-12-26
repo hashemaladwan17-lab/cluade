@@ -53,7 +53,7 @@ local function natural(x: number, z: number): number
 	local h = 14 + (wild(x, z) + wild(-x, -z)) / 2 * 1.5
 	local e = math.max(math.abs(x) - HX, math.abs(z) - HZ)
 	local ridge = smooth(-70, EDGE, e)
-	return h + ridge * (78 + 34 * math.noise(x / 70 + 0.5, z / 70 + 0.5) + 26 * math.noise(x / 26, z / 26))
+	return h + ridge * (78 + 34 * math.noise(x / 70 + 0.5, z / 70 + 0.5) + 9 * math.noise(x / 30, z / 30))
 end
 
 function WorldBuilder.height(x: number, z: number): number
@@ -396,41 +396,42 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 		local doorAt = if side == 0 then n // 2 + 1 elseif side == 2 then math.max(2, n // 3) else 0
 		for f = 1, floors do
 			local y = 0.4 + (f - 1) * H
+			-- three bands of wall (below, beside and above the windows), each built from pieces as long
+			-- as possible: a wall of small panels reads as stacked boxes
+			local bands: { { { From: number, To: number } } } = { {}, {}, {} }
+			local gaps: { [number]: boolean } = {}
+			local function fill(band: number, from: number, to: number)
+				local last = bands[band][#bands[band]]
+				if last and from - last.To < 0.01 then
+					last.To = to
+				else
+					table.insert(bands[band], { From = from, To = to })
+				end
+			end
 			for i = 1, n do
 				local lx = (i - (n + 1) / 2) * 4
 				local angle = side * math.pi / 2 + math.atan2(lx, out)
 				local hurt = damage * (f / floors) * (0.45 + 0.75 * math.max(0, math.cos(angle - bite)))
-				local function slab(bottom: number, top: number, width: number, dx: number)
-					if top - bottom < 0.2 then
-						return
-					end
-					local mid, tall = y + (bottom + top) / 2, top - bottom
-					part(model, V(width, tall, T), face * CF(lx + dx, mid, 0), shade(brick, rnd(0.94, 1.04)), M.Brick)
-					-- plaster peels up from the ground and flakes off near the shell hole, in ragged strips
-					local strips = if width > 1 then width // 1.3 else 1
-					local tone = shade(plaster, rnd(0.97, 1.02))
-					for k = 1, strips do
-						local low = if bottom == 0 and f == 1 then rnd(0.2, 2.2) elseif rnd() < hurt * 0.8 then tall * rnd(0.2, 0.9) else 0
-						if tall - low > 0.3 then
-							part(model, V(width / strips, tall - low, 0.28), face * CF(lx + dx + (k - (strips + 1) / 2) * width / strips, y + top - (tall - low) / 2, T / 2 + 0.12), tone, M.Plaster)
-						end
-					end
-				end
 				if i == doorAt and f == 1 then
-					slab(8.6, H, 4, 0)
-					part(model, V(4.5, 0.5, 1.5), face * CF(lx, y + 8.7, 0.1), trim, M.Concrete)
+					fill(3, lx - 2, lx + 2)
+					part(model, V(4.5, 0.5, 1.5), face * CF(lx, y + 8.3, 0.1), trim, M.Concrete)
 					for _, s in { -1, 1 } do
-						part(model, V(0.35, 8.6, 1.3), face * CF(lx + s * 1.95, y + 4.3, 0), wood, M.Wood)
+						part(model, V(0.35, 8.2, 1.3), face * CF(lx + s * 1.95, y + 4.1, 0), wood, M.Wood)
 					end
-				elseif rnd() < hurt then -- blown out: jagged stump
-					slab(0, rnd(0.6, H * 0.7), 2, -1)
-					slab(0, rnd(0.4, H * 0.55), 2, 1)
+				elseif rnd() < hurt then -- blown out: the wall falls away in a slope on either side
+					gaps[lx - 2], gaps[lx + 2] = true, true
+					for _, s in { -1, 1 } do
+						local tall = if gaps[lx - 2 * s] and s == -1 and i > 1 then rnd(1, 4) else rnd(3, H * 0.9)
+						local wedge = part(model, V(T, tall, 2), face * CF(lx + s, y + tall / 2, 0) * CFrame.Angles(0, s * math.pi / 2, 0), brick, M.Brick)
+						wedge.Shape = Enum.PartType.Wedge
+					end
 				elseif i > 1 and i < n and (i + side) % 2 == 0 then
-					slab(0, 3.4, 4, 0)
-					slab(8.2, H, 4, 0)
-					slab(3.4, 8.2, 0.7, -1.65)
-					slab(3.4, 8.2, 0.7, 1.65)
+					fill(1, lx - 2, lx + 2)
+					fill(3, lx - 2, lx + 2)
+					fill(2, lx - 2, lx - 1.3)
+					fill(2, lx + 1.3, lx + 2)
 					part(model, V(3.4, 0.35, 1.7), face * CF(lx, y + 3.45, 0.25), trim, M.Concrete)
+					part(model, V(3.2, 0.5, 1.4), face * CF(lx, y + 8.05, 0.1), trim, M.Concrete)
 					if rnd() < 0.55 then
 						part(model, V(0.18, 4.7, 0.2), face * CF(lx, y + 5.8, 0), wood, M.Wood, true)
 						part(model, V(2.6, 0.18, 0.2), face * CF(lx, y + 6.4, 0), wood, M.Wood, true)
@@ -439,7 +440,27 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 						part(model, V(3.6, 0.9, 0.2), face * CF(lx, y + 7.2, 0.65) * CFrame.Angles(0, 0, rnd(-0.15, 0.15)), wood, M.WoodPlanks)
 					end
 				else
-					slab(0, H, 4, 0)
+					for band = 1, 3 do
+						fill(band, lx - 2, lx + 2)
+					end
+				end
+			end
+			for band, runs in bands do
+				local low = if band == 1 then 0 elseif band == 2 then 3.4 else 8.2
+				local high = if band == 1 then 3.4 elseif band == 2 then 8.2 else H
+				local mid, tall = y + (low + high) / 2, high - low
+				for _, r in runs do
+					local wide, cx = r.To - r.From, (r.From + r.To) / 2
+					part(model, V(wide, tall, T), face * CF(cx, mid, 0), brick, M.Brick)
+					-- bare brick shows where the plaster was torn off beside a shell hole
+					local from = r.From + (if gaps[r.From] then rnd(0.4, 2.2) else 0)
+					local to = r.To - (if gaps[r.To] then rnd(0.4, 2.2) else 0)
+					if to - from > 0.3 then
+						part(model, V(to - from, tall, 0.28), face * CF((from + to) / 2, mid, T / 2 + 0.12), plaster, M.Plaster)
+					end
+					if band == 1 and f == 1 then
+						part(model, V(wide, 1.7, 0.4), face * CF(cx, y + 0.65, T / 2 + 0.2), rgb(112, 108, 100), M.Concrete) -- plinth
+					end
 				end
 			end
 			if rnd() > damage * 0.6 then
@@ -723,7 +744,7 @@ local function furnish()
 	props("Sandbag", { { -22, 24, 0.6 }, { -26, -22, -0.7 }, { -70, 4, pi / 2 }, { -116, 8, pi / 2 }, { -140, 6, pi / 2 }, { -300, 84, 0.3 }, { -248, 92, -0.4 }, { -334, 104, pi / 2 }, { -322, 148, pi / 2 }, { -472, 6, pi / 2 }, { -480, -56, pi / 2 }, { -504, -20, 0.2 }, { -560, -40, 0 }, { -160, 60, pi / 2 }, { -158, -40, pi / 2 }, { -210, 86, 1.2 }, { -410, 20, pi / 2 }, { -270, 60, 0.4 } }, bags(12))
 	props("Barrier", { { -36, 10, 0.5 }, { -60, 12, 1.4 }, { -150, 22, 1.2 }, { -156, 12, 1.5 }, { -240, 62, 0.2 }, { -344, 58, 1.1 }, { -430, 14, 1.4 }, { -436, 4, 1.7 }, { -500, -36, 1.5 }, { -18, -8, 0.2 } }, block(V(8, 4, 2), rgb(136, 134, 126), M.Concrete))
 	props("Hesco", { { -484, 24, pi / 2 }, { -484, 36, pi / 2 }, { -484, -104, pi / 2 }, { -484, -116, pi / 2 }, { -520, 30, 0 }, { -532, 30, 0 }, { -590, 0, 0 }, { -602, 0, 0 } }, block(V(10, 7, 6), rgb(140, 124, 98), M.Ground))
-	props("BurntCar", { { -24, 8, 0.4 }, { -78, 14, 1.8 }, { -186, 44, 0.3 }, { -276, 58, 2.6 }, { -352, 40, 0.8 }, { -64, 62, 0.1 }, { -108, -60, 1.2 } })
+	props("BurntCar", { { -24, 8, 0.4 }, { -78, 14, 1.8 }, { -216, 48, 0.3 }, { -276, 58, 2.6 }, { -352, 40, 0.8 }, { -64, 62, 0.1 }, { -108, -60, 1.2 } })
 	props("Tank", { { -142, 34, 0.5 }, { -350, -40, 2.2 }, { -96, 210, 1 } })
 	props("Truck", { { -560, -52, 0.2 }, { -548, -20, 1.6 }, { -250, 116, 0.4 } })
 	props("Crate", { { -300, 100, 0.3 }, { -264, 130, 0.8 }, { -570, -72, 0.1 }, { -556, -88, 1 }, { -40, -56, 0.4 }, { -530, -62, 0.7 } }, function(x, z, yaw)
@@ -776,7 +797,7 @@ local function furnish()
 				if i % 3 == 0 then
 					place("Nature", "Rock", px, pz, yaw, rnd(0.7, 1.5), 1)
 				else
-					place("Nature", "Bush", px, pz, yaw, rnd(0.8, 1.3), 0.4)
+					place("Nature", "Bush", px, pz, yaw, rnd(0.8, 1.3), 0.9)
 				end
 			end)
 		end

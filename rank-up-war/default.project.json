@@ -42,41 +42,46 @@
     "Lighting": {
       "$properties": {
         "Technology": "Future",
-        "Brightness": 1.9,
-        "ClockTime": 9.3,
+        "Brightness": 2.4,
+        "ClockTime": 7.7,
         "GeographicLatitude": 44,
         "OutdoorAmbient": [
-          0.36,
-          0.38,
-          0.4
+          0.27,
+          0.275,
+          0.28
         ],
         "Ambient": [
-          0.1,
-          0.1,
-          0.11
+          0.07,
+          0.07,
+          0.075
         ],
-        "EnvironmentDiffuseScale": 1,
+        "EnvironmentDiffuseScale": 0.7,
         "EnvironmentSpecularScale": 1,
         "ExposureCompensation": 0.1,
-        "ShadowSoftness": 0.35,
-        "GlobalShadows": true
+        "ShadowSoftness": 0.25,
+        "GlobalShadows": true,
+        "ColorShift_Top": [
+          0.16,
+          0.1,
+          0.03
+        ]
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.36,
+          "Density": 0.4,
           "Offset": 0.05,
-          "Haze": 2.1,
+          "Haze": 2.6,
           "Glare": 0.1,
           "Color": [
-            0.71,
+            0.74,
             0.72,
-            0.71
+            0.68
           ],
           "Decay": [
-            0.44,
-            0.44,
-            0.42
+            0.5,
+            0.46,
+            0.4
           ]
         }
       },
@@ -91,8 +96,8 @@
       "Grade": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Saturation": -0.2,
-          "Contrast": 0.1,
+          "Saturation": -0.16,
+          "Contrast": 0.16,
           "TintColor": [
             1,
             0.975,

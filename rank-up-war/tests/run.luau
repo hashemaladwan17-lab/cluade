@@ -106,7 +106,7 @@ for _, q in map:GetDescendants() do
 		if q.Transparency < 1 then
 			local s, c, cf = q.Size, q.Color, q.CFrame
 			table.insert(solid, { cf.Position, s.Magnitude / 2 })
-			table.insert(dump, { k = if q.Shape == rbx.Enum.PartType.Cylinder then "cyl" else "box", s = { s.X, s.Y, s.Z }, c = { cf:GetComponents() }, h = { c.R, c.G, c.B } })
+			table.insert(dump, { k = if q.Shape == rbx.Enum.PartType.Cylinder then "cyl" elseif q.Shape == rbx.Enum.PartType.Wedge then "wedge" else "box", s = { s.X, s.Y, s.Z }, c = { cf:GetComponents() }, h = { c.R, c.G, c.B } })
 		end
 	end
 end
