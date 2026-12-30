@@ -47,6 +47,10 @@ PhysicsService:RegisterCollisionGroup("Fallen")
 PhysicsService:CollisionGroupSetCollidable("Soldiers", "Soldiers", false)
 PhysicsService:CollisionGroupSetCollidable("Fallen", "Soldiers", false)
 PhysicsService:CollisionGroupSetCollidable("Fallen", "Fallen", false)
+PhysicsService:RegisterCollisionGroup("Lying") -- head and chest of a soldier on his belly: the ground must not push him up
+PhysicsService:CollisionGroupSetCollidable("Lying", "Default", false)
+PhysicsService:CollisionGroupSetCollidable("Lying", "Soldiers", false)
+PhysicsService:CollisionGroupSetCollidable("Lying", "Fallen", false)
 
 local field = Instance.new("Folder")
 field.Name = "Soldiers"
@@ -228,6 +232,12 @@ function Soldiers.pose(unit: Unit, kind: string, lean: number)
 	if unit.Alive and (unit.Pose ~= kind or unit.Lean ~= lean) then
 		unit.Pose, unit.Lean = kind, lean
 		unit.Model:SetAttribute("Pose", if kind == "Stand" then nil else kind)
+		for _, name in { "Head", "UpperTorso", "LowerTorso" } do
+			local p = unit.Model:FindFirstChild(name) :: BasePart?
+			if p then
+				p.CollisionGroup = if kind == "Prone" then "Lying" else "Soldiers"
+			end
+		end
 		settle(unit)
 	end
 end
