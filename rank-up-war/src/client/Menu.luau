@@ -364,7 +364,7 @@ function pages.DEPLOYMENT()
 		Menu.go("LOADOUT")
 	end).Position = UDim2.fromOffset(124, 180)
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch              R  reload\nQ  switch gun       G  grenade\nH  bandage      M  map      Tab  soldiers\nE  revive, resupply, enter a tank\nT  your fighter's gadget\nV  mark a spot for your squad", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  your fighter's gadget    V  mark a spot\nM  map    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads, green for your squad. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 end
 

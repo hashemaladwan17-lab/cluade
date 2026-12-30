@@ -34,6 +34,14 @@ eq(Rules.blast(100, 10, 0), 100, "blast centre")
 local drop = Rules.drop(1070, rifle.Velocity, Config.Gravity) -- 300 m
 ok(drop > 2 and drop < 4, "rifle drops about 0.8 m at 300 m, got " .. drop * 0.28)
 
+-- fire that pins you: a long burst does it, one stray round does not, and it wears off
+local pinned = 0
+for _ = 1, 8 do pinned = Rules.pressure(pinned, 0.09, Config.Press.Fade, Config.Press.Add + rifle.Damage / 400) end
+ok(pinned > 0.9 and pinned <= 1, "eight close rounds pin you, got " .. pinned)
+ok(Rules.pressure(0, 0, Config.Press.Fade, Config.Press.Add + rifle.Damage / 400) < 0.25, "one round only makes you duck")
+eq(Rules.pressure(1, 4, Config.Press.Fade, 0), 0, "calm again after four seconds")
+eq(Rules.matter("LeafyGrass") .. Rules.matter("Concrete") .. Rules.matter("DiamondPlate"), "SoilStoneMetal", "what you step on")
+
 -- rate limiter: a client firing 100x a second for 10 s gets the gun's real rate, not 1000 shots
 local tokens, shots = 0, 0
 for _ = 1, 1000 do
@@ -85,6 +93,29 @@ for _, t in { v3(0.2, 0.3, -1), v3(-0.4, 0.2, -1.6), v3(0, -0.5, -0.3), v3(1, 2,
 	local upper = Arms.lay(v3(0, 0.5, 0), v3(0, -0.6, 0), s, (e - s).Unit, v3(0.7, -1, 0.2))
 	ok((upper * v3(0, 0.5, 0) - s).Magnitude < 0.01 and (upper * v3(0, -0.6, 0) - e).Magnitude < 0.01, "upper arm meets the elbow")
 end
+
+-- postures: the head the server aims at is where that player's eye is. Joints measured on the model Soldiers.A.
+local Pose = load("src/shared/Pose.luau")
+local cf = rbx.CFrame.new
+local hipsOn, hipsOf, chestOn, chestOf = cf(-0.011, -0.762, -0.034), cf(-0.011, 0.287, -0.034), cf(-0.011, 0.627, -0.011), cf(-0.465, -0.804, -0.011)
+local neckOn, neckOf, stand = cf(-0.465, 0.532, 0.147), cf(-0.012, -0.473, 0.19), 3.925
+local function headAt(kind, lean, rise, slope)
+	local root, waist = Pose.joints(kind, lean, hipsOn, hipsOf, chestOn, stand, rise or 0, slope or 0)
+	return (root * hipsOf:Inverse() * waist * chestOf:Inverse() * neckOn * neckOf:Inverse()).Position
+end
+local up = headAt("Stand", 0)
+ok(math.abs(up.Y - 1.386) < 0.05 and math.abs(up.X) < 0.05, "an upright body is left as it is")
+for kind, k in Pose.Kinds do
+	local head = headAt(kind, 0)
+	ok(math.abs((up.Y - head.Y) - k.Eye) < 0.25, `{kind}: the head drops {up.Y - head.Y}, the eye {k.Eye}`)
+	ok(math.abs(head.Z) < 0.75, `{kind}: head {head.Z} from the eye`)
+end
+for _, side in { -1, 1 } do
+	local head = headAt("Stand", side)
+	ok(math.abs(head.X - side * Pose.Lean) < 0.2, `leaning moves the head {head.X}`)
+end
+ok(headAt("Prone", 0).Y + stand > 0.9, "a prone head is above the ground")
+ok(headAt("Prone", 0, -0.7, math.atan(0.35)).Y > headAt("Prone", 0).Y - 0.3, "and still is on a slope")
 
 -- tanks: turning the short way, and a barrel that points where it is told
 local Drive = load("src/shared/Drive.luau", { require = function() return Config end, script = { Parent = {} } })
@@ -241,5 +272,8 @@ if process.args[1] then
 		for x = -840, 840, 8 do table.insert(grid, math.round(World.height(x, z) * 10) / 10) end
 	end
 	fs.writeFile(process.args[1], serde.encode("json", { parts = dump, grid = grid }))
+end
+for name, s in Config.Sounds do
+	if s.Id == "" then print("no sound id yet:", name) end
 end
 print("ok", n, "checks,", parts, "parts on the battlefield,", shadows, "cast shadows")

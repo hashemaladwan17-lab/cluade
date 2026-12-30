@@ -265,7 +265,7 @@ local function build(team: string, kind: string, at: CFrame): Tank
 		local p = Instance.new("ProximityPrompt")
 		p.ActionText, p.ObjectText, p.HoldDuration = if role == "Driver" then "Drive" else "Man the gun", if kind == "Tank" then "Tank" else "Gun truck", if kind == "Tank" then 0.8 else 0.4
 		p.MaxActivationDistance, p.RequiresLineOfSight = if door then 9 else 19, false
-		p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.E, Enum.KeyCode.DPadDown
+		p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.F, Enum.KeyCode.DPadDown
 		p.Parent = at
 		prompts[role] = p
 	end
@@ -392,6 +392,7 @@ local function enter(tank: Tank, unit: Unit, role: string)
 	if tank.Riders[role] or tank.Health <= 0 or not unit.Alive or unit.Riding or not unit.Player then
 		return
 	end
+	Soldiers.pose(unit, "Stand", 0)
 	tank.Riders[role] = unit
 	unit.Riding = tank.Model
 	unit.SafeUntil = 0

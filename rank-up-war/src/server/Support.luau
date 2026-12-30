@@ -35,7 +35,7 @@ local function prompt(parent: Instance, action: string, object: string, hold: nu
 	p.Name = action
 	p.ActionText, p.ObjectText = action, object
 	p.HoldDuration, p.MaxActivationDistance = hold, reach
-	p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.E, Enum.KeyCode.DPadDown
+	p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.F, Enum.KeyCode.DPadDown
 	p.RequiresLineOfSight = false
 	p.Parent = parent
 	return p

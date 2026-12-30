@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Models = require(ReplicatedStorage.War.Models)
+local Pose = require(ReplicatedStorage.War.Pose)
 
 export type Weapon = { Id: string, Mag: number, Spare: number }
 export type Unit = {
@@ -22,6 +23,11 @@ export type Unit = {
 	Head: BasePart,
 	Alive: boolean,
 	SafeUntil: number,
+	Pose: string, -- into Pose.Kinds
+	Lean: number, -- -1 left, 1 right
+	Pressed: number, -- by fire, as of PressedAt; see Rules.pressure
+	PressedAt: number,
+	Loud: number, -- when he last fired
 	Slots: { Weapon },
 	Slot: number,
 	BusyUntil: number,
@@ -64,6 +70,9 @@ local function prepare(model: Model): Model
 		Instance.new("Animator").Parent = humanoid
 	end
 	for _, d in model:GetDescendants() do
+		if d:IsA("Motor6D") and (d.Name == "Root" or d.Name == "Waist") then
+			d:SetAttribute("Rest", d.C0) -- upright: Soldiers.pose moves these two
+		end
 		if d:IsA("BasePart") then
 			d.Anchored = false
 			d.CollisionGroup = "Soldiers"
@@ -185,6 +194,54 @@ function Soldiers.fill(unit: Unit)
 	unit.Gadget = gadget.Count
 end
 
+local ground = RaycastParams.new()
+ground.FilterDescendantsInstances = { field }
+
+-- Hips and chest where the posture has them. Lying down follows the ground, so this is done again as he crawls.
+local function settle(unit: Unit)
+	local hips, waist = unit.Model:FindFirstChild("Root", true) :: Motor6D?, unit.Model:FindFirstChild("Waist", true) :: Motor6D?
+	local up, chest = hips and hips:GetAttribute("Rest"), waist and waist:GetAttribute("Rest")
+	if not (hips and waist and up and chest) then
+		return
+	end
+	local stand, rise, slope = unit.Humanoid.HipHeight + unit.Root.Size.Y / 2, 0, 0
+	if unit.Pose == "Prone" then
+		local here = unit.Root.CFrame
+		local function height(back: number): number -- of the ground that far behind, over the ground he stood on
+			local hit = workspace:Raycast(here * Vector3.new(0, 0, back), Vector3.new(0, -stand - 4, 0), ground)
+			return if hit then hit.Position.Y - here.Y + stand else 0
+		end
+		rise = math.clamp(height(Pose.Back), -1.5, 1.5)
+		slope = math.clamp(math.atan((height(0) - height(Pose.Back + 3)) / (Pose.Back + 3)), -0.5, 0.5)
+	end
+	local root, body = Pose.joints(unit.Pose, unit.Lean, up :: CFrame, hips.C1, chest :: CFrame, stand, rise, slope)
+	if not hips.C0:FuzzyEq(root, 0.03) then
+		hips.C0 = root
+	end
+	if not waist.C0:FuzzyEq(body, 0.03) then
+		waist.C0 = body
+	end
+end
+
+function Soldiers.pose(unit: Unit, kind: string, lean: number)
+	lean = if kind == "Prone" then 0 else lean
+	if unit.Alive and (unit.Pose ~= kind or unit.Lean ~= lean) then
+		unit.Pose, unit.Lean = kind, lean
+		unit.Model:SetAttribute("Pose", if kind == "Stand" then nil else kind)
+		settle(unit)
+	end
+end
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for _, unit in Soldiers.Units do
+			if unit.Pose == "Prone" and unit.Alive then
+				settle(unit)
+			end
+		end
+	end
+end)
+
 -- Can this fallen bot's body be used again? Not once a part of it has dropped out of the world.
 local function whole(body: Unit): boolean
 	if body.Alive or body.Player or body.Model.Parent ~= field then
@@ -205,6 +262,7 @@ local function raise(model: Model, at: CFrame)
 	local joints: { Motor6D } = {}
 	for _, d in model:GetDescendants() do
 		if d:IsA("Motor6D") then
+			d.C0 = (d:GetAttribute("Rest") :: CFrame?) or d.C0
 			table.insert(joints, d)
 		elseif d:IsA("Constraint") and d.Name == "Limp" then
 			d.Enabled = false
@@ -231,7 +289,7 @@ local function raise(model: Model, at: CFrame)
 			end
 		end
 	until not found
-	for _, name in { "Down", "Pitch", "Crouch", "Reloading" } do
+	for _, name in { "Down", "Pitch", "Pose", "Reloading" } do
 		model:SetAttribute(name, nil)
 	end
 end
@@ -267,6 +325,11 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Head = model:FindFirstChild("Head") :: BasePart,
 		Alive = true,
 		SafeUntil = os.clock() + Config.Match.SpawnProtection,
+		Pose = "Stand",
+		Lean = 0,
+		Pressed = 0,
+		PressedAt = 0,
+		Loud = 0,
 		Slots = { { Id = kit.Gun, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } },
 		Slot = 1,
 		BusyUntil = 0,

@@ -5,6 +5,7 @@ local PathfindingService = game:GetService("PathfindingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Pose = require(ReplicatedStorage.War.Pose)
 local Combat = require(script.Parent.Combat)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
@@ -39,8 +40,10 @@ local function seeEnemy(unit: Unit): Unit?
 		if other.Alive and other.Team ~= unit.Team and (not other.Riding or other.Riding:GetAttribute("Open")) then
 			local to = other.Head.Position - eye
 			local d = to.Magnitude
-			-- outside the field of view only close enemies are heard
-			if d < bestAt and (d < 45 or to.Unit:Dot(facing) > 0.25) then
+			-- outside the field of view only close enemies are heard, and one who keeps low and quiet is hard to spot
+			local kind = Pose.Kinds[other.Pose]
+			local quiet = os.clock() - other.Loud > 3
+			if d < bestAt * (if quiet then kind.Seen else 1) and (d < (if quiet then 45 * kind.Quiet else 45) or to.Unit:Dot(facing) > 0.25) then
 				table.insert(near, { U = other, D = d })
 			end
 		end
@@ -109,6 +112,7 @@ function Bots.run(unit: Unit)
 	local saving: Unit?, kneeling = nil, 0 -- a fallen player this bot is going to pick up
 	local rocketAt = os.clock() + 5
 	local skill = 0.7 + math.random() * 0.7 -- aim error multiplier
+	local rest, pinned = "Stand", false -- how it waits, and whether fire has it on the ground
 
 	local function face(dir: Vector3)
 		local flat = Vector3.new(dir.X, 0, dir.Z)
@@ -128,7 +132,7 @@ function Bots.run(unit: Unit)
 			local body = mate and mate.Model:FindFirstChild("UpperTorso") :: BasePart?
 			if mate and body and (body.Position - pos).Magnitude < Config.Revive.Reach - 2 then
 				unit.Humanoid:Move(Vector3.zero)
-				unit.Model:SetAttribute("Crouch", true)
+				Soldiers.pose(unit, "Crouch", 0)
 				if kneeling == 0 then
 					kneeling = os.clock()
 				elseif os.clock() - kneeling > Config.Revive.Time then
@@ -151,6 +155,9 @@ function Bots.run(unit: Unit)
 				end
 			end
 			local point = goal and points[at]
+			local pressed = Combat.pressed(unit)
+			pinned = not point and (pressed > 0.6 or pinned and pressed > 0)
+			Soldiers.pose(unit, if point then "Stand" elseif pinned then "Prone" else rest, 0)
 			if point then
 				local to = (point.Position - pos) * Vector3.new(1, 0, 1)
 				if to.Magnitude < 3.2 then
@@ -158,10 +165,10 @@ function Bots.run(unit: Unit)
 					if not points[at] then
 						goal, holdUntil = nil, os.clock() + 3 + math.random() * 8
 						unit.Humanoid:Move(Vector3.zero)
-						unit.Model:SetAttribute("Crouch", math.random() < 0.6 or nil)
+						rest = if math.random() < 0.6 then "Crouch" else "Stand"
 					end
 				else
-					unit.Model:SetAttribute("Crouch", nil)
+					rest = "Stand"
 					unit.Humanoid.WalkSpeed = if target then Config.Move.Walk * 0.75 else Config.Move.Run * 0.82
 					unit.Humanoid:Move(to.Unit)
 					if point.Action == Enum.PathWaypointAction.Jump then
@@ -226,7 +233,8 @@ function Bots.run(unit: Unit)
 			local d = aim.Magnitude
 			face(aim)
 			unit.Model:SetAttribute("Pitch", math.asin(math.clamp(aim.Y / d, -1, 1)))
-			local react = 0.45 + d / 500 + skill * 0.3
+			local pressed = Combat.pressed(unit)
+			local react = 0.45 + d / 500 + skill * 0.3 + pressed * 0.4
 			if os.clock() - noticed > react then
 				if d > 45 and d < 120 and unit.Frags > 0 and math.random() < 0.04 then
 					Combat.throwFrag(unit, eye + aim.Unit * 2, aim.Unit * math.min(75, d * 0.62) + Vector3.new(0, 30, 0))
@@ -238,7 +246,7 @@ function Bots.run(unit: Unit)
 					end
 					local settle = math.max(0.45, 1.5 - (os.clock() - noticed) * 0.25)
 					local moving = 1 + target.Root.AssemblyLinearVelocity.Magnitude / 22
-					local err = math.rad(1.15 * skill * settle * moving + shot * 0.12)
+					local err = math.rad(1.15 * skill * settle * moving * (1 + pressed) + shot * 0.12)
 					local lead = target.Root.AssemblyLinearVelocity * (d / w.Velocity)
 					local dir = CFrame.lookAlong(Vector3.zero, (torso.Position + lead - eye).Unit) * CFrame.Angles((math.random() - 0.5) * 2 * err, (math.random() - 0.5) * 2 * err, 0)
 					Combat.botFire(unit, dir.LookVector)

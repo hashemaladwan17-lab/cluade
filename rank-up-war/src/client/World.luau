@@ -8,10 +8,15 @@ local RunService = game:GetService("RunService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
+local Pose = require(ReplicatedStorage.War.Pose)
+local Rules = require(ReplicatedStorage.War.Rules)
 
 local me = Players.LocalPlayer
 local field = workspace:WaitForChild("Soldiers")
-local World = { Shake = 0 }
+local World = {
+	Shake = 0,
+	Pressed = 0, -- how hard enemy fire presses on you, 0 to 1
+}
 
 local V = Vector3.new
 local SOUND_SPEED = 1225 -- 343 m/s
@@ -56,7 +61,7 @@ local voices: { [string]: () -> Voice } = {}
 
 function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?)
 	local def = Config.Sounds[name]
-	if not def then
+	if not def or def.Id == "" then
 		return
 	end
 	local key = if at then name else name .. " in your ears"
@@ -66,7 +71,7 @@ function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?
 			local s = Instance.new("Sound")
 			s.SoundId = def.Id
 			s.RollOffMode = Enum.RollOffMode.InverseTapered
-			s.RollOffMinDistance, s.RollOffMaxDistance = 28, 1600
+			s.RollOffMinDistance, s.RollOffMaxDistance = def.Near or 28, def.Far or 1600
 			if not at then
 				s.Parent = fx
 				return { Sound = s, At = nil, Far = nil }
@@ -179,12 +184,13 @@ end
 
 local holes: { Part } = {}
 local function impact(hit: RaycastResult)
-	local soil = hit.Material == Enum.Material.Grass or hit.Material == Enum.Material.LeafyGrass or hit.Material == Enum.Material.Ground or hit.Material == Enum.Material.Mud
 	local color = if hit.Instance == workspace.Terrain then Color3.fromRGB(104, 90, 70) else hit.Instance.Color:Lerp(Color3.fromRGB(150, 145, 136), 0.5)
 	if (hit.Position - World.eye()).Magnitude > 220 then
 		return
 	end
-	dust(hit.Position, hit.Normal, color, if soil then 2.2 else 1.5, hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.CorrodedMetal or hit.Material == Enum.Material.DiamondPlate)
+	local matter = Rules.matter(hit.Material.Name)
+	dust(hit.Position, hit.Normal, color, if matter == "Soil" then 2.2 else 1.5, matter == "Metal")
+	World.sound("Impact" .. matter, hit.Position, 0.9 + math.random() * 0.2)
 	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored or hit.Instance:FindFirstAncestor("Vehicles") then
 		return
 	end
@@ -217,13 +223,15 @@ function World.blast(at: Vector3, size: number?)
 	b.Smoke:Emit(26)
 	b.Dirt:Emit(34)
 	blink(b.Light, 0.1)
-	World.Shake = math.max(World.Shake, math.clamp(1.4 * k - (at - World.eye()).Magnitude / 130, 0, 1.6))
+	local d = (at - World.eye()).Magnitude
+	World.Shake = math.max(World.Shake, math.clamp(1.4 * k - d / 130, 0, 1.6))
+	World.Pressed = Rules.pressure(World.Pressed, 0, 0, Config.Press.Blast * math.clamp(1 - d / (70 * k), 0, 1))
 end
 
 ----------------------------------------------------------------------------------------------------
 -- Rounds
 ----------------------------------------------------------------------------------------------------
-type Round = { P: Vector3, Vel: Vector3, Far: number, Went: number, Params: RaycastParams, Mine: ((RaycastResult) -> ())?, Streak: Part?, Shown: Vector3, Passed: boolean }
+type Round = { P: Vector3, Vel: Vector3, Far: number, Went: number, Params: RaycastParams, Mine: ((RaycastResult) -> ())?, Streak: Part?, Shown: Vector3, Passed: boolean, Press: number }
 local rounds: { Round } = {}
 local streaks: { Part }, spent: { Part } = {}, {} -- tracers out of sight, and those drawn for the last time
 local AWAY = CFrame.new(0, 5000, 0)
@@ -246,11 +254,14 @@ function World.round(origin: Vector3, dir: Vector3, weaponId: string, shooter: I
 		streak.CFrame = AWAY
 		streak.Parent = fx
 	end
-	table.insert(rounds, { P = origin, Vel = dir * w.Velocity, Far = w.MaxRange, Went = 0, Params = params, Mine = mine, Streak = streak, Shown = visible - origin, Passed = mine ~= nil })
+	local team = shooter:GetAttribute("Team")
+	local press = if team and team ~= World.side() then Config.Press.Add + w.Damage / 400 else 0
+	table.insert(rounds, { P = origin, Vel = dir * w.Velocity, Far = w.MaxRange, Went = 0, Params = params, Mine = mine, Streak = streak, Shown = visible - origin, Passed = mine ~= nil, Press = press })
 end
 
 RunService.RenderStepped:Connect(function(dt)
 	dt = math.min(dt, 0.1)
+	World.Pressed = Rules.pressure(World.Pressed, dt, Config.Press.Fade, 0)
 	for _, p in spent do
 		p.CFrame = AWAY
 		table.insert(streaks, p)
@@ -271,6 +282,7 @@ RunService.RenderStepped:Connect(function(dt)
 				r.Passed = true
 				World.sound(if miss < 5 then "Whiz" else "Crack", r.P + step * t, 1, 1.2 - miss / 16)
 				World.Shake = math.max(World.Shake, 0.16 * (1 - miss / 14))
+				World.Pressed = Rules.pressure(World.Pressed, 0, 0, r.Press * math.max(0, 1 - miss / Config.Press.Near))
 			end
 		end
 		if r.Streak then
@@ -346,6 +358,24 @@ function World.missile(weapon: string, from: Vector3, dir: Vector3)
 	end)
 end
 
+-- One step: what it sounds like depends on the ground, how fast you go and how low you keep.
+local underfoot = RaycastParams.new()
+underfoot.FilterDescendantsInstances = { field, fx }
+function World.step(at: Vector3, speed: number, quiet: number, own: boolean)
+	local hit = workspace:Raycast(at, V(0, -6, 0), underfoot)
+	if hit then
+		local loud = quiet * math.clamp(0.4 + speed / 35, 0.4, 1) * (if own then 0.5 else 1)
+		local where = if own then nil else hit.Position
+		World.sound("Step" .. Rules.matter(hit.Material.Name), where, 0.92 + math.random() * 0.16, loud)
+		if speed > 15 then
+			World.sound("Gear", where, 0.92 + math.random() * 0.16, loud)
+		end
+	end
+end
+function World.stride(speed: number): number -- studs from one step to the next
+	return 2.6 + speed * 0.2
+end
+
 -- Another soldier fired.
 local count = 0
 function World.shot(model: Model?, weaponId: string, origin: Vector3, dirs: { Vector3 })
@@ -376,7 +406,23 @@ for name, id in ANIM do
 	a.AnimationId = id
 	clips[name] = a
 end
-type Body = { Tracks: { [string]: AnimationTrack }, Now: string, Legs: { [string]: Motor6D }, Mount: Motor6D?, Right: Vector3, Left: Vector3, Low: number, Pitch: number }
+type Body = {
+	Tracks: { [string]: AnimationTrack },
+	Now: string,
+	Legs: { [string]: Motor6D },
+	Mount: Motor6D?,
+	Right: Vector3, -- where the hands hold the gun
+	Left: Vector3,
+	Low: number, -- 0 to 1: how far into a crouch
+	Flat: number, -- and into lying down
+	Pitch: number,
+	Hips: CFrame, -- where the server put them, eased
+	Chest: CFrame,
+	Way: number, -- studs walked, and where the last step fell
+	Step: number,
+	From: { [string]: CFrame }, -- see `clip`
+	To: { [string]: CFrame },
+}
 local bodies: { [Model]: Body } = {}
 
 local function adopt(model: Model)
@@ -388,7 +434,7 @@ local function adopt(model: Model)
 	if not animator or (model.Name == me.Name and not model:GetAttribute("Bot")) then
 		return
 	end
-	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Right = Vector3.zero, Left = Vector3.zero, Low = 0, Pitch = 0 }
+	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Right = Vector3.zero, Left = Vector3.zero, Low = 0, Flat = 0, Pitch = 0, Hips = CFrame.identity, Chest = CFrame.identity, Way = 0, Step = 0, From = {}, To = {} }
 	for name, clip in clips :: { [string]: Animation } do
 		local ok, track = pcall(animator.LoadAnimation, animator, clip)
 		if ok then
@@ -401,6 +447,10 @@ local function adopt(model: Model)
 		if j:IsA("Motor6D") then
 			body.Legs[j.Name] = j
 		end
+	end
+	local hips: Motor6D?, waist: Motor6D? = body.Legs.Root, body.Legs.Waist
+	if hips and waist then
+		body.Hips, body.Chest = hips.C0, waist.C0
 	end
 	bodies[model] = body
 end
@@ -442,7 +492,8 @@ local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
 	local right = side == "Right"
 	local point = aim:VectorToWorldSpace(if right then V(0, -0.2, -1) else V(0.3, 0.3, -1)).Unit
 	local wrist = grip - point * w.C1.Position.Magnitude * 0.85 - aim:VectorToWorldSpace(V(0, if right then 0 else hand.Size.Z * 0.25, 0))
-	local pole = V(if right then 0.7 else -0.5, -1, 0.2)
+	local flat = body.Flat
+	local pole = V(if right then 0.7 else -0.5, -1 + 0.6 * flat, 0.2 - 1.1 * flat) -- elbows on the ground when lying down
 	local elbow, from = Arms.bend(s.C0.Position, wrist, (e.C0.Position - s.C1.Position).Magnitude, (w.C0.Position - e.C1.Position).Magnitude, pole)
 	local back = aim:VectorToWorldSpace(if right then V(0, -1, 0) else V(1, 0, 0)) -- right palm inward, left palm up
 	local upper = Arms.lay(s.C1.Position, e.C0.Position, from, (elbow - from).Unit, pole)
@@ -452,6 +503,30 @@ local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
 	e.Transform = e.C0:Inverse() * upper:Inverse() * lower * e.C1
 	w.Transform = w.C0:Inverse() * lower:Inverse() * palm * w.C1
 end
+
+-- What the animation asks of a joint. Roblox skips frames for soldiers far away, and then the joint still
+-- holds what was written here last time: turning that again would wind it up.
+local function clip(body: Body, name: string, j: Motor6D): CFrame
+	if j.Transform ~= body.To[name] then
+		body.From[name] = j.Transform
+	end
+	return body.From[name]
+end
+local function put(body: Body, name: string, j: Motor6D, to: CFrame)
+	j.Transform = to
+	body.To[name] = j.Transform
+end
+local A, rad = CFrame.Angles, math.rad
+-- Kneeling when he stands still, bent knees under the walk when he moves, degrees.
+type Fold = { Still: number, Moving: number }
+local FOLD: { [string]: Fold } = {
+	LeftHip = { Still = 88, Moving = 71 },
+	LeftKnee = { Still = -100, Moving = -118 },
+	LeftAnkle = { Still = 24, Moving = 59 },
+	RightHip = { Still = 20, Moving = 71 },
+	RightKnee = { Still = -112, Moving = -118 },
+	RightAnkle = { Still = -20, Moving = 59 },
+}
 
 RunService.PreSimulation:Connect(function(dt)
 	local eye = World.eye()
@@ -472,7 +547,8 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 		local vel = root.AssemblyLinearVelocity
 		local speed = Vector2.new(vel.X, vel.Z).Magnitude
-		local want = if humanoid.Sit then "Sit" elseif humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
+		local pose = model:GetAttribute("Pose") :: string?
+		local want = if humanoid.Sit then "Sit" elseif pose == "Prone" then "Idle" elseif humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
 		if want ~= body.Now then
 			local old, new = body.Tracks[body.Now], body.Tracks[want]
 			if old then
@@ -488,24 +564,48 @@ RunService.PreSimulation:Connect(function(dt)
 			local back = if vel:Dot(root.CFrame.LookVector) < -1 then -1 else 1
 			track:AdjustSpeed(back * speed / (if want == "Run" then 17 else 9))
 		end
-		body.Low += ((if model:GetAttribute("Crouch") then 1 else 0) - body.Low) * math.min(1, dt * 9)
-		body.Pitch += (((model:GetAttribute("Pitch") or 0) :: number) - body.Pitch) * math.min(1, dt * 12)
-		local low = body.Low
-		if low > 0.02 then
-			local function bend(name: string, degrees: number, down: number?)
-				local j = body.Legs[name]
-				if j then
-					j.Transform = j.Transform:Lerp(CFrame.new(0, -(down or 0), 0) * CFrame.Angles(math.rad(degrees), 0, 0), low)
+		if speed > 1.5 and speed < 40 and want ~= "Sit" and math.abs(vel.Y) < 12 then
+			body.Way += speed * dt
+			if body.Way - body.Step > World.stride(speed) then
+				body.Step = body.Way
+				if (root.Position - eye).Magnitude < 120 then
+					World.step(root.Position, speed, Pose.Kinds[pose or "Stand"].Quiet, false)
 				end
 			end
-			local leg = humanoid.HipHeight
-			bend("Root", -12, leg * 0.42)
-			bend("LeftHip", 88)
-			bend("LeftKnee", -100)
-			bend("LeftAnkle", 24)
-			bend("RightHip", 20)
-			bend("RightKnee", -112)
-			bend("RightAnkle", -20)
+		end
+
+		local soon = math.min(1, dt * 9)
+		body.Low += ((if pose == "Crouch" then 1 else 0) - body.Low) * soon
+		body.Flat += ((if pose == "Prone" then 1 else 0) - body.Flat) * soon
+		body.Pitch += (((model:GetAttribute("Pitch") or 0) :: number) - body.Pitch) * math.min(1, dt * 12)
+		local low, flat = body.Low, body.Flat
+		local hips: Motor6D?, waist: Motor6D? = body.Legs.Root, body.Legs.Waist
+		local tilt = 0 -- of the chest, which head and gun make up for
+		if hips and waist then -- the server puts these two into a posture at once; here they get there smoothly
+			body.Hips, body.Chest = body.Hips:Lerp(hips.C0, soon), body.Chest:Lerp(waist.C0, soon)
+			put(body, "Root", hips, hips.C0:Inverse() * body.Hips * clip(body, "Root", hips))
+			tilt = math.asin(math.clamp((body.Hips.Rotation * body.Chest.Rotation).LookVector.Y, -1, 1))
+		end
+		if low > 0.02 then
+			local moving = math.clamp(speed / 3, 0, 1)
+			for name, fold in FOLD :: { [string]: Fold } do
+				local j = body.Legs[name]
+				if j then
+					put(body, name, j, clip(body, name, j):Lerp(A(rad(fold.Still), 0, 0), low * (1 - moving)) * A(rad(fold.Moving) * low * moving, 0, 0))
+				end
+			end
+		end
+		if flat > 0.02 then
+			local crawl = math.sin(body.Way * 1.6) * math.clamp(speed, 0, 1)
+			for side, sign in { Left = -1, Right = 1 } :: { [string]: number } do
+				local up = math.max(0, -crawl * sign)
+				for name, to in { Hip = A(0, 0, rad(12 + 16 * up) * sign), Knee = A(rad(-8 - 40 * up), 0, 0), Ankle = A(rad(-60), 0, 0) } :: { [string]: CFrame } do
+					local j = body.Legs[side .. name]
+					if j then
+						put(body, side .. name, j, clip(body, side .. name, j):Lerp(to, flat))
+					end
+				end
+			end
 		end
 		local mount = body.Mount
 		if not mount or not mount.Parent then
@@ -532,17 +632,17 @@ RunService.PreSimulation:Connect(function(dt)
 			local reloading = model:GetAttribute("Reloading") ~= nil
 			local neck = body.Legs.Neck
 			-- stand side-on behind a long gun: torso turned right, gun and head turned back to the front
-			local blade = if model:GetAttribute("Weapon") == "Pistol" then 0 else 0.42
-			local waist = body.Legs.Waist
+			local blade = if model:GetAttribute("Weapon") == "Pistol" then 0 else 0.42 * (1 - flat)
 			if waist then
-				waist.Transform = waist.Transform * CFrame.Angles(0, -blade, 0)
+				put(body, "Waist", waist, waist.C0:Inverse() * body.Chest * clip(body, "Waist", waist) * A(0, -blade, 0))
 			end
-			mount.Transform = CFrame.Angles(0, blade, 0) * CFrame.Angles(body.Pitch - (if reloading then 0.35 else 0) - (if want == "Run" then 0.18 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
+			-- lying down, the gun is held out in front of the face instead of against the chest
+			mount.Transform = CFrame.new(0, 0.74 * flat, 0.26 * flat) * A(0, blade, 0) * A(body.Pitch - tilt - (if reloading then 0.35 else 0) - (if want == "Run" then 0.18 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
 			local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
 			holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
 			holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)
 			if neck then
-				neck.Transform = neck.Transform * CFrame.Angles(0, blade, 0) * CFrame.Angles(body.Pitch * 0.6, 0, 0)
+				put(body, "Neck", neck, clip(body, "Neck", neck) * A(0, blade, 0) * A(body.Pitch * 0.6 - tilt * 0.85, 0, 0))
 			end
 		end
 	end

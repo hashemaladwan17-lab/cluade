@@ -26,14 +26,19 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
     require(game.ServerScriptService.War.WorldBuilder).build(workspace, workspace.Terrain, game.ReplicatedStorage.Assets)
 
 ## Where things are
-- `src/shared/Config.luau` every number; `Rules.luau` the pure rules
+- `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client
 - `src/server` `WorldBuilder` map, `Match` front line, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery and rockets, `Tanks`, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
 - `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank`, `Hud`, `Down`, `Menu`
 
+## Keys
+Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
+R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, V mark, F use, M map, Tab soldiers.
+Gamepads have no lean, inspect or fire mode yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
+
 ## Check
-`lune run tests/run`
+`lune run tests/run` (it lists sounds that still have no id; those play nothing)
 
 Robux ids in `Config.Passes` and `Config.Products` are 0 until the items exist; players don't see those offers.

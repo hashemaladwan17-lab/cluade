@@ -23,6 +23,9 @@
       "StarterPlayerScripts": {
         "War": {
           "$path": "src/client"
+        },
+        "RbxCharacterSounds": {
+          "$className": "LocalScript"
         }
       }
     },

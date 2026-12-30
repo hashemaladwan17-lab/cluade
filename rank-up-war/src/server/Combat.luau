@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Net = require(script.Parent.Net)
 local Progress = require(script.Parent.Progress)
@@ -103,6 +104,28 @@ local function soft(target: Unit, zone: string): number
 	return Config.Body[zone] * (if zone == "Torso" then Config.Vests[target.Setup.Vest].Torso else 1)
 end
 
+-- How hard fire is pressing on a bot right now.
+function Combat.pressed(unit: Unit): number
+	return Rules.pressure(unit.Pressed, os.clock() - unit.PressedAt, Config.Press.Fade, 0)
+end
+local function press(unit: Unit, add: number)
+	unit.Pressed, unit.PressedAt = Rules.pressure(unit.Pressed, os.clock() - unit.PressedAt, Config.Press.Fade, add), os.clock()
+end
+-- A round on its way past enemy bots. Players feel it on their own machine (client World).
+local function passes(by: Unit, id: string, origin: Vector3, dir: Vector3, reach: number)
+	by.Loud = os.clock()
+	for _, u in Soldiers.Units do
+		if not u.Player and u.Alive and u.Team ~= by.Team then
+			local to = u.Head.Position - origin
+			local along = to:Dot(dir)
+			local miss = (to - dir * along).Magnitude
+			if along > 0 and along < reach + Config.Press.Near and miss < Config.Press.Near then
+				press(u, (Config.Press.Add + Config.Weapons[id].Damage / 400) * (1 - miss / Config.Press.Near))
+			end
+		end
+	end
+end
+
 function Combat.reload(unit: Unit)
 	local slot = unit.Slots[unit.Slot]
 	local w = Config.Weapons[slot.Id]
@@ -128,6 +151,9 @@ function Combat.blast(at: Vector3, radius: number, damage: number, by: Unit, wea
 	Combat.onBlast(at, by, weapon)
 	for _, target in Soldiers.Units do
 		local d = (target.Root.Position - at).Magnitude
+		if not target.Player and target.Alive and d < radius * 2.5 then
+			press(target, Config.Press.Blast * (1 - d / (radius * 2.5)))
+		end
 		local friendly = target.Team == by.Team and target ~= by
 		if target.Alive and not friendly and d < radius and (Combat.clear(at, target.Head.Position) or Combat.clear(at, target.Root.Position)) then
 			Combat.hurt(target, Rules.blast(damage, radius, d), by, weapon, false, d, (target.Root.Position - at).Unit)
@@ -211,12 +237,15 @@ function Combat.botRound(unit: Unit, id: string, origin: Vector3, dir: Vector3)
 	local w = Config.Weapons[id]
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { unit.Model }
-	local dirs = {}
+	local dirs, reach = {}, w.MaxRange
 	for i = 1, w.Pellets do
 		local d = if w.Pellets == 1 then dir else (CFrame.lookAlong(Vector3.zero, dir) * CFrame.Angles(math.rad((math.random() - 0.5) * w.AimSpread * 2), math.rad((math.random() - 0.5) * w.AimSpread * 2), 0)).LookVector
 		dirs[i] = d
 		local hit = workspace:Raycast(origin, d * w.MaxRange, params)
 		local target = hit and Soldiers.of(hit.Instance)
+		if i == 1 and hit and not target then
+			reach = hit.Distance
+		end
 		if hit and target and target.Team ~= unit.Team then
 			local zone = Rules.zone(hit.Instance.Name)
 			task.delay(hit.Distance / w.Velocity, function()
@@ -226,6 +255,7 @@ function Combat.botRound(unit: Unit, id: string, origin: Vector3, dir: Vector3)
 			Combat.onBullet(hit.Instance, unit, Rules.damage(w, hit.Distance, 1))
 		end
 	end
+	passes(unit, id, origin, dirs[1], reach)
 	Net.Shot:FireAllClients(unit.Model, id, origin, dirs)
 end
 
@@ -276,6 +306,8 @@ function Combat.track(unit: Unit, player: Player, id: string, shotId: number, or
 		end
 	end
 	mine[shotId] = { Weapon = id, At = now, Origin = origin, Dirs = dirs, Used = {} }
+	local first = workspace:Raycast(origin, dirs[1] * Config.Weapons[id].MaxRange, cover)
+	passes(unit, id, origin, dirs[1], if first then first.Distance else Config.Weapons[id].MaxRange)
 	Net.others(player, Net.Shot, from, id, origin, dirs)
 end
 
@@ -370,8 +402,10 @@ function requests.Bandage(unit, player, mate)
 	end
 end
 
-function requests.Crouch(unit, _, on)
-	unit.Model:SetAttribute("Crouch", on == true or nil)
+function requests.Pose(unit, _, kind, lean)
+	if type(kind) == "string" and Pose.Kinds[kind] and (lean == 0 or lean == 1 or lean == -1) then
+		Soldiers.pose(unit, kind, lean)
+	end
 end
 
 function requests.Look(unit, _, pitch) -- for other players' view of where this gun points
@@ -398,10 +432,10 @@ Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, a: any,
 	end
 end)
 
--- Movement is simulated by each player's own machine, so watch for the impossible. One odd sample
--- means nothing (falls, lag); three in a row puts them back.
+-- Movement is simulated by each player's own machine, so watch for the impossible: too fast, or in the air without
+-- coming down. One odd sample means nothing (falls, lag); three in a row puts them back.
 task.spawn(function()
-	local seen: { [Unit]: { P: Vector3, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
+	local seen: { [Unit]: { P: Vector3, Y: number, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
 	while true do
 		task.wait(1)
 		for _, unit in Soldiers.Units do
@@ -409,14 +443,19 @@ task.spawn(function()
 				(seen :: any)[unit] = nil
 			elseif unit.Player and unit.Alive then
 				local p, s = unit.Root.Position, seen[unit]
-				if s and ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6 then
+				local stand = unit.Humanoid.HipHeight + unit.Root.Size.Y / 2
+				local flies = s ~= nil and p.Y > s.Y - 2 and not workspace:Spherecast(p, 0.9, Vector3.new(0, -stand - 6, 0), cover)
+				if s then
+					s.Y = p.Y
+				end
+				if s and (flies or ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6) then
 					s.Bad += 1
 					if s.Bad >= 3 then
 						unit.Model:PivotTo(CFrame.new(s.P))
 						s.Bad = 0
 					end
 				else
-					seen[unit] = { P = p, Bad = 0 }
+					seen[unit] = { P = p, Y = p.Y, Bad = 0 }
 				end
 			end
 		end

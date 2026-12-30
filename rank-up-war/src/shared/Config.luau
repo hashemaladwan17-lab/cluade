@@ -81,7 +81,10 @@ end
 
 Config.Body = { Head = 4, Torso = 1, Limb = 0.65 } :: { [string]: number } -- hit multipliers
 Config.Health = { Max = 100, BandageHeal = 45, BandageTime = 3.2 }
-Config.Move = { Walk = 11, Run = 21, Crouch = 6, Stamina = 9, StaminaBack = 0.7 }
+Config.Move = { Walk = 11, Run = 21, Crouch = 6, Prone = 2.6, Stamina = 9, StaminaBack = 0.7 } :: { [string]: number }
+Config.Climb = { Low = 2.4, High = 7.4, Time = 0.65 } -- walls you climb with the jump key: height over your feet in studs, 2.1 m at most
+-- Rounds passing within Near studs press a soldier down: his aim wanders and bots hit the dirt. 0 to 1, gone after about 3 s.
+Config.Press = { Near = 9, Add = 0.1, Fade = 0.3, Blast = 0.6 }
 Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 }
 -- Anyone can get a fallen teammate back on their feet; a medic does it in half the time.
 Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 18 } -- Bodies: seconds a bot's body stays
@@ -253,6 +256,18 @@ Config.Sounds = {
 	Wind = { Id = id(5516579371), Volume = 0.25 },
 	Click = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.25 },
 	Hit = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },
-} :: { [string]: { Id: string, Volume: number } }
+	-- Near and Far: studs. Full volume up to Near, silence at Far; 28 and 1600 where not given.
+	StepSoil = { Id = "", Volume = 0.5, Near = 6, Far = 95 },
+	StepStone = { Id = "", Volume = 0.5, Near = 6, Far = 110 },
+	StepWood = { Id = "", Volume = 0.5, Near = 6, Far = 110 },
+	StepMetal = { Id = "", Volume = 0.5, Near = 6, Far = 120 },
+	Gear = { Id = "", Volume = 0.3, Near = 5, Far = 70 },
+	ImpactSoil = { Id = "", Volume = 0.6, Near = 8, Far = 170 },
+	ImpactStone = { Id = "", Volume = 0.6, Near = 8, Far = 200 },
+	ImpactWood = { Id = "", Volume = 0.6, Near = 8, Far = 170 },
+	ImpactMetal = { Id = "", Volume = 0.6, Near = 8, Far = 230 },
+	Handling = { Id = "", Volume = 0.4 },
+	Switch = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },
+} :: { [string]: { Id: string, Volume: number, Near: number?, Far: number? } }
 
 return Config

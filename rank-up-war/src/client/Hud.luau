@@ -365,7 +365,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local health = if humanoid then humanoid.Health / humanoid.MaxHealth else 1
 	pain = math.max(0, pain - dt * 0.6)
 	for _, w in wounds do
-		w.BackgroundTransparency = 1 - math.clamp((1 - health) * 0.6 + pain * 0.45, 0, 0.9)
+		w.BackgroundTransparency = 1 - math.clamp((1 - health) * 0.6 + pain * 0.45 + World.Pressed * 0.3, 0, 0.9)
 	end
 	scope.Visible, reticle.Visible = Gun.Scoped, Gun.Dot
 	tick.Visible = os.clock() < tickUntil
@@ -507,7 +507,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if slot and w then
 		carry()
 		fireEdge.BackgroundColor3 = teamColor(side)
-		mode.Text = if w.Auto then "AUTO" else w.Works or "SEMI"
+		mode.Text = if Gun.auto() then "AUTO" else w.Works or "SEMI"
 		mag.Text = if Gun.Busy and Gun.Busy.Kind == "Reload" then "--" else tostring(slot.Mag)
 		mag.TextColor3 = if slot.Mag <= w.Mag * 0.2 then C.Bad else C.Text
 		spare.Text = "/ " .. slot.Spare

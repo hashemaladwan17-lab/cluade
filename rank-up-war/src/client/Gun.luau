@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
+local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Sights = require(script.Parent.Sights)
 local World = require(script.Parent.World)
@@ -34,8 +35,10 @@ local Gun = {
 	Dot = false, -- looking through a red-dot sight: the Hud draws the dot
 	Busy = nil :: { Kind: string, From: number, To: number }?,
 }
-local held = { Fire = false, Aim = false, Sprint = false }
-local crouched = false
+local held = { Fire = false, Aim = false, Sprint = false, Left = false, Right = false }
+local stance, stanceAt, leaning = "Stand", 0, 0 -- into Pose.Kinds, since when, and -1 left .. 1 right
+local told = "" -- the last posture the server heard of
+local single: { [string]: boolean } = {} -- automatic guns switched to one round at a time
 local nextShot, shotId, shotsFired, lastShot = 0, 0, 0, 0
 local character: Model? = nil
 local humanoid: Humanoid? = nil
@@ -205,6 +208,19 @@ function Gun.weapon(): any
 	return slot and Config.Weapons[slot.Id]
 end
 
+function Gun.auto(): boolean
+	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
+	return w ~= nil and w.Auto and not single[slot.Id]
+end
+local function stand(kind: string)
+	if kind ~= stance then
+		if (kind == "Prone" or stance == "Prone") and not Gun.Busy then
+			busy("Stance", 0.55) -- both hands are needed to get down or up
+		end
+		stance, stanceAt = kind, os.clock()
+	end
+end
+
 -- The wounded teammate a medic is looking at, close enough to treat.
 function Gun.patient(): Model?
 	local cam, slot = workspace.CurrentCamera, Gun.Slots[1]
@@ -264,7 +280,7 @@ local function shoot()
 	shotsFired += 1
 	lastShot = os.clock()
 	local speed = Vector2.new(root.AssemblyLinearVelocity.X, root.AssemblyLinearVelocity.Z).Magnitude
-	local cone = (w.Spread + (w.AimSpread - w.Spread) * Gun.Aim) * (1 + speed / 30) * (if crouched then 0.75 else 1)
+	local cone = (w.Spread + (w.AimSpread - w.Spread) * Gun.Aim) * (1 + speed / 30) * Pose.Kinds[stance].Steady * (1 + 0.35 * World.Pressed)
 	local origin = cam.CFrame.Position
 	local dirs = {}
 	for i = 1, w.Pellets do
@@ -289,7 +305,7 @@ local function shoot()
 			end
 		end)
 	end
-	local steady = (1 - Config.Aim.Steady * Gun.Aim) * (if crouched then 0.8 else 1)
+	local steady = (1 - Config.Aim.Steady * Gun.Aim) * Pose.Kinds[stance].Steady
 	push += Vector2.new((math.random() - 0.5) * 2 * w.Drift, w.Kick) * steady
 	kickVel += 3.4 + w.Kick
 end
@@ -307,12 +323,12 @@ local function tryFire()
 	end
 	nextShot = math.max(nextShot + 60 / w.Rpm, os.clock() - 0.02 + 60 / w.Rpm)
 	shoot()
-	if not w.Auto then
+	if not Gun.auto() then
 		held.Fire = false
 	end
 end
 
-local controls: { [string]: (boolean) -> () } = {
+local controls: { [string]: (boolean, InputObject?) -> () } = {
 	Fire = function(down)
 		held.Fire = down
 		if down then
@@ -325,10 +341,37 @@ local controls: { [string]: (boolean) -> () } = {
 	Sprint = function(down)
 		held.Sprint = down
 	end,
-	Crouch = function(down)
+	Crouch = function(down, input)
 		if down and Gun.Alive then
-			crouched = not crouched
-			combat:FireServer("Crouch", crouched)
+			-- without a keyboard this one button goes all the way down and up again
+			local cycles = input ~= nil and input.UserInputType ~= Enum.UserInputType.Keyboard
+			stand(if stance == "Stand" then "Crouch" elseif stance == "Crouch" then (if cycles then "Prone" else "Stand") else (if cycles then "Stand" else "Crouch"))
+		end
+	end,
+	Prone = function(down)
+		if down and Gun.Alive then
+			stand(if stance == "Prone" then "Stand" else "Prone")
+		end
+	end,
+	LeanLeft = function(down)
+		held.Left = down
+	end,
+	LeanRight = function(down)
+		held.Right = down
+	end,
+	Mode = function(down)
+		local w = Gun.weapon()
+		if down and Gun.Alive and w and w.Auto and not Gun.Busy then
+			local id = Gun.Slots[Gun.Slot].Id
+			single[id] = not single[id]
+			held.Fire = false
+			World.sound("Switch", nil, 1)
+		end
+	end,
+	Inspect = function(down)
+		if down and Gun.Alive and not Gun.Busy and Gun.Aim == 0 then
+			busy("Inspect", 3.6)
+			World.sound("Handling", nil, 1)
 		end
 	end,
 	Reload = function(down)
@@ -384,8 +427,13 @@ local KEYS: { [string]: { any } } = {
 	Aim = { Enum.UserInputType.MouseButton2, K.ButtonL2 },
 	Sprint = { K.LeftShift, K.ButtonL3 },
 	Crouch = { K.C, K.LeftControl, K.ButtonB },
+	Prone = { K.Z },
+	LeanLeft = { K.Q },
+	LeanRight = { K.E },
+	Mode = { K.B },
+	Inspect = { K.I },
 	Reload = { K.R, K.ButtonX },
-	Swap = { K.Q, K.ButtonY },
+	Swap = { K.X, K.ButtonY },
 	Frag = { K.G, K.ButtonR1 },
 	Bandage = { K.H, K.DPadUp },
 	Gadget = { K.T, K.DPadLeft },
@@ -406,16 +454,22 @@ local TOUCH: { [string]: UDim2 } = {
 local function bind(on: boolean)
 	for name, keys in KEYS do
 		if on then
-			ContextActionService:BindActionAtPriority("War" .. name, function(_, state)
+			local touch = TOUCH[name] :: UDim2?
+			ContextActionService:BindActionAtPriority("War" .. name, function(_, state, input)
 				if state == Enum.UserInputState.Begin then
-					controls[name](true)
+					if Gun.Busy and Gun.Busy.Kind == "Inspect" then
+						Gun.Busy = nil -- never in the way of anything that matters
+					end
+					controls[name](true, input)
 				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
 					controls[name](false)
 				end
 				return if name == "Aim" or name == "Fire" then Enum.ContextActionResult.Pass else Enum.ContextActionResult.Sink
-			end, true, 2000, table.unpack(keys))
-			ContextActionService:SetTitle("War" .. name, name)
-			ContextActionService:SetPosition("War" .. name, TOUCH[name])
+			end, touch ~= nil, 2000, table.unpack(keys))
+			if touch then
+				ContextActionService:SetTitle("War" .. name, name)
+				ContextActionService:SetPosition("War" .. name, touch)
+			end
 		else
 			ContextActionService:UnbindAction("War" .. name)
 		end
@@ -425,7 +479,10 @@ UserInputService.InputBegan:Connect(function(input, taken)
 	local n = input.KeyCode.Value - K.One.Value + 1
 	if taken or not Gun.Alive or Gun.Flying then
 		return
-	elseif n == 1 or n == 2 then
+	elseif n >= 1 and n <= 5 and Gun.Busy and Gun.Busy.Kind == "Inspect" then
+		Gun.Busy = nil
+	end
+	if n == 1 or n == 2 then
 		swap(n)
 	elseif n == 3 then
 		controls.Frag(true)
@@ -439,7 +496,54 @@ end)
 ----------------------------------------------------------------------------------------------------
 -- Every frame
 ----------------------------------------------------------------------------------------------------
+local walls = RaycastParams.new()
+walls.FilterDescendantsInstances = { field, workspace:WaitForChild("Vehicles") }
+local climb: { From: Vector3, To: Vector3, At: number }? = nil
+
+-- Where you would stand on the wall in front of you, if it is low enough and there is room.
+local function ledge(h: Humanoid, root: BasePart): Vector3?
+	local at, ahead = root.Position, (root.CFrame.LookVector * V(1, 0, 1)).Unit
+	local stand = h.HipHeight + root.Size.Y / 2
+	local face = workspace:Raycast(at + V(0, Config.Climb.Low - stand, 0), ahead * 3, walls)
+	if not face or math.abs(face.Normal.Y) > 0.4 then
+		return nil
+	end
+	local over = V(face.Position.X, at.Y + Config.Climb.High - stand + 0.5, face.Position.Z) + ahead * 0.5
+	local top = workspace:Raycast(over, V(0, Config.Climb.Low - Config.Climb.High, 0), walls)
+	if not top or top.Normal.Y < 0.7 then
+		return nil
+	end
+	local to = V(top.Position.X, top.Position.Y + stand + 0.1, top.Position.Z)
+	local up = V(at.X, to.Y, at.Z)
+	if workspace:Spherecast(at, 0.7, up - at + V(0, 1.4, 0), walls) or workspace:Spherecast(up, 0.7, to - up, walls) or workspace:Raycast(to, V(0, 2, 0), walls) then
+		return nil
+	end
+	return to
+end
+
+UserInputService.JumpRequest:Connect(function()
+	local h = humanoid
+	local root = h and h.RootPart
+	if not (Gun.Alive and h and root) or Gun.Flying or climb then
+		return
+	elseif stance ~= "Stand" then
+		stand("Stand") -- up first; the next press jumps
+	elseif h.FloorMaterial ~= Enum.Material.Air then
+		local to = ledge(h, root)
+		if to then
+			climb = { From = root.Position, To = to, At = os.clock() }
+			h.JumpHeight = 0
+			if not Gun.Busy then
+				busy("Climb", Config.Climb.Time)
+			end
+			World.sound("Gear", nil, 1)
+		end
+	end
+end)
+
 local sway, bob, sprinting, breath, focus = Vector2.zero, 0, 0, 0, 0
+local strode, jumpHeight = 0, 0 -- studs since your last step
+local showLeft, showRight = 0, 0 -- turning the gun over to look at it
 local lastLook = CFrame.identity
 local sent, sentAt = 0, 0
 
@@ -465,7 +569,7 @@ local function update(dt: number)
 	elseif Gun.Busy and Gun.Busy.Kind ~= "Reload" and os.clock() >= Gun.Busy.To then
 		Gun.Busy = nil
 	end
-	if held.Fire and w.Auto then
+	if held.Fire and Gun.auto() then
 		tryFire()
 	end
 
@@ -473,8 +577,43 @@ local function update(dt: number)
 	local vel = root.AssemblyLinearVelocity
 	local speed = Vector2.new(vel.X, vel.Z).Magnitude
 	local wants = held.Sprint and h.MoveDirection:Dot(cam.CFrame.LookVector * V(1, 0, 1)) > 0.3 and not held.Fire and not held.Aim and Gun.Stamina > 0.02
-	if wants and crouched then
-		controls.Crouch(true)
+	if wants and stance ~= "Stand" then
+		stand("Stand")
+	end
+	h.JumpHeight = if stance == "Stand" and not climb and os.clock() - stanceAt > 0.4 then jumpHeight else 0
+	local c = climb
+	if c then -- pull yourself up, then over
+		local t = (os.clock() - c.At) / Config.Climb.Time
+		local up, on = ease(math.clamp(t / 0.7, 0, 1)), ease(math.clamp((t - 0.5) / 0.5, 0, 1))
+		root.CFrame = root.CFrame.Rotation + V(c.From.X + (c.To.X - c.From.X) * on, c.From.Y + (c.To.Y - c.From.Y) * up, c.From.Z + (c.To.Z - c.From.Z) * on)
+		root.AssemblyLinearVelocity = if t < 1 then Vector3.zero else (c.To - c.From) * V(1, 0, 1) * 2
+		if t >= 1 then
+			climb = nil
+		end
+	end
+
+	-- lean, as far as a wall beside you allows
+	local kind = Pose.Kinds[stance]
+	local to = if wants or stance == "Prone" then 0 else (if held.Right then 1 else 0) - (if held.Left then 1 else 0)
+	local room = 1
+	if to ~= 0 then
+		local wall = workspace:Raycast(root.CFrame * V(0, 1.4 - kind.Eye, 0), root.CFrame.RightVector * to * (Pose.Lean + 0.7), walls)
+		room = if wall then math.max(0, wall.Distance - 0.7) / Pose.Lean else 1
+	end
+	leaning += (to * room - leaning) * math.min(1, dt * 9)
+	if room < 0.5 then
+		to = 0
+	end
+	if told ~= stance .. to then
+		told = stance .. to
+		combat:FireServer("Pose", stance, to)
+	end
+	if h.FloorMaterial ~= Enum.Material.Air and speed > 1.5 then
+		strode += speed * dt
+		if strode > World.stride(speed) then
+			strode = 0
+			World.step(root.Position, speed, kind.Quiet, true)
+		end
 	end
 	if held.Sprint and Gun.Stamina <= 0.02 then
 		held.Sprint = false
@@ -482,7 +621,7 @@ local function update(dt: number)
 	local holds = held.Sprint and held.Aim and Gun.Aim > 0.8
 	focus += ((if holds then 1 else 0) - focus) * math.min(1, dt * 9)
 	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants or holds then -1 else Config.Move.StaminaBack), 0, 1)
-	h.WalkSpeed = (if wants then Config.Move.Run elseif crouched then Config.Move.Crouch else Config.Move.Walk) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim)
+	h.WalkSpeed = (if wants then Config.Move.Run else Config.Move[if stance == "Stand" then "Walk" else stance]) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim)
 	sprinting += ((if wants and speed > 4 then 1 else 0) - sprinting) * math.min(1, dt * 8)
 
 	-- sights
@@ -505,7 +644,8 @@ local function update(dt: number)
 	debt -= back
 	breath += dt
 	-- the sights trace a small slow loop, no bigger on the screen through a scope than without one
-	local roam = Config.Aim.Breath * math.sqrt(zoom) * (1 + (1 - Gun.Stamina) * 1.5) * aim * (1 - focus) * (if crouched then 0.5 else 1)
+	local press = World.Pressed
+	local roam = Config.Aim.Breath * math.sqrt(zoom) * (1 + (1 - Gun.Stamina) * 1.5 + press * 2) * aim * (1 - focus * (1 - press * 0.5)) * kind.Steady ^ 2
 	local drift = Vector2.new(math.sin(breath * 0.9) * 0.9, math.sin(breath * 1.7) * 0.9) * roam * dt
 	local turn = step - back
 	local look = cam.CFrame * CFrame.Angles(rad(turn.Y), rad(-turn.X), 0) * CFrame.Angles(rad(drift.Y), rad(drift.X), 0)
@@ -514,8 +654,10 @@ local function update(dt: number)
 		look *= CFrame.Angles(0, 0, rad((math.random() - 0.5) * World.Shake * 5))
 		look += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * World.Shake * 0.3
 	end
+	look *= CFrame.Angles(0, 0, -Pose.Roll * leaning * (1 - 0.4 * aim)) -- Roblox levels the camera again every frame
 	cam.CFrame = look
-	h.CameraOffset = h.CameraOffset:Lerp(V(0, (if crouched then -1.75 else 0) + math.sin(bob * 2) * 0.05 * math.min(1, speed / 11), -0.25), math.min(1, dt * 10))
+	local eye = h.CameraOffset:Lerp(V(0, -kind.Eye + math.sin(bob * 2) * 0.05 * math.min(1, speed / 11), -0.25), math.min(1, dt * (if stance == "Prone" then 6 else 10)))
+	h.CameraOffset = V(leaning * Pose.Lean, eye.Y, eye.Z) -- leaning is eased already
 
 	local pitch = math.asin(math.clamp(look.LookVector.Y, -1, 1))
 	if math.abs(pitch - sent) > 0.06 and os.clock() - sentAt > 0.12 then
@@ -543,6 +685,13 @@ local function update(dt: number)
 	local pose = hip:Lerp(ads, aim)
 	pose = CF(math.cos(bob) * 0.035 * swing, -math.abs(math.sin(bob)) * 0.04 * swing + math.sin(breath * 1.4) * 0.006, 0) * pose
 	pose = CFrame.Angles(-sway.Y * (1 - aim * 0.9), -sway.X * (1 - aim * 0.9), sway.X * 0.8 * (1 - aim * 0.7)) * pose
+	-- looking the gun over: its left side, then its right, turned around the grip
+	local seen = if Gun.Busy and Gun.Busy.Kind == "Inspect" then (os.clock() - Gun.Busy.From) / (Gun.Busy.To - Gun.Busy.From) else 1
+	showLeft += ((if seen < 0.45 then 1 else 0) - showLeft) * math.min(1, dt * 7)
+	showRight += ((if seen > 0.45 and seen < 0.88 then 1 else 0) - showRight) * math.min(1, dt * 7)
+	if showLeft + showRight > 0.01 then
+		pose = CF(-0.12 * (showLeft + showRight), 0.16 * (showLeft + showRight), -0.1 * showLeft) * pose * v.Grip * CFrame.Angles(rad(10) * showLeft - rad(6) * showRight, rad(-55) * showLeft + rad(35) * showRight, rad(-14) * showLeft + rad(50) * showRight) * v.Grip:Inverse()
+	end
 	pose = CF(0, kick * 0.02 * (1 - aim * 0.6), kick * 0.22) * CFrame.Angles(kick * 0.09 * (1 - aim * 0.7), 0, 0) * pose
 	pose = CF(-0.1 * sprinting, -0.12 * sprinting, 0.1 * sprinting) * CFrame.Angles(-0.35 * sprinting, 0.75 * sprinting, 0.15 * sprinting) * pose
 	local dip, leftTo = 0, v.Fore
@@ -559,7 +708,7 @@ local function update(dt: number)
 			leftTo = v.Fore:Lerp(CF(at), tilt)
 		elseif b.Kind == "Swap" then
 			dip = 1 - ease(t)
-		else
+		elseif b.Kind ~= "Inspect" then
 			dip = math.sin(t * math.pi) * 1.1
 		end
 	end
@@ -581,7 +730,10 @@ RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, upda
 -- Into the drone or tank and back out again.
 function Gun.fly(what: string?)
 	Gun.Flying = what
-	held.Fire, held.Aim, held.Sprint = false, false, false
+	held.Fire, held.Aim, held.Sprint, held.Left, held.Right = false, false, false, false, false
+	if what and what ~= "Drone" then -- the server had you stand up to climb in
+		stance, told = "Stand", "Stand0"
+	end
 	Gun.Aim, Gun.Scoped, Gun.Dot = 0, false, false
 	UserInputService.MouseDeltaSensitivity = 1
 	if Gun.Alive then
@@ -600,7 +752,8 @@ function Gun.fill()
 end
 
 local function stop()
-	Gun.Alive, held.Fire, held.Aim, held.Sprint, crouched = false, false, false, false, false
+	Gun.Alive, held.Fire, held.Aim, held.Sprint, held.Left, held.Right = false, false, false, false, false, false
+	stance, told, leaning, climb = "Stand", "Stand0", 0, nil
 	Gun.Aim, Gun.Scoped, Gun.Dot, Gun.Busy = 0, false, false, nil
 	UserInputService.MouseDeltaSensitivity = 1
 	bind(false)
@@ -620,7 +773,8 @@ local function start(model: Model)
 	Gun.fill()
 	Gun.Slot, Gun.Stamina, Gun.Flying, Gun.Quiet = 1, 1, nil, true
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
-	nextShot = 0
+	nextShot, World.Pressed = 0, 0
+	jumpHeight = if h.JumpHeight > 0 then h.JumpHeight else jumpHeight
 	cam.CameraType = Enum.CameraType.Custom
 	cam.CameraSubject = h
 	model:WaitForChild("RightHand", 5)

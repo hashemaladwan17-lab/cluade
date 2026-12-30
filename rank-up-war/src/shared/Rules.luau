@@ -58,6 +58,21 @@ function Rules.blast(maxDamage: number, radius: number, distance: number): numbe
 	return maxDamage * (1 - 0.7 * distance / radius)
 end
 
+-- Being shot at, 0 to 1: it adds up and fades.
+function Rules.pressure(was: number, elapsed: number, fade: number, add: number): number
+	return math.min(1, math.max(0, was - elapsed * fade) + add)
+end
+
+-- What a boot or a bullet meets, by the name of its material: which sound it makes.
+local MATTER: { [string]: string } = {
+	Grass = "Soil", LeafyGrass = "Soil", Ground = "Soil", Mud = "Soil", Sand = "Soil", Snow = "Soil", Fabric = "Soil", Carpet = "Soil",
+	Wood = "Wood", WoodPlanks = "Wood", RoofShingles = "Wood",
+	Metal = "Metal", CorrodedMetal = "Metal", DiamondPlate = "Metal", Foil = "Metal",
+}
+function Rules.matter(material: string): string
+	return MATTER[material] or "Stone"
+end
+
 -- Tokens for a rate limiter. Returns allowed, new tokens.
 function Rules.spend(tokens: number, elapsed: number, rate: number, burst: number, cost: number): (boolean, number)
 	local t = math.min(burst, tokens + elapsed * rate)
