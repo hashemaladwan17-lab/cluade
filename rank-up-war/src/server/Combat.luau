@@ -433,7 +433,8 @@ Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, a: any,
 end)
 
 -- Movement is simulated by each player's own machine, so watch for the impossible: too fast, or in the air without
--- coming down. One odd sample means nothing (falls, lag); three in a row puts them back.
+-- coming down. One odd sample means nothing (falls, lag); three in a row puts them back, and holds them there for
+-- a moment: a machine that cheats would otherwise undo it in the next frame.
 task.spawn(function()
 	local seen: { [Unit]: { P: Vector3, Y: number, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
 	while true do
@@ -451,8 +452,15 @@ task.spawn(function()
 				if s and (flies or ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6) then
 					s.Bad += 1
 					if s.Bad >= 3 then
-						unit.Model:PivotTo(CFrame.new(s.P))
 						s.Bad = 0
+						unit.Root.Anchored = true
+						unit.Model:PivotTo(CFrame.new(s.P) * unit.Root.CFrame.Rotation)
+						task.delay(2, function()
+							unit.Root.Anchored = false
+							if unit.Alive and not unit.Riding and unit.Player and unit.Player.Parent and unit.Model.Parent then
+								unit.Root:SetNetworkOwner(unit.Player)
+							end
+						end)
 					end
 				else
 					seen[unit] = { P = p, Y = p.Y, Bad = 0 }

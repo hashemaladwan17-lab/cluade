@@ -407,6 +407,7 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 			d.Massless = false
 		end
 	end
+	unit.Root.Anchored = false -- a cheater held in place can still be shot
 	unit.Root:SetNetworkOwner(nil)
 	if not unit.Player then -- a humanoid that has died stays dead, so a bot's never gets to notice
 		unit.Humanoid.EvaluateStateMachine = false

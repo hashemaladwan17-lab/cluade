@@ -74,10 +74,30 @@ if RunService:IsClient() then
 		end
 		task.wait(0.5)
 	end
-	function told.hold(prompt: ProximityPrompt)
+	-- A prompt is only offered for something on the screen, so look at it, as a player would.
+	function told.hold(prompt: ProximityPrompt): string
+		local shown, triggered = 0, false
+		local one = prompt.PromptShown:Connect(function()
+			shown += 1
+		end)
+		local two = prompt.Triggered:Connect(function()
+			triggered = true
+		end)
+		RunService:BindToRenderStep("PlayersTest", Enum.RenderPriority.Last.Value, function()
+			local cam, at = workspace.CurrentCamera, prompt.Parent :: any
+			if at then
+				cam.CFrame = CFrame.lookAt(cam.CFrame.Position, if at:IsA("Attachment") then at.WorldPosition else at.Position)
+			end
+		end)
+		task.wait(0.6)
 		prompt:InputHoldBegin()
-		task.wait(prompt.HoldDuration + 0.4)
+		task.wait(prompt.HoldDuration + 0.6)
 		prompt:InputHoldEnd()
+		task.wait(0.2)
+		RunService:UnbindFromRenderStep("PlayersTest")
+		one:Disconnect()
+		two:Disconnect()
+		return `shown {shown} times, enabled {prompt.Enabled}, triggered {triggered}`
 	end
 	function told.jump(by: Vector3)
 		root().CFrame += by
@@ -388,10 +408,10 @@ task.spawn(function()
 		local prompt = torso and torso:FindFirstChild("Revive")
 		check("a teammate can pick them up", prompt ~= nil)
 		check("and stands close enough", (torso.Position - unitOf(a).Root.Position).Magnitude < Config.Revive.Reach, (torso.Position - unitOf(a).Root.Position).Magnitude)
-		ask(a, "hold", prompt)
+		local how = ask(a, "hold", prompt)
 		task.wait(1)
 		local new = alive(c)
-		check("they are back on their feet, wounded", new and new ~= old and new.Humanoid.Health <= Config.Revive.Health + 1, new and new.Humanoid.Health)
+		check("they are back on their feet, wounded", new and new ~= old and new.Humanoid.Health <= Config.Revive.Health + 1, if new then new.Humanoid.Health else how)
 		check("the one who helped sees that too", ask(a, "look", c.Name).Health > 0)
 	end)
 
@@ -415,9 +435,9 @@ task.spawn(function()
 			local spot = if at:IsA("Attachment") then at.WorldPosition else at.Position
 			local out = (spot - truck:GetPivot().Position) * V(1, 0, 1)
 			move(player, CFrame.new(spot + (if out.Magnitude > 0.1 then out.Unit * 3 else V(5, 0, 0)) + V(0, 2, 0)))
-			ask(player, "hold", prompts[name])
+			local how = ask(player, "hold", prompts[name])
 			task.wait(1)
-			check(player.Name .. ": " .. name, unitOf(player).Riding == truck and unitOf(player).Humanoid.Sit)
+			check(player.Name .. ": " .. name, unitOf(player).Riding == truck and unitOf(player).Humanoid.Sit, how)
 		end
 		local seen = ask(a, "look", c.Name)
 		check("the gunner sees the driver in it", seen and (seen.At - truck:GetPivot().Position).Magnitude < 12)
