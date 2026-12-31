@@ -476,7 +476,8 @@ task.spawn(function()
 				local p, s = unit.Root.Position, seen[unit]
 				local stand = unit.Humanoid.HipHeight + unit.Root.Size.Y / 2
 				local flies = not workspace:Spherecast(p, 0.9, Vector3.new(0, -stand - 6, 0), cover)
-				if s and (flies or ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6) then
+				-- measured from where it was last in order, so with the time that has passed since
+				if s and (flies or ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6 * (s.Bad + 1)) then
 					s.Bad += 1
 					if s.Bad >= 3 then
 						s.Bad = 0

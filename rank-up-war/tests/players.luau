@@ -462,7 +462,8 @@ task.spawn(function()
 		check("and the battle goes on", Combat.Live == live)
 
 		local lost = field(a)
-		ask(a, "jump", V(0, -400, 0))
+		-- the ground goes away under them; a body that is just put down there is back a moment later
+		workspace.Terrain:FillBlock(CFrame.new(lost.Root.Position - V(0, 108, 0)), V(24, 220, 24), Enum.Material.Air)
 		wait("whoever falls out of the world to count as fallen", 6, function()
 			return not lost.Alive
 		end)

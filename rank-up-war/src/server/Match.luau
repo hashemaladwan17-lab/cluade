@@ -254,17 +254,17 @@ Combat.onDeath = function(unit: Unit, by: Unit?)
 	if by and by.Player and by ~= unit then
 		stat(by.Player, "Kills")
 	end
-	Support.fell(unit)
+	local window = Support.fell(unit)
 	local p, wait = unit.Player, Rules.respawn(Config.Match.RespawnTime, Config.War.Stretch, Rules.held(Campaign.Owner, unit.Team))
 	if p then
 		stat(p, "Deaths")
-		task.delay(Config.Revive.Window, function()
+		task.delay(window, function()
 			if p.Parent and (Soldiers.forPlayer(p) or unit) == unit then
 				p.ReplicationFocus = focus
 			end
 		end)
 		readyAt[p] = os.clock() + wait
-		Net.Fx:FireClient(p, "Down", { By = if by then by.Name else nil, Team = if by then by.Team else nil, Wait = wait, Window = Config.Revive.Window, Killer = if by and by ~= unit then by.Model else nil })
+		Net.Fx:FireClient(p, "Down", { By = if by then by.Name else nil, Team = if by then by.Team else nil, Wait = wait, Window = window, Killer = if by and by ~= unit then by.Model else nil })
 	end
 end
 

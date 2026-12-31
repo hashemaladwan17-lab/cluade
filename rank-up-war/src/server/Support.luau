@@ -69,7 +69,11 @@ function Support.revive(unit: Unit, by: Unit): boolean
 	return true
 end
 
-function Support.fell(unit: Unit)
+-- Returns how long he can still be picked up: not at all when he fell out of the world.
+function Support.fell(unit: Unit): number
+	if not unit.Root:IsDescendantOf(workspace) or unit.Root.Position.Y < workspace.FallenPartsDestroyHeight + 20 then
+		return 0
+	end
 	-- a bot's place is refilled sooner than a player gives up waiting
 	local window = if unit.Player then Config.Revive.Window else Config.Match.RespawnTime
 	unit.DownUntil = os.clock() + window
@@ -82,6 +86,7 @@ function Support.fell(unit: Unit)
 		end
 	end)
 	task.delay(window, Support.tooLate, unit)
+	return window
 end
 
 function Support.tooLate(unit: Unit)
