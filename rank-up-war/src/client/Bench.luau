@@ -3,7 +3,6 @@
 -- what fits there and what each part gives and takes; beside it the gun's real numbers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Guns = require(ReplicatedStorage.War.Guns)
@@ -58,7 +57,7 @@ local yaw, pitch, wantYaw, wantPitch = 1.35, 0.12, 1.35, 0.12
 local middle, wantMiddle, far = Vector3.zero, Vector3.zero, 10
 type Tag = { Button: TextButton, Part: TextLabel, Line: Frame, Dot: Frame, At: Vector3, X: number, Stand: number?, Low: boolean }
 local tags: { [string]: Tag } = {}
-local stage: Frame, view: ViewportFrame?, shown = nil :: any, nil, ""
+local stage: TextButton, view: ViewportFrame?, shown = nil :: any, nil, ""
 local shelf: Frame, name: TextLabel, class: TextLabel, versus: TextLabel, swap: TextButton = nil :: any, nil :: any, nil :: any, nil :: any, nil :: any
 local cells: { { Value: TextLabel, Change: TextLabel } } = {}
 local last: { any } = {} -- what Bench.show was called with
@@ -93,20 +92,10 @@ local function build()
 	end)
 	bare.Position, bare.TextSize = UDim2.new(0, 12, 1, -42), 14
 
-	stage.InputBegan:Connect(function(input)
-		local touch = input.UserInputType == Enum.UserInputType.Touch
-		if not touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-			return
-		end
-		local function point(): Vector2
-			return if touch then V2(input.Position.X, input.Position.Y) else UserInputService:GetMouseLocation()
-		end
-		local from, yaw0, pitch0 = point(), wantYaw, wantPitch
-		while input.UserInputState ~= Enum.UserInputState.End and root.Visible do
-			local by = point() - from
-			wantYaw, wantPitch = yaw0 - by.X * 0.008, math.clamp(pitch0 + by.Y * 0.006, -0.6, 1)
-			RunService.RenderStepped:Wait()
-		end
+	Ui.turn(stage, function()
+		return wantYaw, wantPitch
+	end, function(y, p)
+		wantYaw, wantPitch = y, math.clamp(p, -0.6, 1)
 	end)
 end
 

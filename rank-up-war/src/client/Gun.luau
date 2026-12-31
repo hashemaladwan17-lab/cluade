@@ -123,9 +123,9 @@ local function buildView()
 					if cloth then
 						cloth:Destroy()
 					end
-					copy.Color, copy.Material = Color3.fromRGB(46, 43, 38), Enum.Material.SmoothPlastic
+					copy.Color, copy.Material = (body:GetAttribute("Gloves") :: Color3?) or Color3.fromRGB(46, 43, 38), Enum.Material.SmoothPlastic
 				elseif cloth then
-					cloth.Color = Color3.fromRGB(120, 120, 120)
+					cloth.Color = cloth.Color:Lerp(Color3.new(), 0.53) -- darker this close to the eye
 				end
 				copy.Parent = whole
 				table.insert(parts, copy)

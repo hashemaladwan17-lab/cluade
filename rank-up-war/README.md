@@ -31,12 +31,12 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
     require(game.ServerScriptService.War.WorldBuilder).build(workspace, workspace.Terrain, game.ReplicatedStorage.Assets)
 
 ## Where things are
-- `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`
+- `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
 - `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery and rockets, `Tanks`, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
-- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank`, `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments)
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank`, `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
 
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
@@ -45,6 +45,7 @@ Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean
 
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
+`lune run tests/wear <Assets.rbxmx>`: every fighter dressed in every piece, with the body that gets hit unchanged; lists the equipment models still missing  
 `lune run tests/sights <Assets.rbxmx>`: every part on every gun model builds and none blocks the sights
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war
 

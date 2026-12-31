@@ -38,6 +38,7 @@ export type Weapon = {
 }
 -- Builds: gun -> slot -> part, only where it differs from how the gun comes.
 export type Setup = { Gun: string, Side: string, Gadget: string, Vest: string, Builds: { [string]: { [string]: string } } }
+export type Item = { Name: string, Level: number, Army: string?, Gear: string?, Like: string?, Top: Color3?, Legs: Color3?, Glove: Color3? } -- to wear
 export type Skin = { Name: string, Price: number, Tint: Color3 }
 export type Reward = { Coins: number?, Skin: string? }
 
@@ -167,12 +168,63 @@ Config.Gadgets = {
 	Frags = { Name = "Extra grenades", Count = 0, Frags = 2 },
 } :: { [string]: { Name: string, Count: number, Frags: number? } }
 Config.GadgetOrder = { "Drone", "Launcher", "Radio", "Frags" }
-Config.Vests = { -- Torso: how much of a body hit gets through. Speed: on foot
-	Light = { Name = "Light rig", Torso = 1.15, Speed = 1.06 },
+Config.Vests = { -- Torso: how much of a body hit gets through. Speed: on foot. Gear: what the others see, as in Config.Wear
+	Light = { Name = "Light rig", Torso = 1.15, Speed = 1.06, Gear = "Rig" },
 	Standard = { Name = "Plate carrier", Torso = 1, Speed = 1 },
-	Heavy = { Name = "Heavy armour", Torso = 0.78, Speed = 0.92 },
-} :: { [string]: { Name: string, Torso: number, Speed: number } }
+	Heavy = { Name = "Heavy armour", Torso = 0.78, Speed = 0.92, Gear = "Heavy" },
+} :: { [string]: { Name: string, Torso: number, Speed: number, Gear: string? } }
 Config.VestOrder = { "Light", "Standard", "Heavy" }
+
+-- What a soldier can wear instead of what he is issued. Looks only: nothing here has a number that counts in a fight,
+-- shots hit the body and never what hangs on it, and no uniform is much darker or lighter than the one its army
+-- issues, so that nobody hides better and everybody can still tell friend from enemy.
+-- Army: only that one has it. Gear: a model in Assets.Gear. Like: a piece another fighter of the army is issued.
+-- Top, Legs: a tint over the issued cloth. Glove: the colour of the gloves.
+Config.Wear = {
+	NoHat = { Name = "Bare head", Level = 1 },
+	Boonie = { Name = "Boonie hat", Level = 2, Like = "Dmr.Boonie" },
+	Beanie = { Name = "Knitted cap", Level = 2, Army = "Blue", Gear = "Beanie" },
+	Cap = { Name = "Field cap", Level = 2, Army = "Red", Gear = "Cap" },
+	Helmet = { Name = "Combat helmet", Level = 3, Army = "Blue", Like = "Smg.Helmet" },
+	Steel = { Name = "Steel helmet", Level = 3, Army = "Red", Gear = "Steel" },
+	HighCut = { Name = "High-cut helmet", Level = 5, Army = "Blue", Gear = "HighCut" },
+	Visor = { Name = "Helmet with visor", Level = 7, Like = "Shotgun.Helmet" },
+	NoMask = { Name = "Face open", Level = 1 },
+	Shemagh = { Name = "Shemagh", Level = 3, Army = "Red", Gear = "Shemagh" },
+	GasMask = { Name = "Gas mask", Level = 6, Gear = "GasMask" },
+	Glasses = { Name = "Ballistic glasses", Level = 2, Gear = "Glasses" },
+	Goggles = { Name = "Dust goggles", Level = 4, Gear = "Goggles" },
+	Headset = { Name = "Headset", Level = 4, Gear = "Headset" },
+	Worn = { Name = "Field-worn white", Level = 2, Army = "Blue", Top = rgb(246, 238, 222), Legs = rgb(232, 220, 200) },
+	Frost = { Name = "Frost", Level = 4, Army = "Blue", Top = rgb(228, 238, 252), Legs = rgb(228, 238, 252) },
+	Ash = { Name = "White over ash grey", Level = 6, Army = "Blue", Legs = rgb(220, 222, 226) },
+	Dry = { Name = "Dry grass", Level = 2, Army = "Red", Top = rgb(255, 238, 200), Legs = rgb(255, 238, 200) },
+	Pine = { Name = "Pine", Level = 4, Army = "Red", Top = rgb(214, 242, 216), Legs = rgb(214, 242, 216) },
+	Dust = { Name = "Green over dust brown", Level = 6, Army = "Red", Legs = rgb(255, 228, 204) },
+	Black = { Name = "Black gloves", Level = 1, Glove = rgb(34, 34, 36) },
+	Grey = { Name = "Grey gloves", Level = 2, Army = "Blue", Glove = rgb(112, 116, 120) },
+	White = { Name = "Winter gloves", Level = 4, Army = "Blue", Glove = rgb(196, 196, 190) },
+	Brown = { Name = "Leather gloves", Level = 2, Army = "Red", Glove = rgb(92, 66, 44) },
+	Olive = { Name = "Olive gloves", Level = 4, Army = "Red", Glove = rgb(78, 82, 56) },
+	NoPack = { Name = "No pack", Level = 1 },
+	Patrol = { Name = "Patrol pack", Level = 2, Like = "Lmg.Backpack" },
+	RadioPack = { Name = "Radio pack", Level = 5, Gear = "Radio" },
+	Rucksack = { Name = "Rucksack", Level = 7, Gear = "Rucksack" },
+	Holster = { Name = "Leg holster", Level = 2, Gear = "Holster" },
+	KneePads = { Name = "Knee pads", Level = 3, Gear = "KneePads" },
+} :: { [string]: Item }
+Config.WearOrder = {
+	Head = { "NoHat", "Boonie", "Beanie", "Cap", "Helmet", "Steel", "HighCut", "Visor" },
+	Face = { "NoMask", "Shemagh", "GasMask" },
+	Eyes = { "Glasses", "Goggles" },
+	Ears = { "Headset" },
+	Uniform = { "Worn", "Frost", "Ash", "Dry", "Pine", "Dust" },
+	Gloves = { "Black", "Grey", "White", "Brown", "Olive" },
+	Back = { "NoPack", "Patrol", "RadioPack", "Rucksack" }, -- a medic keeps his: the wounded have to know who to call
+	Belt = { "Holster" },
+	Knees = { "KneePads" },
+} :: { [string]: { string } }
+Config.WearNames = { Head = "Headgear", Face = "Face", Eyes = "Eyes", Ears = "Ears", Uniform = "Uniform", Gloves = "Gloves", Vest = "Vest", Back = "Backpack", Belt = "Belt", Knees = "Knees" } :: { [string]: string }
 -- Looking and aiming. Steady: the share of the recoil the shoulder takes once the sights are up. Breath: how far
 -- the sights wander, degrees. Focus: Shift with the sights up holds your breath and narrows the view to this share.
 Config.Aim = { Fov = 74, Steady = 0.6, Breath = 0.25, Focus = 0.72 }

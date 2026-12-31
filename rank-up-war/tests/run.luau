@@ -187,6 +187,36 @@ eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 2, yes).Gun, "Rifle", "not b
 eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 9, function() return false end).Gun, "Rifle", "not without its model")
 eq(Rules.setup(Config, "Rifle", { Gun = "Sniper", Gadget = 5, Vest = "Gold" }, 99, yes).Gun, "Rifle", "not another fighter's gun")
 eq(Rules.setup(Config, "Smg", "junk", 1, yes).Vest, "Standard", "junk falls back")
+-- clothes: what is saved is worn where it is allowed, and nothing about it helps in a fight
+local look = Rules.look(Config, "Red", "Rifle", { Head = "Cap", Face = "Cap", Eyes = 5, Uniform = "Frost", Back = "Patrol", Wings = "Cap" }, 9, yes)
+ok(look.Head == "Cap" and look.Back == "Patrol", "a saved look is worn")
+ok(not (look.Face or look.Eyes or look.Uniform or look.Wings), "but not in the wrong place, and not the other army's")
+ok(not Rules.look(Config, "Red", "Rifle", { Head = "Cap" }, 1, yes).Head, "nor before its level")
+ok(not Rules.look(Config, "Red", "Rifle", { Head = "Cap" }, 9, function() return false end).Head, "nor without its model")
+ok(not Rules.look(Config, "Red", "Smg", { Back = "Patrol" }, 9, yes).Back, "a medic keeps the medical pack")
+ok(next(Rules.look(Config, "Red", "Rifle", "junk", 9, yes)) == nil, "junk is no look")
+local ordered = {}
+for slot, list in Config.WearOrder do
+	ok(Config.WearNames[slot], slot .. " has a name")
+	for _, id in list do
+		ok(Config.Wear[id] and not ordered[id], id .. " is listed once and exists")
+		ordered[id] = true
+	end
+end
+local LOOKS = { Name = true, Level = true, Army = true, Gear = true, Like = true, Top = true, Legs = true, Glove = true }
+for id, item in Config.Wear do
+	ok(ordered[id], id .. " can be chosen")
+	for key in item do
+		ok(LOOKS[key], `{id} has {key}, which is more than looks`)
+	end
+	for _, tint in { item.Top or false, item.Legs or false } do -- against the issued cloth, which is white here
+		if tint then
+			local light = tint.R * 0.3 + tint.G * 0.59 + tint.B * 0.11
+			ok(light > 0.85, `{id} makes the uniform {math.round((1 - light) * 100)}% darker`)
+			ok(math.max(tint.R, tint.G, tint.B) - math.min(tint.R, tint.G, tint.B) < 0.25, id .. " is another colour altogether")
+		end
+	end
+end
 
 -- what can be fitted to the guns
 eq(Rules.code(Config, "Rifle", nil, 1), "Rifle", "a gun as it is issued")

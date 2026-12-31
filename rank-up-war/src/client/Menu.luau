@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Dress = require(ReplicatedStorage.War.Dress)
 local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Bench = require(script.Parent.Bench)
@@ -16,6 +17,7 @@ local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
 local Sky = require(script.Parent.Sky)
 local Ui = require(script.Parent.Ui)
+local Wardrobe = require(script.Parent.Wardrobe)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -88,14 +90,15 @@ local function status(c: Frame, text: string, color: Color3?)
 	put(c, text, 15, 12, 0, { Position = UDim2.new(0, 12, 1, -36), TextColor3 = color or C.Sub })
 end
 
--- The fighter in your army's uniform, seen from the waist up.
+-- A fighter seen from the waist up: dressed as you are, or as `team` issues him.
 local function portrait(parent: Instance, fighter: string, team: string?, wide: number?)
-	local source = Models.soldier(team or World.side(), fighter)
-	if not source then
+	local mine, level = World.side(), Rules.level(state.Xp)
+	local wears = if team then {} else Rules.look(Config, mine, fighter, state.Looks and state.Looks[mine], level, Models.hasWear)
+	local model = Dress.figure(team or mine, fighter, wears, if team then nil else Rules.setup(Config, fighter, state.Setups and state.Setups[fighter], level, Models.hasGun).Vest)
+	if not model then
 		return
 	end
 	local vf = Ui.new("ViewportFrame", { Size = UDim2.new(0, wide or 124, 1, -12), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Ambient = Color3.fromRGB(140, 142, 142), LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(0.6, -1, 1), Parent = parent })
-	local model = source:Clone()
 	model:PivotTo(CFrame.identity)
 	model.Parent = vf
 	local head = model:FindFirstChild("Head") :: BasePart?
@@ -366,9 +369,7 @@ function pages.LOADOUT()
 		return Config.Gadgets[id].Name, (GADGET_TEXT :: any)[id]
 	end)
 	choices(g, "VEST", "Vest", Config.VestOrder, kit.Vest, function(id)
-		local v = Config.Vests[id]
-		local armour, speed = math.round((1 - v.Torso) * 100), math.round((v.Speed - 1) * 100)
-		return v.Name, if armour == 0 then "Neither slows nor exposes you" else ("Body hits %+d%%, speed %+d%%"):format(-armour, speed)
+		return Config.Vests[id].Name, Ui.vest(id)
 	end)
 	section("FINISHES YOU OWN")
 	local s = grid(176, 164)
@@ -384,6 +385,11 @@ function pages.BENCH()
 	Bench.show(setup(), (Rules.level(state.Xp)), state.Skin)
 end
 
+Wardrobe.Frame.Position, Wardrobe.Frame.Parent = body.Position, page
+function pages.EQUIPMENT()
+	Wardrobe.show(World.side(), state.Primary, state.Looks and state.Looks[World.side()], setup(), (Rules.level(state.Xp)))
+end
+
 function pages.DEPLOYMENT()
 	for _, child in kitCard:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -396,12 +402,12 @@ function pages.DEPLOYMENT()
 	put(kitCard, Config.Weapons[kit.Gun].Name, 13, 12, 34, { TextColor3 = C.Sub })
 	Ui.gun(kitCard, mainGun(), state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
 	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags + (gadget.Frags or 0), fighter.Bandages) .. "\n" .. (if gadget.Count > 0 then gadget.Name .. " " .. gadget.Count .. "     " else "") .. Config.Vests[kit.Vest].Name, 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
-	Ui.button(kitCard, "FIGHTER", UDim2.fromOffset(104, 30), false, function()
-		Menu.go("FIGHTERS")
-	end).Position = UDim2.fromOffset(12, 180)
-	Ui.button(kitCard, "LOADOUT", UDim2.fromOffset(104, 30), false, function()
-		Menu.go("LOADOUT")
-	end).Position = UDim2.fromOffset(124, 180)
+	for i, to in { { "FIGHTER", "FIGHTERS", 62 }, { "LOADOUT", "LOADOUT", 66 }, { "EQUIPMENT", "EQUIPMENT", 80 } } :: { { any } } do
+		local b = Ui.button(kitCard, to[1], UDim2.fromOffset(to[3], 30), false, function()
+			Menu.go(to[2])
+		end)
+		b.Position, b.TextSize = UDim2.fromOffset(({ 12, 78, 148 })[i], 180), 13
+	end
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
 	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark a spot    M  map\nK  laser    L  light    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
@@ -609,7 +615,7 @@ function pages.CAMPAIGN()
 end
 
 ----------------------------------------------------------------------------------------------------
-local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "STORE", "REWARDS", "CAMPAIGN" }
+local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "STORE", "REWARDS", "CAMPAIGN" }
 local render: () -> ()
 local tabs: { [string]: TextButton } = {}
 function Menu.go(name: string)
@@ -619,7 +625,7 @@ function Menu.go(name: string)
 	render()
 end
 for i, name in TABS do
-	local b = Ui.new("TextButton", { Text = name, TextSize = 14, FontFace = Ui.Head, Size = UDim2.fromOffset(94, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
+	local b = Ui.new("TextButton", { Text = name, TextSize = 13, FontFace = Ui.Head, Size = UDim2.fromOffset(#name * 8 + 14, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
 	b.Activated:Connect(function()
 		Menu.go(name)
 	end)
@@ -654,8 +660,8 @@ render = function()
 	rank.Text = ("%s     LV %d     %d / %d"):format(me.DisplayName, level, into, need) .. (if state.Saved then "" else "     NOT SAVING")
 	rankFill.Size = UDim2.fromScale(into / need, 1)
 	title.Text = if tab == ENLIST then "CHOOSE YOUR ARMY" elseif tab == "BENCH" then "WEAPON BENCH" else tab
-	pane.Visible, Bench.Frame.Visible = tab == "DEPLOYMENT", tab == "BENCH"
-	body.Visible = not (pane.Visible or Bench.Frame.Visible)
+	pane.Visible, Bench.Frame.Visible, Wardrobe.Frame.Visible = tab == "DEPLOYMENT", tab == "BENCH", tab == "EQUIPMENT"
+	body.Visible = not (pane.Visible or Bench.Frame.Visible or Wardrobe.Frame.Visible)
 	where.Visible, whereSub.Visible, whereEdge.Visible = pane.Visible, pane.Visible, pane.Visible
 	pages[tab]()
 	task.defer(function()

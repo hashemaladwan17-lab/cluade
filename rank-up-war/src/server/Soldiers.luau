@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Dress = require(ReplicatedStorage.War.Dress)
 local Guns = require(ReplicatedStorage.War.Guns)
 local Models = require(ReplicatedStorage.War.Models)
 local Pose = require(ReplicatedStorage.War.Pose)
@@ -19,6 +20,7 @@ export type Unit = {
 	Player: Player?,
 	Fighter: string,
 	Setup: Config.Setup,
+	Look: Dress.Look,
 	Model: Model,
 	Humanoid: Humanoid,
 	Root: BasePart,
@@ -324,13 +326,17 @@ end
 
 -- `body` is the last life of the same bot. Its body is used again when it can be: building a new one for every
 -- life is what made the game stutter.
-function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?, body: Unit?): Unit
+function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?, look: Dress.Look?, body: Unit?): Unit
 	local kit: Config.Setup = setup or { Gun = fighter, Side = "Pistol", Gadget = Config.Fighters[fighter].Gadget, Vest = "Standard", Builds = {} }
 	local function slot(id: string): Weapon
 		return { Id = id, Code = Rules.code(Config, id, kit.Builds[id], math.huge), Mag = 0, Spare = 0 } -- levels were checked when it was saved
 	end
 	local again = body ~= nil and not player and body.Fighter == fighter and whole(body)
-	local model = if again and body then body.Model else rig(team, fighter):Clone()
+	local worn: Dress.Look = if again and body then body.Look elseif look then look elseif player then {} else Dress.any(team, fighter)
+	local model = if again and body then body.Model else rig(team, Dress.base(team, fighter, worn)):Clone()
+	if not again then
+		Dress.put(model, team, fighter, worn, kit.Vest)
+	end
 	model.Name = name
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -350,6 +356,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Player = player,
 		Fighter = fighter,
 		Setup = kit,
+		Look = worn,
 		Model = model,
 		Humanoid = humanoid,
 		Root = root,

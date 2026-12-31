@@ -93,6 +93,21 @@ function Rules.setup(config: any, fighter: string, saved: any, level: number, ex
 	}
 end
 
+-- What of a saved look this fighter can wear, by place. The rest stays as issued.
+function Rules.look(config: any, team: string, fighter: string, saved: any, level: number, exists: (string, any) -> boolean): { [string]: string }
+	local look = {}
+	for slot, list in config.WearOrder do
+		local id = if type(saved) == "table" then saved[slot] else nil
+		if type(id) == "string" and table.find(list, id) and not (slot == "Back" and config.Fighters[fighter].Heals) then
+			local item = config.Wear[id]
+			if level >= item.Level and (item.Army or team) == team and exists(team, item) then
+				look[slot] = id
+			end
+		end
+	end
+	return look
+end
+
 -- "Head" | "Torso" | "Limb" for an R15 part name.
 function Rules.zone(partName: string): string
 	if partName == "Head" then

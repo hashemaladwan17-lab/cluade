@@ -39,6 +39,10 @@ function Progress.setup(d: Profile.Data): Config.Setup
 	return Rules.setup(Config, d.Primary, d.Setups[d.Primary], Rules.level(d.Xp), Models.hasGun)
 end
 
+function Progress.look(d: Profile.Data, team: string, fighter: string): { [string]: string }
+	return Rules.look(Config, team, fighter, d.Looks[team], Rules.level(d.Xp), Models.hasWear)
+end
+
 function Progress.push(player: Player)
 	local s, d = sessions[player], Profile.get(player)
 	if not (s and d) then
@@ -236,6 +240,18 @@ function actions.Setup(_, d, change)
 		want.Builds[fit.Gun] = build
 	end
 	d.Setups[d.Primary] = Rules.setup(Config, d.Primary, want, Rules.level(d.Xp), Models.hasGun)
+end
+-- What to wear in the army you are in: { Slot = "Head", Item = "Boonie" }; any other item is "as issued". { Bare = true }
+-- takes everything back to that.
+function actions.Look(_, d, change)
+	if type(change) ~= "table" or not Config.Teams[d.Army] then
+		return
+	end
+	local want = if change.Bare == true then {} else Progress.look(d, d.Army, "Rifle") -- who has no rule of his own
+	if type(change.Slot) == "string" and Config.WearOrder[change.Slot] then
+		want[change.Slot] = if type(change.Item) == "string" then change.Item else nil
+	end
+	d.Looks[d.Army] = Rules.look(Config, d.Army, "Rifle", want, Rules.level(d.Xp), Models.hasWear)
 end
 function actions.Daily(player, d)
 	local day = today()

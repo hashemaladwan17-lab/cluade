@@ -2,7 +2,9 @@
 -- UI kit: near-black panels, thin lines, condensed capitals. Your army's colour marks what is selected,
 -- gold marks pay.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.War.Config)
 local Guns = require(ReplicatedStorage.War.Guns)
 local rgb = Color3.fromRGB
@@ -119,6 +121,32 @@ function Ui.button(parent: Instance, text: string, size: UDim2, strong: boolean,
 	end)
 	b.Activated:Connect(onClick)
 	return b
+end
+
+-- Something you turn by dragging across `on`: `get` tells where it stands, `set` takes the new yaw and pitch.
+function Ui.turn(on: GuiButton, get: () -> (number, number), set: (number, number) -> ())
+	on.InputBegan:Connect(function(input)
+		local touch = input.UserInputType == Enum.UserInputType.Touch
+		if not touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		local function point(): Vector2
+			return if touch then Vector2.new(input.Position.X, input.Position.Y) else UserInputService:GetMouseLocation()
+		end
+		local from, yaw, pitch = point(), get()
+		while input.UserInputState ~= Enum.UserInputState.End and on.Visible and on:IsDescendantOf(game) do
+			local by = point() - from
+			set(yaw - by.X * 0.008, pitch + by.Y * 0.006)
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
+
+-- What a vest does, in words.
+function Ui.vest(id: string): string
+	local v = Config.Vests[id]
+	local armour, speed = math.round((1 - v.Torso) * 100), math.round((v.Speed - 1) * 100)
+	return if armour == 0 then "Neither slows nor exposes you" else ("Body hits %+d%%, speed %+d%%"):format(-armour, speed)
 end
 
 -- A sector's sign: a diamond in its owner's colour with its letter.

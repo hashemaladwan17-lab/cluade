@@ -198,7 +198,8 @@ local function deploy(player: Player, where: unknown)
 			Support.tooLate(old)
 		end
 		local saved = Profile.get(player)
-		Soldiers.spawn(player.Name, team, player, if saved then saved.Primary else "Rifle", spot, squadOf(player), if saved then Progress.setup(saved) else nil)
+		local fighter = if saved then saved.Primary else "Rifle"
+		Soldiers.spawn(player.Name, team, player, fighter, spot, squadOf(player), if saved then Progress.setup(saved) else nil, if saved then Progress.look(saved, team, fighter) else nil)
 		Progress.funnel(player, 3, "Deployed")
 	end
 end
@@ -276,12 +277,12 @@ local function back(unit: Unit, at: CFrame): Unit?
 		end
 		p.ReplicationFocus = nil
 		readyAt[p] = 0
-		return Soldiers.spawn(p.Name, unit.Team, p, unit.Fighter, at, unit.Squad, unit.Setup)
+		return Soldiers.spawn(p.Name, unit.Team, p, unit.Fighter, at, unit.Squad, unit.Setup, unit.Look)
 	end
 	local seats = botSeats[unit.Team]
 	for i, seat in seats do
 		if seat == unit or type(seat) == "number" then
-			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup, unit)
+			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup, unit.Look, unit)
 			seats[i], lastLife[unit.Team][i] = fresh, fresh
 			task.spawn(Bots.run, fresh)
 			return fresh
@@ -334,7 +335,7 @@ local function fillBots()
 				seats[i] = nil
 			elseif seat == nil or (type(seat) == "number" and now >= seat) then
 				local last = lastLife[team][i] -- the same fighter every life, so that the body can be used again
-				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, if last then last.Fighter else Bots.weapon(), spawnPoint(team), (i - 1) % #Config.Squads + 1, nil, last)
+				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, if last then last.Fighter else Bots.weapon(), spawnPoint(team), (i - 1) % #Config.Squads + 1, nil, nil, last)
 				seats[i], lastLife[team][i] = unit, unit
 				task.spawn(Bots.run, unit)
 				return

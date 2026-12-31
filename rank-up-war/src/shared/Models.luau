@@ -12,6 +12,24 @@ function Models.soldier(team: string, weapon: string): Model?
 	return if model and model:IsA("Model") then model else nil
 end
 
+-- A piece of equipment, in the copy fitted to that army's body.
+function Models.gear(team: string, name: string): Instance?
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Gear")
+	return folder and folder:FindFirstChild(name .. "_" .. Config.Teams[team].Gear)
+end
+-- Clothes are only offered once their model is in the place.
+function Models.hasWear(team: string, item: Config.Item): boolean
+	if item.Gear then
+		return Models.gear(team, item.Gear) ~= nil
+	elseif item.Like then
+		local fighter, piece = item.Like:match("(%w+)%.(%w+)")
+		local body = Models.soldier(team, fighter :: string)
+		return body ~= nil and body:FindFirstChild(piece :: string) ~= nil
+	end
+	return true
+end
+
 -- Second guns are only offered once their model is in the place.
 function Models.hasGun(id: string): boolean
 	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")

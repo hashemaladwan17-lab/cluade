@@ -13,6 +13,7 @@ export type Data = {
 	Army: string, -- "Red", "Blue", or "" before the choice
 	Primary: string, -- the fighter
 	Setups: { [string]: any }, -- by fighter, see Rules.setup
+	Looks: { [string]: any }, -- by army, see Rules.look
 	Skin: string,
 	Owned: { [string]: boolean },
 	Stats: { [string]: number },
@@ -46,6 +47,7 @@ local function fresh(): Data
 		Army = "",
 		Primary = "Rifle",
 		Setups = {},
+		Looks = {},
 		Skin = "Standard",
 		Owned = { Standard = true },
 		Stats = {},
