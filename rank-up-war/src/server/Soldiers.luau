@@ -68,6 +68,7 @@ local function prepare(model: Model): Model
 	humanoid.MaxHealth, humanoid.Health = Config.Health.Max, Config.Health.Max
 	humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
 	humanoid.UseJumpPower, humanoid.JumpHeight = false, 4.6
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) -- nobody swims in knee-deep water
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	if not humanoid:FindFirstChildOfClass("Animator") then
@@ -200,6 +201,7 @@ end
 
 local ground = RaycastParams.new()
 ground.FilterDescendantsInstances = { field }
+ground.IgnoreWater = true
 
 -- Hips and chest where the posture has them. Lying down follows the ground, so this is done again as he crawls.
 local function settle(unit: Unit)

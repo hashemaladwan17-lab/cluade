@@ -13,6 +13,7 @@ local Chart = require(script.Parent.Chart)
 local Down = require(script.Parent.Down)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
+local Sky = require(script.Parent.Sky)
 local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.World)
 
@@ -633,7 +634,7 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 	if gui.Enabled and pane.Visible then
 		updateMap()
 	end
-	sub.Text = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string].Name .. "     " .. Hud.clock() .. (if battle:GetAttribute("Mode") == "Points" then ("     FEDERATION %d     COALITION %d TICKETS"):format((battle:GetAttribute("ScoreRed") or 0) :: number, (battle:GetAttribute("ScoreBlue") or 0) :: number) else "")
+	sub.Text = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string].Name .. "     " .. Hud.clock() .. "     " .. Sky.text() .. (if battle:GetAttribute("Mode") == "Points" then ("     FEDERATION %d     COALITION %d TICKETS"):format((battle:GetAttribute("ScoreRed") or 0) :: number, (battle:GetAttribute("ScoreBlue") or 0) :: number) else "")
 	go.BackgroundColor3, (go:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = Ui.team(World.side()), Ui.team(World.side())
 	local wait = math.ceil(Down.ReadyAt - os.clock())
 	go.Text = if not live then "NEXT BATTLE " .. Hud.clock() elseif wait > 0 then "DEPLOY IN " .. wait else "DEPLOY"

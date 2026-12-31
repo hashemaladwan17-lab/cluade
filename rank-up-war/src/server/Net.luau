@@ -27,7 +27,7 @@ local Net = {
 	Mates = remote("Mates", "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	Shot = remote("Shot", "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	-- Live battle state as attributes: Mode, Phase, EndsAt, Active, Winner, ScoreRed/Blue,
-	-- Opens (when capturing starts), and per sector Live, Progress, Owner, Push (men ahead: - Red, + Blue),
+	-- Weather and Began (server time at the start of the first day; see Sky), Opens (when capturing starts), and per sector Live, Progress, Owner, Push (men ahead: - Red, + Blue),
 	-- Hot (enemies of its owner are on it) and Y (ground height), each followed by 1..5
 	Battle = Instance.new("Folder"),
 }

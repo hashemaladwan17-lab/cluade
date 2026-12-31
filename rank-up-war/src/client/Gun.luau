@@ -498,6 +498,7 @@ end)
 ----------------------------------------------------------------------------------------------------
 local walls = RaycastParams.new()
 walls.FilterDescendantsInstances = { field, workspace:WaitForChild("Vehicles") }
+walls.IgnoreWater = true
 local climb: { From: Vector3, To: Vector3, At: number }? = nil
 
 -- Where you would stand on the wall in front of you, if it is low enough and there is room.
@@ -580,6 +581,10 @@ local function update(dt: number)
 	if wants and stance ~= "Stand" then
 		stand("Stand")
 	end
+	local wades = World.wet(root.Position)
+	if wades and stance == "Prone" then
+		stand("Crouch")
+	end
 	h.JumpHeight = if stance == "Stand" and not climb and os.clock() - stanceAt > 0.4 then jumpHeight else 0
 	local c = climb
 	if c then -- pull yourself up, then over
@@ -621,7 +626,7 @@ local function update(dt: number)
 	local holds = held.Sprint and held.Aim and Gun.Aim > 0.8
 	focus += ((if holds then 1 else 0) - focus) * math.min(1, dt * 9)
 	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants or holds then -1 else Config.Move.StaminaBack), 0, 1)
-	h.WalkSpeed = (if wants then Config.Move.Run else Config.Move[if stance == "Stand" then "Walk" else stance]) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim)
+	h.WalkSpeed = (if wants then Config.Move.Run else Config.Move[if stance == "Stand" then "Walk" else stance]) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim) * (if wades then Config.Move.Wade else 1)
 	sprinting += ((if wants and speed > 4 then 1 else 0) - sprinting) * math.min(1, dt * 8)
 
 	-- sights
@@ -775,6 +780,7 @@ local function start(model: Model)
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
 	nextShot, World.Pressed = 0, 0
 	jumpHeight = if h.JumpHeight > 0 then h.JumpHeight else jumpHeight
+	h:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) -- does not come over from the server
 	cam.CameraType = Enum.CameraType.Custom
 	cam.CameraSubject = h
 	model:WaitForChild("RightHand", 5)

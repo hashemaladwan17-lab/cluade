@@ -79,9 +79,38 @@ for i = #Config.Road - 1, 1, -1 do
 	table.insert(Config.Road, { -Config.Road[i][1], -Config.Road[i][2] })
 end
 
+-- The Varna stream, from the middle to the north edge; the south half is the same stream turned half round.
+Config.Stream = { { 0, 0 }, { -9, -34 }, { -21, -72 }, { -24, -96 }, { -42, -134 }, { -46, -190 }, { -41, -235 }, { -44, -268 }, { -62, -330 }, { -84, -400 }, { -64, -480 }, { -60, -620 } }
+
+-- One day in the valley: minutes of play from dawn to dusk, and through the night. A server starts at 8 in the morning.
+Config.Day = { Start = 8, Dawn = 5.5, Dusk = 18.5, Light = 40, Dark = 8, Night = 0.6 } :: { [string]: number } -- Night: how far bots see in the dark
+-- Cover and Thick: the clouds. Density and Haze: the air. Sun: how much of it gets through. Rain: 0 to 1. Wind: studs a
+-- second. Sight: how far bots see, because you don't see further either. Next: what may follow.
+Config.Weather = {
+	Clear = { Cover = 0.5, Thick = 0.45, Density = 0.27, Haze = 1.1, Sun = 1, Rain = 0, Wind = 7, Sight = 1, Next = { "Cloudy", "Cloudy", "Fog" } },
+	Cloudy = { Cover = 0.78, Thick = 0.75, Density = 0.31, Haze = 1.6, Sun = 0.62, Rain = 0, Wind = 12, Sight = 0.95, Next = { "Clear", "Rain", "Rain", "Clear" } },
+	Rain = { Cover = 0.92, Thick = 0.95, Density = 0.38, Haze = 2.1, Sun = 0.38, Rain = 0.65, Wind = 16, Sight = 0.75, Next = { "Cloudy", "Storm", "Clear" } },
+	Storm = { Cover = 1, Thick = 1, Density = 0.42, Haze = 2.5, Sun = 0.26, Rain = 1, Wind = 26, Sight = 0.65, Next = { "Rain" } },
+	Fog = { Cover = 0.7, Thick = 0.5, Density = 0.55, Haze = 2.6, Sun = 0.55, Rain = 0, Wind = 3, Sight = 0.45, Next = { "Clear", "Cloudy" } },
+} :: { [string]: { Cover: number, Thick: number, Density: number, Haze: number, Sun: number, Rain: number, Wind: number, Sight: number, Next: { string } } }
+Config.WeatherLasts = { 4, 8 } -- minutes
+-- The light through the day; the hours between are mixed. Sun: Lighting.Brightness. Sky and Room: ambient light outdoors
+-- and in. Air and Far: the atmosphere. Roblox's sun is up from 6 to 18.
+Config.Light = {
+	{ Hour = 0, Sun = 1.2, Lift = 0.5, Sky = rgb(40, 48, 70), Room = rgb(14, 16, 22), Tint = rgb(222, 236, 255), Air = rgb(30, 38, 58), Far = rgb(16, 20, 34) },
+	{ Hour = 5, Sun = 1.2, Lift = 0.5, Sky = rgb(40, 48, 70), Room = rgb(14, 16, 22), Tint = rgb(222, 236, 255), Air = rgb(30, 38, 58), Far = rgb(16, 20, 34) },
+	{ Hour = 6.3, Sun = 1.7, Lift = 0.15, Sky = rgb(88, 86, 98), Room = rgb(22, 21, 24), Tint = rgb(255, 242, 230), Air = rgb(186, 160, 148), Far = rgb(128, 108, 108) },
+	{ Hour = 8, Sun = 2.7, Lift = 0, Sky = rgb(100, 107, 119), Room = rgb(25, 25, 28), Tint = rgb(255, 249, 238), Air = rgb(198, 206, 216), Far = rgb(142, 152, 170) },
+	{ Hour = 13, Sun = 3, Lift = 0, Sky = rgb(102, 110, 122), Room = rgb(26, 26, 28), Tint = rgb(255, 251, 242), Air = rgb(199, 212, 224), Far = rgb(140, 158, 178) },
+	{ Hour = 16, Sun = 2.8, Lift = 0, Sky = rgb(100, 105, 114), Room = rgb(25, 25, 27), Tint = rgb(255, 246, 230), Air = rgb(210, 202, 190), Far = rgb(156, 142, 130) },
+	{ Hour = 17.6, Sun = 1.7, Lift = 0.12, Sky = rgb(82, 76, 88), Room = rgb(21, 19, 22), Tint = rgb(255, 232, 212), Air = rgb(188, 134, 110), Far = rgb(120, 82, 80) },
+	{ Hour = 18.8, Sun = 1.2, Lift = 0.5, Sky = rgb(40, 48, 70), Room = rgb(14, 16, 22), Tint = rgb(222, 236, 255), Air = rgb(30, 38, 58), Far = rgb(16, 20, 34) },
+	{ Hour = 24, Sun = 1.2, Lift = 0.5, Sky = rgb(40, 48, 70), Room = rgb(14, 16, 22), Tint = rgb(222, 236, 255), Air = rgb(30, 38, 58), Far = rgb(16, 20, 34) },
+}
+
 Config.Body = { Head = 4, Torso = 1, Limb = 0.65 } :: { [string]: number } -- hit multipliers
 Config.Health = { Max = 100, BandageHeal = 45, BandageTime = 3.2 }
-Config.Move = { Walk = 11, Run = 21, Crouch = 6, Prone = 2.6, Stamina = 9, StaminaBack = 0.7 } :: { [string]: number }
+Config.Move = { Walk = 11, Run = 21, Crouch = 6, Prone = 2.6, Wade = 0.6, Stamina = 9, StaminaBack = 0.7 } :: { [string]: number }
 Config.Climb = { Low = 2.4, High = 7.4, Time = 0.65 } -- walls you climb with the jump key: height over your feet in studs, 2.1 m at most
 -- Rounds passing within Near studs press a soldier down: his aim wanders and bots hit the dirt. 0 to 1, gone after about 3 s.
 Config.Press = { Near = 9, Add = 0.1, Fade = 0.3, Blast = 0.6 }
@@ -261,11 +290,18 @@ Config.Sounds = {
 	StepStone = { Id = "", Volume = 0.5, Near = 6, Far = 110 },
 	StepWood = { Id = "", Volume = 0.5, Near = 6, Far = 110 },
 	StepMetal = { Id = "", Volume = 0.5, Near = 6, Far = 120 },
+	StepWater = { Id = "", Volume = 0.6, Near = 6, Far = 130 },
 	Gear = { Id = "", Volume = 0.3, Near = 5, Far = 70 },
 	ImpactSoil = { Id = "", Volume = 0.6, Near = 8, Far = 170 },
 	ImpactStone = { Id = "", Volume = 0.6, Near = 8, Far = 200 },
 	ImpactWood = { Id = "", Volume = 0.6, Near = 8, Far = 170 },
 	ImpactMetal = { Id = "", Volume = 0.6, Near = 8, Far = 230 },
+	ImpactWater = { Id = "", Volume = 0.5, Near = 8, Far = 170 },
+	River = { Id = "", Volume = 0.35, Near = 14, Far = 110 },
+	Fire = { Id = "", Volume = 0.5, Near = 8, Far = 90 },
+	Rain = { Id = "", Volume = 0.45 },
+	Thunder = { Id = "", Volume = 1.1, Near = 1200, Far = 7000 },
+	Crows = { Id = "", Volume = 0.5, Near = 40, Far = 500 },
 	Handling = { Id = "", Volume = 0.4 },
 	Switch = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },
 } :: { [string]: { Id: string, Volume: number, Near: number?, Far: number? } }

@@ -3,7 +3,7 @@ local fs, luau, process, serde = require("@lune/fs"), require("@lune/luau"), req
 local rbx = require("@lune/roblox")
 
 local function load(path: string, extra: any?)
-	local env = { Color3 = rbx.Color3, Enum = rbx.Enum, Vector3 = rbx.Vector3, CFrame = rbx.CFrame, Region3 = rbx.Region3, Instance = rbx.Instance, typeof = typeof, task = { wait = function() end } }
+	local env = { Color3 = rbx.Color3, UDim2 = rbx.UDim2, Vector2 = rbx.Vector2, NumberRange = rbx.NumberRange, NumberSequence = rbx.NumberSequence, NumberSequenceKeypoint = rbx.NumberSequenceKeypoint, ColorSequence = rbx.ColorSequence, Enum = rbx.Enum, Vector3 = rbx.Vector3, CFrame = rbx.CFrame, Region3 = rbx.Region3, Instance = rbx.Instance, typeof = typeof, task = { wait = function() end } }
 	for k, v in extra or {} do env[k] = v end
 	return luau.load(fs.readFile(path), { debugName = path, environment = env })()
 end
@@ -41,6 +41,30 @@ ok(pinned > 0.9 and pinned <= 1, "eight close rounds pin you, got " .. pinned)
 ok(Rules.pressure(0, 0, Config.Press.Fade, Config.Press.Add + rifle.Damage / 400) < 0.25, "one round only makes you duck")
 eq(Rules.pressure(1, 4, Config.Press.Fade, 0), 0, "calm again after four seconds")
 eq(Rules.matter("LeafyGrass") .. Rules.matter("Concrete") .. Rules.matter("DiamondPlate"), "SoilStoneMetal", "what you step on")
+
+-- the day: starts in the morning, runs forward, comes round to the same hour, and night is short
+local round = (Config.Day.Light + Config.Day.Dark) * 60
+ok(math.abs(Rules.hour(Config.Day, 0) - Config.Day.Start) < 0.001, "the first hour, got " .. Rules.hour(Config.Day, 0))
+ok(math.abs(Rules.hour(Config.Day, round) - Config.Day.Start) < 0.001, "a day later")
+local last, night = Rules.hour(Config.Day, 0), 0
+for t = 10, round, 10 do
+	local h = Rules.hour(Config.Day, t)
+	assert(h >= 0 and h < 24 and (h - last) % 24 < 0.3, "the hour runs smoothly at " .. t)
+	night += if h < Config.Day.Dawn or h > Config.Day.Dusk then 10 else 0
+	last = h
+	Rules.light(Config.Light, h)
+	assert(Config.Weather.Clear.Sight * Config.Day.Night <= Rules.sight(Config.Day, h, Config.Weather.Clear) + 0.001, "sight at " .. h)
+end
+ok(math.abs(night / 60 - Config.Day.Dark) < 0.5, "minutes of night, got " .. night / 60)
+eq(Rules.sight(Config.Day, 12, Config.Weather.Clear), 1, "bots see all of it at noon")
+eq(Rules.sight(Config.Day, 1, Config.Weather.Clear), Config.Day.Night, "and less at night")
+eq(Rules.sight(Config.Day, 12, Config.Weather.Fog), Config.Weather.Fog.Sight, "and in fog")
+eq(Rules.light(Config.Light, 13).Sun, 3, "the light at an hour in the list")
+ok(math.abs(Rules.light(Config.Light, 10.5).Sun - 2.85) < 0.001, "and halfway between two")
+for name, w in Config.Weather do
+	ok(#w.Next > 0, name .. " ends")
+	for _, k in w.Next do ok(Config.Weather[k], name .. " turns into " .. k) end
+end
 
 -- rate limiter: a client firing 100x a second for 10 s gets the gun's real rate, not 1000 shots
 local tokens, shots = 0, 0
@@ -170,11 +194,17 @@ for id, w in Config.Weapons do
 end
 
 -- battlefield: builds, fair for both sides, open where reinforcements arrive
+for name, s in Config.Sounds do
+	if s.Id == "" then
+		print("no sound id yet:", name)
+		s.Id = "rbxassetid://1" -- so that what plays it gets built and checked too
+	end
+end
 local World = load("src/server/WorldBuilder.luau", {
 	game = { GetService = function() return { War = { Config = Config } } end },
 	require = function(x) return x end,
 })
-local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end }
+local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end, WriteVoxelChannels = function() end }
 local map = World.build(rbx.Instance.new("Folder"), terrain, nil)
 local dump, parts, solid, shadows, walls = {}, 0, {}, 0, {}
 for _, q in map:GetDescendants() do
@@ -250,14 +280,15 @@ for i = 2, #Config.Road do
 	local a3, b3 = v3(a[1], 0, a[2]), v3(b[1], 0, b[2])
 	for t = 0, 1, 4 / (b3 - a3).Magnitude do
 		local p = a3:Lerp(b3, t)
-		local y = World.height(p.X, p.Z)
+		local y = if p.Magnitude < 23 then World.height(-40, 6) else World.height(p.X, p.Z) -- on the bridge, not in the stream
 		for _, w in walls do
 			local q = w.Part
 			if (w.At - p).Magnitude < 120 and not crushed(q) then
 				local size = q.Size / 2
 				local near = q.CFrame:PointToObjectSpace(v3(p.X, y + 3, p.Z))
 				local gap = v3(math.max(0, math.abs(near.X) - size.X), math.max(0, math.abs(near.Y) - size.Y), math.max(0, math.abs(near.Z) - size.Z))
-				if gap.Magnitude < 2.9 or (gap * v3(1, 0, 1)).Magnitude < 6 and gap.Magnitude < 6 and q.CFrame.Position.Y + size.Y > y + 2 then
+				local top = q.CFrame.Position.Y + size.Y
+				if top > y + 0.7 and gap.Magnitude < 2.9 or (gap * v3(1, 0, 1)).Magnitude < 6 and gap.Magnitude < 6 and top > y + 2 then
 					blocked[q:GetFullName() .. " " .. tostring(q.CFrame.Position)] = tostring(q.Size)
 				end
 			end
@@ -268,12 +299,9 @@ for what, size in blocked do print("on the road:", what, size) end
 ok(next(blocked) == nil, "the main road is blocked")
 if process.args[1] then
 	local grid = {}
-	for z = -600, 600, 8 do
-		for x = -840, 840, 8 do table.insert(grid, math.round(World.height(x, z) * 10) / 10) end
+	for z = -600, 600, 4 do
+		for x = -840, 840, 4 do table.insert(grid, math.round(World.height(x, z) * 10) / 10) end
 	end
-	fs.writeFile(process.args[1], serde.encode("json", { parts = dump, grid = grid }))
-end
-for name, s in Config.Sounds do
-	if s.Id == "" then print("no sound id yet:", name) end
+	fs.writeFile(process.args[1], serde.encode("json", { parts = dump, grid = grid, water = World.water() }))
 end
 print("ok", n, "checks,", parts, "parts on the battlefield,", shadows, "cast shadows")

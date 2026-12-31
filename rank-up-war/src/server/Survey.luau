@@ -20,11 +20,13 @@ return function(): buffer
 			buffer.writeu16(out, (iz * wide + ix) * 2, bit32.bor(bit32.lshift(r * 31 // 1, 11), bit32.lshift(g * 63 // 1, 5), b * 31 // 1))
 		end
 	end
-	local colors: { [Enum.Material]: Color3 } = {}
+	local colors: { [Enum.Material]: Color3 } = { [Enum.Material.Water] = Color3.fromRGB(62, 82, 88) }
+	local rays = RaycastParams.new() -- Combat.Cover looks through water
+	rays.FilterDescendantsInstances = Combat.Cover.FilterDescendantsInstances
 	for iz = 0, tall - 1 do
 		for ix = 0, wide - 1 do
 			local from = Vector3.new((ix + 0.5) * step - Config.World.HalfX, 300, (iz + 0.5) * step - Config.World.HalfZ)
-			local hit = workspace:Raycast(from, Vector3.new(0, -500, 0), Combat.Cover)
+			local hit = workspace:Raycast(from, Vector3.new(0, -500, 0), rays)
 			if hit then
 				local color = hit.Instance.Color
 				if hit.Instance == workspace.Terrain then

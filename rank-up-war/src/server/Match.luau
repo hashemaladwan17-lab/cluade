@@ -10,6 +10,7 @@ local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
 local Profile = require(script.Parent.Profile)
 local Progress = require(script.Parent.Progress)
+local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
 local Survey = require(script.Parent.Survey)
@@ -82,7 +83,7 @@ local function atSector(team: string, i: number): CFrame?
 	local s = Config.Sectors[i]
 	for _ = 1, 30 do
 		local r, a = 12 + math.random() * (Config.Match.CaptureRadius - 14), math.random() * math.pi * 2
-		local hit = workspace:Raycast(Vector3.new(s.X + math.cos(a) * r, 220, s.Z + math.sin(a) * r), Vector3.new(0, -400, 0), Combat.Cover)
+		local hit = Combat.land(Vector3.new(s.X + math.cos(a) * r, 220, s.Z + math.sin(a) * r), 400)
 		if hit and hit.Instance == workspace.Terrain and hit.Normal.Y > 0.8 and clear(hit.Position, team, Config.Match.Safe) then
 			local at = hit.Position + Vector3.new(0, 4, 0)
 			return CFrame.lookAt(at, at + Vector3.new(if team == "Red" then 1 else -1, 0, 0))
@@ -104,7 +105,7 @@ local function spawnPoint(team: string): CFrame
 	for _ = 1, 24 do
 		local p = from + dir * (140 + math.random() * 45) + side * (math.random() - 0.5) * 110
 		p = Vector3.new(math.clamp(p.X, -Config.World.HalfX + 15, Config.World.HalfX - 15), 220, math.clamp(p.Z, -Config.World.HalfZ + 15, Config.World.HalfZ - 15))
-		local hit = workspace:Raycast(p, Vector3.new(0, -400, 0), Combat.Cover)
+		local hit = Combat.land(p, 400)
 		if hit and hit.Instance == workspace.Terrain and hit.Normal.Y > 0.8 then
 			best = hit.Position + Vector3.new(0, 4, 0)
 			if clear(best, team, 90) then
@@ -538,6 +539,7 @@ function Match.run()
 		WorldBuilder.build(workspace, workspace.Terrain, ReplicatedStorage:FindFirstChild("Assets"))
 	end
 	Support.supplies()
+	task.spawn(Sky.run)
 	for i = 1, COUNT do
 		battle:SetAttribute("Y" .. i, sectorPos(i).Y)
 	end

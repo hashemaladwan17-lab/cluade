@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Combat = require(script.Parent.Combat)
+local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
 local Tanks = require(script.Parent.Tanks)
@@ -32,7 +33,7 @@ end
 local SIGHT = 380
 
 local function seeEnemy(unit: Unit): Unit?
-	local best, bestAt = nil, SIGHT
+	local best, bestAt = nil, SIGHT * Sky.Sight
 	local eye = unit.Head.Position
 	local facing = unit.Root.CFrame.LookVector
 	local near: { { U: Unit, D: number } } = {}
@@ -70,7 +71,7 @@ local function pickSpot(unit: Unit): Vector3?
 	local told = order(unit)
 	if told then
 		local a, r = math.random() * math.pi * 2, 4 + math.random() * 16
-		local hit = workspace:Raycast(told + Vector3.new(math.cos(a) * r, 40, math.sin(a) * r), Vector3.new(0, -120, 0), Combat.Cover)
+		local hit = Combat.land(told + Vector3.new(math.cos(a) * r, 40, math.sin(a) * r), 120)
 		return if hit and hit.Normal.Y > 0.7 then hit.Position else told
 	end
 	local best, bestAt: number = nil, math.huge
@@ -85,7 +86,7 @@ local function pickSpot(unit: Unit): Vector3?
 	end
 	local a, r = math.random() * math.pi * 2, 8 + math.random() * (Config.Match.CaptureRadius - 6)
 	local from = best.At + Vector3.new(math.cos(a) * r, 80, math.sin(a) * r)
-	local hit = workspace:Raycast(from, Vector3.new(0, -160, 0), Combat.Cover)
+	local hit = Combat.land(from, 160)
 	return if hit and hit.Normal.Y > 0.7 then hit.Position else nil
 end
 
@@ -104,7 +105,7 @@ function Bots.run(unit: Unit)
 	turn.Enabled = true
 	turn.Parent = unit.Root
 
-	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 6, AgentCanJump = true, WaypointSpacing = 9 })
+	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 6, AgentCanJump = true, WaypointSpacing = 9, Costs = { Water = 5 } })
 	local points: { PathWaypoint } = {}
 	local at, goal, holdUntil, stuckFor, lastPos = 1, nil :: Vector3?, 0, 0, unit.Root.Position
 	local moved = false -- the front has moved on: keep walking until there is a new route

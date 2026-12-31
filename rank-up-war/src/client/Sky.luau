@@ -1,0 +1,204 @@
+--!strict
+-- Light, clouds, rain and thunder, for the hour and the weather the server gives (server Sky).
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(ReplicatedStorage.War.Config)
+local Rules = require(ReplicatedStorage.War.Rules)
+local World = require(script.Parent.World)
+
+local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
+local V = Vector3.new
+local Sky = {}
+
+local air = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+air.Parent = Lighting
+local grade = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") or Instance.new("ColorCorrectionEffect")
+grade.Parent = Lighting
+local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+clouds.Parent = workspace.Terrain
+
+local function weather(): string
+	return (battle:GetAttribute("Weather") :: string?) or "Clear"
+end
+function Sky.hour(): number
+	return Rules.hour(Config.Day, workspace:GetServerTimeNow() - ((battle:GetAttribute("Began") :: number?) or workspace:GetServerTimeNow()))
+end
+function Sky.text(): string -- "0840  RAIN"
+	local h = Sky.hour()
+	return ("%02d%02d  %s"):format(h // 1, h % 1 * 60, weather():upper())
+end
+
+----------------------------------------------------------------------------------------------------
+-- Light and air
+----------------------------------------------------------------------------------------------------
+local now: { [string]: number } = {} -- the weather as it is; it takes a while to become what the server says
+for k, v in Config.Weather[weather()] :: any do
+	if type(v) == "number" then
+		now[k] = v
+	end
+end
+local flash = 0
+local function light()
+	local l = Rules.light(Config.Light, Sky.hour())
+	Lighting.ClockTime = Sky.hour()
+	Lighting.Brightness = l.Sun * now.Sun
+	Lighting.OutdoorAmbient, Lighting.Ambient = l.Sky, l.Room
+	grade.TintColor = l.Tint
+	grade.Saturation = 0.06 - (1 - now.Sun) * 0.16 -- grey weather, grey colours
+	air.Density, air.Haze = now.Density, now.Haze
+	local grey = Color3.new(l.Air.R * 0.9, l.Air.G * 0.9, l.Air.B * 0.9):Lerp(Color3.new(l.Sky.B, l.Sky.B, l.Sky.B):Lerp(l.Air, 0.5), 1 - now.Sun)
+	air.Color, air.Decay = l.Air:Lerp(grey, 1 - now.Sun), l.Far
+	clouds.Cover, clouds.Density = now.Cover, now.Thick
+	clouds.Color = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(120, 124, 130), 1 - now.Sun)
+	Lighting.ExposureCompensation = l.Lift
+end
+light()
+task.spawn(function()
+	while true do
+		task.wait(1) -- often enough that you don't see shadows jump at night, when the hours go faster
+		local want: any = Config.Weather[weather()]
+		for k in now do
+			now[k] += (want[k] - now[k]) * 0.03 -- about half a minute
+		end
+		light()
+	end
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Rain: 49 squares around you, each falling as far as the roof or the ground under it, so houses stay dry
+----------------------------------------------------------------------------------------------------
+local STEP, SIDE, FALL, TOP = 10, 3, 105, 42 -- studs a square, squares each way, studs a second, studs over your head
+local fx = workspace:WaitForChild("Fx")
+local rays = RaycastParams.new()
+rays.FilterDescendantsInstances = { fx, workspace:WaitForChild("Soldiers") }
+
+type Square = { Part: Part, Drops: ParticleEmitter }
+local squares: { Square } = {}
+local function square(): Square
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Transparency = true, false, false, false, false, 1
+	p.Size = V(STEP, STEP, 0.2)
+	local e: any = Instance.new("ParticleEmitter")
+	e.Texture, e.Orientation = "rbxasset://textures/particles/sparkles_main.dds", Enum.ParticleOrientation.VelocityParallel
+	e.Color, e.Transparency = ColorSequence.new(Color3.fromRGB(196, 206, 216)), NumberSequence.new(0.55)
+	e.Size, e.Squash = NumberSequence.new(0.55), NumberSequence.new(2.4)
+	e.Speed, e.SpreadAngle = NumberRange.new(FALL), Vector2.new(1.5, 1.5)
+	e.EmissionDirection, e.LightInfluence, e.LightEmission = Enum.NormalId.Front, 1, 0
+	e.Rate = 0
+	e.Parent = p
+	p.Parent = fx
+	return { Part = p, Drops = e }
+end
+local splashes, nextSplash = {} :: { { At: Attachment, Drop: ParticleEmitter } }, 0
+local function splash(at: Vector3)
+	nextSplash = nextSplash % 12 + 1
+	local s = splashes[nextSplash]
+	if not s then
+		local a = Instance.new("Attachment")
+		a.Parent = workspace.Terrain
+		local e: any = Instance.new("ParticleEmitter")
+		e.Enabled, e.Texture = false, "rbxasset://textures/particles/smoke_main.dds"
+		e.Color, e.Transparency = ColorSequence.new(Color3.fromRGB(206, 214, 220)), NumberSequence.new(0.5, 1)
+		e.Size, e.Lifetime, e.Speed = NumberSequence.new(0.08, 0.3), NumberRange.new(0.12, 0.2), NumberRange.new(2, 4)
+		e.SpreadAngle, e.LightInfluence = Vector2.new(50, 50), 1
+		e.Parent = a
+		s = { At = a, Drop = e }
+		splashes[nextSplash] = s
+	end
+	s.At.WorldPosition = at
+	s.Drop:Emit(2)
+end
+
+local loop: Sound? = nil
+local muffle: EqualizerSoundEffect? = nil
+if Config.Sounds.Rain.Id ~= "" then
+	local s, eq = Instance.new("Sound"), Instance.new("EqualizerSoundEffect")
+	s.SoundId, s.Looped, s.Volume = Config.Sounds.Rain.Id, true, 0
+	eq.LowGain, eq.MidGain = 0, 0
+	eq.Parent, s.Parent = s, SoundService
+	loop, muffle = s, eq
+end
+
+local turn, roof = 0, 0 -- which square is looked after next; and whether you are under one, 0 to 1
+RunService.Heartbeat:Connect(function(dt)
+	local wet = math.max(0, now.Rain - 0.05)
+	local eye = World.eye()
+	if wet <= 0 then
+		if squares[1] and squares[1].Drops.Rate > 0 then
+			for _, s in squares do
+				s.Drops.Rate = 0
+			end
+		end
+		if loop then
+			loop.Playing = false
+		end
+		return
+	end
+	local wide = SIDE * 2 + 1
+	local cx, cz = math.round(eye.X / STEP), math.round(eye.Z / STEP)
+	local lean = workspace.GlobalWind / FALL -- studs downwind for each stud it falls
+	local down = V(lean.X, -1, lean.Z)
+	for _ = 1, 3 do -- every square about four times a second
+		turn = turn % (wide * wide) + 1
+		local s = squares[turn]
+		if not s then
+			s = square()
+			squares[turn] = s
+		end
+		-- a square keeps to its place in the world while you walk, or the drops in it would jump
+		local gx, gz = (turn - 1) % wide, (turn - 1) // wide
+		local x, z = cx - SIDE + (gx - cx + SIDE) % wide, cz - SIDE + (gz - cz + SIDE) % wide
+		local from = V(x * STEP, eye.Y, z * STEP) - down * TOP
+		local far = TOP + 40
+		for corner = 0, 3 do -- the edge of a roof can run through a square
+			local hit = workspace:Raycast(from + V((corner % 2 - 0.5) * STEP * 0.7, 0, (corner // 2 - 0.5) * STEP * 0.7), down * far, rays)
+			far = if hit then math.min(far, hit.Distance) else far
+		end
+		s.Part.CFrame = CFrame.lookAlong(from, down, Vector3.zAxis)
+		s.Drops.Lifetime = NumberRange.new(far / FALL)
+		s.Drops.Rate = 28 * wet
+	end
+	for _ = 1, 2 do
+		local a, r = math.random() * math.pi * 2, 3 + math.random() * 22
+		local hit = workspace:Raycast(eye + V(math.cos(a) * r, TOP, math.sin(a) * r), V(0, -TOP - 30, 0), rays)
+		if hit and math.random() < wet then
+			splash(hit.Position + hit.Normal * 0.05)
+		end
+	end
+	local over = workspace:Raycast(eye, V(0, TOP, 0), rays) ~= nil
+	roof += ((if over then 1 else 0) - roof) * math.min(1, dt * 4)
+	if loop and muffle then
+		loop.Playing = true
+		loop.Volume = Config.Sounds.Rain.Volume * wet * (1 - 0.35 * roof)
+		muffle.HighGain = -20 * roof
+	end
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Thunder and crows
+----------------------------------------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(8 + math.random() * 20)
+		if now.Rain > 0.85 and weather() == "Storm" then
+			local d = 900 + math.random() * 2600
+			flash = 0.8 * (1 - d / 4500)
+			World.sound("Thunder", World.eye() + V(math.random() - 0.5, 0.2, math.random() - 0.5).Unit * d, 0.85 + math.random() * 0.3)
+			local base = Lighting.ExposureCompensation
+			while flash > 0.02 do
+				Lighting.ExposureCompensation = base + flash
+				flash *= 0.8
+				RunService.Heartbeat:Wait()
+			end
+			Lighting.ExposureCompensation = base
+		elseif now.Rain < 0.1 and Sky.hour() > Config.Day.Dawn and Sky.hour() < Config.Day.Dusk then
+			local a = math.random() * math.pi * 2
+			World.sound("Crows", World.eye() + V(math.cos(a) * 160, 40, math.sin(a) * 160), 0.9 + math.random() * 0.2)
+		end
+	end
+end)
+
+return Sky

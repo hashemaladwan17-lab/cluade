@@ -195,7 +195,7 @@ function Support.supplies()
 		for _, side in { -1, 1 } do -- one toward each army
 			for _ = 1, 60 do
 				local from = V(s.X + side * rng:NextNumber(14, 44), 220, s.Z + rng:NextNumber(-34, 34))
-				local hit = workspace:Raycast(from, V(0, -400, 0), Combat.Cover)
+				local hit = Combat.land(from, 400)
 				if hit and hit.Instance == workspace.Terrain and hit.Normal.Y > 0.95 and #workspace:GetPartBoundsInBox(CFrame.new(hit.Position + V(0, 3.5, 0)), V(9, 5, 8), solid) == 0 then
 					crate(hit.Position, rng:NextNumber(0, math.pi)).Parent = folder
 					break

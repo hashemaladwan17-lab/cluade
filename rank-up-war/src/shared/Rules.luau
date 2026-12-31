@@ -68,9 +68,37 @@ local MATTER: { [string]: string } = {
 	Grass = "Soil", LeafyGrass = "Soil", Ground = "Soil", Mud = "Soil", Sand = "Soil", Snow = "Soil", Fabric = "Soil", Carpet = "Soil",
 	Wood = "Wood", WoodPlanks = "Wood", RoofShingles = "Wood",
 	Metal = "Metal", CorrodedMetal = "Metal", DiamondPlate = "Metal", Foil = "Metal",
+	Water = "Water",
 }
 function Rules.matter(material: string): string
 	return MATTER[material] or "Stone"
+end
+
+-- The hour of the day, 0 to 24, that many seconds after the server started.
+function Rules.hour(day: { [string]: number }, elapsed: number): number
+	local light, dark = day.Dusk - day.Dawn, 24 - day.Dusk + day.Dawn -- hours of each
+	local m = (elapsed / 60 + (day.Start - day.Dawn) / light * day.Light) % (day.Light + day.Dark) -- minutes since dawn
+	return if m < day.Light then day.Dawn + m / day.Light * light else (day.Dusk + (m - day.Light) / day.Dark * dark) % 24
+end
+
+-- What the light is like at an hour, between the two entries around it.
+function Rules.light(frames: { any }, hour: number): any
+	local n = 2
+	while frames[n].Hour < hour do
+		n += 1
+	end
+	local a, b, out = frames[n - 1], frames[n], {}
+	local t = (hour - a.Hour) / (b.Hour - a.Hour)
+	for k, v in a do
+		out[k] = if type(v) == "number" then v + (b[k] - v) * t else v:Lerp(b[k], t)
+	end
+	return out
+end
+
+-- How far bots see: as far as a player would, in this weather and at this hour.
+function Rules.sight(day: { [string]: number }, hour: number, weather: { Sight: number }): number
+	local dark = math.clamp(math.max(day.Dawn + 0.7 - hour, hour - day.Dusk + 0.7) / 0.7, 0, 1)
+	return math.min(weather.Sight, 1 - (1 - day.Night) * dark)
 end
 
 -- Tokens for a rate limiter. Returns allowed, new tokens.

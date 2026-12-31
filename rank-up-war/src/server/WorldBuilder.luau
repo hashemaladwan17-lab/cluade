@@ -1,6 +1,6 @@
 --!strict
--- Builds the battlefield: a 1440 x 960 stud valley of real terrain with a ruined village, sawmill,
--- rail yard and two bases, joined by roads, trenches and shell craters. Everything is placed for the
+-- Builds the battlefield: a 1440 x 960 stud valley of real terrain with a ruined village on a stream, sawmill,
+-- rail yard and two bases with their gates and depots, joined by roads, bridges, trenches and shell craters. Everything is placed for the
 -- west half and turned 180 degrees for the east, so neither side has the better ground.
 -- Models come from ReplicatedStorage.Assets when present; the ruins themselves are built here.
 local Config = require(game:GetService("ReplicatedStorage").War.Config)
@@ -39,6 +39,7 @@ end
 local height: { number } = {}
 local ground: { Enum.Material } = {}
 local busy: { boolean } = {} -- roads, trenches, buildings: keep trees and clutter off
+local stream: { [number]: number } = {} -- cells near the stream: how far to the middle of it
 
 local function cell(x: number, z: number): (number, number)
 	return math.floor((x + HX + EDGE) / CELL), math.floor((z + HZ + EDGE) / CELL)
@@ -101,12 +102,47 @@ local function pad(x: number, z: number, r: number, material: Enum.Material?)
 		end)
 	end)
 end
+-- The stream can be waded, and it runs in a valley of its own.
+local STREAM = Config.Stream
+local BANK, DEEP, LOW = 15, 8, 5.6 -- studs: middle to dry land, and bed and water below the banks
+local bank = 0 -- how high the banks are
+local function dig()
+	for n = 1, #STREAM - 1 do
+		local a, b = STREAM[n], STREAM[n + 1]
+		twice(function(s)
+			along(a[1] * s, a[2] * s, b[1] * s, b[2] * s, 96, function(i, d)
+				stream[i] = math.min(stream[i] or 99, d)
+			end)
+		end)
+	end
+	bank = WorldBuilder.height(0, 0)
+	for i, d in stream do
+		local up = math.max(0, d - BANK)
+		if up == 0 then
+			height[i] = bank - DEEP * (1 - smooth(5, BANK, d))
+			ground[i] = if d < 9 then M.Mud else M.Ground
+		else -- hills are cut back from it and hollows filled, so it never runs out of its bed
+			height[i] = math.clamp(height[i], bank - up * (0.1 + 0.006 * up), bank + up * (0.3 + 0.02 * up))
+		end
+		busy[i] = busy[i] or d < 30
+	end
+end
+function WorldBuilder.water(): number -- how high it stands
+	return bank - LOW
+end
 local function road(points: { { number } }, half: number, material: Enum.Material)
+	local function level(x: number, z: number): number -- a road comes to the stream as high as its bridge
+		local ix, iz = cell(x, z)
+		return if (stream[at(ix, iz)] or 99) < 45 then bank else WorldBuilder.height(x, z)
+	end
 	for n = 1, #points - 1 do
 		local a, b = points[n], points[n + 1]
 		twice(function(s)
-			local ha, hb = WorldBuilder.height(a[1] * s, a[2] * s), WorldBuilder.height(b[1] * s, b[2] * s)
+			local ha, hb = level(a[1] * s, a[2] * s), level(b[1] * s, b[2] * s)
 			along(a[1] * s, a[2] * s, b[1] * s, b[2] * s, half * 3.2, function(i, d, t)
+				if (stream[i] or 99) < BANK then
+					return -- that is for a bridge
+				end
 				local k = 1 - smooth(half, half * 3.2, d)
 				height[i] += (ha + (hb - ha) * t - height[i]) * k
 				if d <= half then
@@ -175,13 +211,17 @@ end
 
 local BUNKERS = { { -462, -40 }, { -470, -84 }, { -190, -4 }, { -166, -92 }, { -372, 128 } } -- slits face the centre (+X)
 -- Bombed-out apartment blocks around the village (solid: cover and skyline, not rooms)
-local RUINS = { { Name = "Ruin1", X = 4, Z = -160, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -80, Z = -222, Yaw = math.pi / 2 }, { Name = "Ruin4", X = -20, Z = 252, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
+local RUINS = { { Name = "Ruin1", X = 24, Z = -160, Yaw = math.pi / 2 }, { Name = "Ruin3", X = -95, Z = -222, Yaw = math.pi / 2 }, { Name = "Ruin4", X = -30, Z = 252, Yaw = 0 }, { Name = "Ruin2", X = -178, Z = -170, Yaw = 0.9 } }
 -- Their two windowless end walls: how far out, window spacing, floors.
 local BLANK: { [string]: { number } } = { Ruin1 = { 50, 10.5, 4 }, Ruin2 = { 29.4, 7.5, 2 }, Ruin3 = { 36.7, 10.5, 4 } }
 local MAIN_ROAD = table.move(Config.Road, 1, (#Config.Road + 1) // 2, 1, {}) -- the west half; everything here is mirrored
-local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -60, -120 }, { -12, -20 } }
-local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 60, 300 } }
+local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -77, -120 }, { -72, -46 }, { -76, 10 } }
+local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 24, 318 }, { 96, 312 }, { 170, 210 } }
 
+local DEPOT = { -632, 34 }
+local TRACK_D = { { -632, -34 }, { -632, 14 } } -- into the depot
+-- Something still burning: x, z, height over the ground, size, flames
+local BURNING: { { any } } = { { -142, 56, 5, 1.1, true }, { -52, 88, 9, 0.9, false }, { -24, 9, 2.5, 0.7, true }, { -228, 142, 12, 1.4, false }, { 24, -160, 38, 1.5, false } }
 local function shapeGround()
 	for iz = 0, NZ - 1 do
 		for ix = 0, NX - 1 do
@@ -198,12 +238,15 @@ local function shapeGround()
 	pad(0, 0, 118, M.Ground)
 	pad(-150, -300, 40) -- farm
 	pad(-440, 280, 38) -- chapel hill
+	pad(DEPOT[1], DEPOT[2], 58, M.Ground)
 	for _, r in RUINS do
 		pad(r.X, r.Z, 56, M.Ground)
 		reserve(r.X, r.Z, 64)
 	end
+	dig()
 	road(TRACK_N, 6, M.Sand)
 	road(TRACK_S, 6, M.Sand)
+	road(TRACK_D, 6, M.Sand)
 	road(MAIN_ROAD, 9, M.Sand)
 	trench({ { -128, -150 }, { -118, -104 }, { -134, -72 }, { -120, -36 }, { -134, -8 } })
 	trench({ { -128, 40 }, { -118, 82 }, { -136, 118 }, { -122, 164 }, { -138, 206 } })
@@ -296,6 +339,27 @@ local function writeTerrain(terrain: any)
 			task.wait()
 		end
 	end
+	-- water lies in the same cells as the banks, so it has a channel of its own
+	local ix0, ix1 = cell(-100, 0), cell(100, 0)
+	local y0, tall = (bank - DEEP) // CELL * CELL, 4
+	local fill = table.create(ix1 - ix0)
+	for ix = ix0, ix1 - 1 do
+		local column = table.create(tall)
+		for iy = 1, tall do
+			local row = table.create(NZ, 0)
+			for iz = 0, NZ - 1 do
+				if (stream[iz * NX + ix + 1] or 99) < BANK + 4 then
+					row[iz + 1] = math.clamp((WorldBuilder.water() - y0) / CELL - iy + 0.5, 0, 1)
+				end
+			end
+			column[iy] = row
+		end
+		table.insert(fill, column)
+	end
+	local x0 = ix0 * CELL - HX - EDGE
+	terrain:WriteVoxelChannels(Region3.new(V(x0, y0, -HZ - EDGE), V(x0 + #fill * CELL, y0 + tall * CELL, HZ + EDGE)), CELL, { LiquidOccupancy = fill })
+	terrain.WaterColor, terrain.WaterTransparency, terrain.WaterReflectance = rgb(74, 80, 62), 0.35, 0.6
+	terrain.WaterWaveSize, terrain.WaterWaveSpeed = 0.05, 8
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -680,6 +744,383 @@ local function fence(x: number, z: number, yaw: number, length: number)
 	model.Parent = root
 end
 
+-- The ground at a spot given from another one, turned the same way.
+local function beside(base: CFrame, x: number, z: number): CFrame
+	local p = base * V(x, 0, z)
+	return CF(p.X, WorldBuilder.height(p.X, p.Z), p.Z) * base.Rotation
+end
+local function model(name: string): Model
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = root
+	return m
+end
+-- A round bar that stands on cf.
+local function tube(parent: Instance, cf: CFrame, length: number, thick: number, color: Color3, material: Enum.Material, ghost: boolean?): Part
+	local p = part(parent, V(length, thick, thick), cf * CF(0, length / 2, 0) * CFrame.Angles(0, 0, math.pi / 2), color, material, ghost)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+local function wedge(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
+	local p = part(parent, size, cf, color, material)
+	p.Shape = Enum.PartType.Wedge
+	return p
+end
+-- Painted letters on the side of p that faces its own -Z.
+local function letters(p: Part, text: string, color: Color3)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face, gui.SizingMode, gui.PixelsPerStud = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, 40
+	gui.LightInfluence, gui.MaxDistance = 1, 260
+	local label = Instance.new("TextLabel")
+	label.Size, label.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+	label.Text, label.TextColor3, label.TextScaled = text, color, true
+	label.Font = Enum.Font.SourceSansBold
+	label.Parent = gui
+	gui.Parent = p
+end
+local function sign(cf: CFrame, w: number, h: number, up: number, text: string, back: Color3, ink: Color3)
+	local m = model("Sign")
+	for _, s in { -1, 1 } do
+		tube(m, cf * CF(s * (w / 2 - 0.4), -1, 0.15), up + h + 1, 0.25, rgb(110, 108, 104), M.Metal)
+	end
+	letters(part(m, V(w, h, 0.15), cf * CF(0, up + h / 2, 0) * CFrame.Angles(0, 0, rnd(-0.03, 0.03)), back, M.Metal), text, ink)
+end
+
+-- A light on a post. Off by day: Weather switches every part called Lamp.
+local function lamp(cf: CFrame, tall: number, m: Model?)
+	local post = m or model("LampPost")
+	local steel = rgb(86, 88, 86)
+	tube(post, cf * CF(0, -1, 0), tall + 1, 0.45, steel, M.Metal)
+	part(post, V(0.25, 0.25, 3), cf * CF(0, tall - 0.2, -1.3), steel, M.Metal, true)
+	local head = part(post, V(0.9, 0.3, 1.7), cf * CF(0, tall - 0.4, -2.8), rgb(214, 208, 190), M.SmoothPlastic, true)
+	head.Name = "Lamp"
+	local light = Instance.new("SpotLight")
+	light.Face, light.Angle, light.Range, light.Brightness = Enum.NormalId.Bottom, 130, 48, 2.2
+	light.Color, light.Shadows, light.Enabled = rgb(255, 214, 160), false, false
+	light.Parent = head
+end
+
+-- The road bridge in the middle of Varna. x runs along the road; the deck is level with the banks.
+local function stoneBridge(cf: CFrame)
+	local m = model("Bridge")
+	local stone, grey = rgb(128, 122, 110), rgb(134, 131, 124)
+	for i = -2, 2 do
+		part(m, V(8.6, 1.5, 21), cf * CF(i * 8.6, -0.6, 0), shade(grey, rnd(0.92, 1.04)), M.Concrete)
+	end
+	for _, z in { -7.5, -2.5, 2.5, 7.5 } do
+		part(m, V(34, 1.2, 1.1), cf * CF(0, -1.9, z), shade(grey, 0.8), M.Concrete)
+	end
+	part(m, V(2.4, DEEP + 1, 17), cf * CF(0, -1.4 - (DEEP + 1) / 2, 0), stone, M.Cobblestone)
+	for _, s in { -1, 1 } do
+		for _, x in { -1, 1 } do -- the pier splits the water, upstream and down
+			wedge(m, V(DEEP + 1, 1.2, 2.4), cf * CF(x * 0.6, -1.4 - (DEEP + 1) / 2, s * 9.7) * CFrame.Angles(0, if s == 1 then 0 else math.pi, math.pi / 2 * x * s) , stone, M.Cobblestone)
+		end
+		part(m, V(6, DEEP + 3, 23), cf * CF(s * 18.4, -1.35 - (DEEP + 3) / 2, 0), stone, M.Cobblestone)
+		-- parapets: chest-high cover for whoever kneels, broken where the shells came down
+		for i = 1, 9 do
+			local x = (i - 5) * 4.7
+			local broken = (i * 5 + s * 2) % 7 < 2
+			part(m, V(4.72, if broken then rnd(0.7, 1.6) else 3, 1.1), cf * CF(x, if broken then 0.6 else 1.6, s * 10) * CFrame.Angles(0, 0, if broken then rnd(-0.12, 0.12) else 0), shade(stone, rnd(0.9, 1.05)), M.Cobblestone)
+			if not broken then
+				part(m, V(4.72, 0.4, 1.5), cf * CF(x, 3.2, s * 10), grey, M.Concrete)
+			else
+				rubble(m, cf * CF(x, 0.2, s * 8.6), 2, 4)
+			end
+		end
+		for _, x in { -1, 1 } do
+			part(m, V(1.8, 5, 1.8), cf * CF(x * 22.4, 1.6, s * 10), stone, M.Cobblestone)
+			part(m, V(2.2, 0.5, 2.2), cf * CF(x * 22.4, 4.3, s * 10), grey, M.Concrete)
+		end
+	end
+	for _ = 1, 14 do -- mud carried over it, and holes in the surface
+		part(m, V(rnd(2, 6), 0.06, rnd(1.5, 3.4)), cf * CF(rnd(-17, 17), 0.17, rnd(-6.5, 6.5)) * CFrame.Angles(0, rnd(-0.3, 0.3), 0), shade(rgb(104, 90, 70), rnd(0.8, 1.1)), M.Ground, true)
+	end
+end
+
+-- Logs and planks, put up by the engineers.
+local function timberBridge(cf: CFrame)
+	local m = model("TimberBridge")
+	local log, plank = rgb(96, 78, 58), rgb(122, 102, 78)
+	for i = -11, 11 do
+		part(m, V(1.72, 0.5, 14.5 + rnd(-0.5, 0.5)), cf * CF(i * 1.8, -0.1 + rnd(-0.04, 0.04), rnd(-0.15, 0.15)) * CFrame.Angles(0, rnd(-0.015, 0.015), 0), shade(plank, rnd(0.8, 1.1)), M.WoodPlanks)
+	end
+	for _, z in { -5.4, 0, 5.4 } do
+		part(m, V(42, 1.2, 1.2), cf * CF(0, -0.95, z), log, M.Wood)
+	end
+	for _, x in { -7, 7 } do
+		for _, z in { -6, -2, 2, 6 } do
+			tube(m, cf * CF(x, -DEEP - 3, z), DEEP + 1.6, 1.1, shade(log, rnd(0.85, 1.05)), M.Wood)
+		end
+		part(m, V(1.1, 0.9, 15), cf * CF(x, -1.9, 0), log, M.Wood)
+	end
+	for _, s in { -1, 1 } do
+		part(m, V(40, 0.8, 0.9), cf * CF(0, 0.5, s * 6.9), log, M.Wood) -- keeps the wheels on
+		for i = -3, 3 do
+			tube(m, cf * CF(i * 6, 0, s * 7.2), 3.6, 0.35, log, M.Wood, true)
+		end
+		part(m, V(38, 0.3, 0.3), cf * CF(0, 3.1, s * 7.2) * CFrame.Angles(0, 0, rnd(-0.015, 0.015)), log, M.Wood, true)
+	end
+end
+
+-- Guardhouse, raised barrier, lamps and a sandbagged post. x runs along the road.
+local function checkpoint(cf: CFrame, text: string)
+	local m = model("Checkpoint")
+	local hut = beside(cf, 2, 18)
+	local wall, dark = rgb(112, 116, 96), rgb(70, 72, 64)
+	part(m, V(10, 5, 10), hut * CF(0, -2.1, 0), rgb(124, 122, 116), M.Concrete)
+	for side = 0, 3 do
+		local face = hut * CFrame.Angles(0, side * math.pi / 2, 0) * CF(0, 0.4, 4.3)
+		for _, s in { -1, 1 } do
+			part(m, V(0.5, 8, 0.5), face * CF(s * 4.3, 4, 0), dark, M.Metal)
+			if side ~= 0 then
+				continue
+			end
+			part(m, V(2.8, 8, 0.35), face * CF(s * 2.9, 4, 0), wall, M.CorrodedMetal) -- the door is on the side away from the road
+		end
+		if side ~= 0 then
+			part(m, V(8.4, 3.6, 0.35), face * CF(0, 1.8, 0), wall, M.CorrodedMetal)
+			part(m, V(8.4, 1.2, 0.35), face * CF(0, 7.4, 0), wall, M.CorrodedMetal)
+		end
+	end
+	part(m, V(12, 0.4, 12), hut * CF(0, 8.7, 0) * CFrame.Angles(0.05, 0, 0), dark, M.CorrodedMetal)
+	part(m, V(5, 0.25, 2.2), hut * CF(0, 3.4, -2.8), rgb(110, 88, 64), M.WoodPlanks) -- papers are checked at the window
+	part(m, V(0.9, 0.05, 1.2), hut * CF(-1, 3.56, -2.7) * CFrame.Angles(0, 0.3, 0), rgb(220, 214, 196), M.SmoothPlastic, true)
+	part(m, V(1.6, 1, 0.9), hut * CF(1.5, 4, -2.9), rgb(62, 68, 52), M.Metal)
+	local post = beside(cf, 0, 11.6)
+	part(m, V(1.2, 5, 1.2), post * CF(0, 1.5, 0), dark, M.Metal)
+	local arm = post * CF(0, 3.6, 0) * CFrame.Angles(0.24, 0, 0)
+	for i = 0, 7 do
+		part(m, V(0.3, 2.3, 0.3), arm * CF(0, 1.2 + i * 2.3, 0), if i % 2 == 0 then rgb(170, 46, 38) else rgb(222, 220, 212), M.Metal, true)
+	end
+	part(m, V(1.4, 1.6, 1), arm * CF(0, -1.4, 0), dark, M.Metal, true)
+	part(m, V(0.8, 4.4, 0.8), beside(cf, 0, -11.6) * CF(0, 1.6, 0), dark, M.Metal)
+	lamp(beside(cf, 9, 13), 15, nil)
+	lamp(beside(cf, -11, -13) * CFrame.Angles(0, math.pi, 0), 15, nil)
+	sign(beside(cf, -24, 13.4) * CFrame.Angles(0, math.pi / 2, 0), 7, 4.4, 4.2, text, rgb(196, 188, 164), rgb(34, 34, 32))
+	local nest = beside(cf, -7, -18)
+	local yaw = math.atan2(-cf.XVector.Z, cf.XVector.X)
+	sandbags(nest.X, nest.Z, yaw + math.pi / 2, 10)
+	local wing = beside(cf, -2, -23)
+	sandbags(wing.X, wing.Z, yaw, 9)
+end
+
+-- Four covered bays, fuel, tyres and an inspection ramp. The bays open toward -z.
+local function depot(cf: CFrame)
+	local m = model("Depot")
+	local steel, sheet = rgb(92, 92, 88), rgb(112, 116, 104)
+	part(m, V(62, 6, 30), cf * CF(0, -2.75, 6), rgb(128, 125, 118), M.Concrete)
+	for i = 0, 4 do
+		for _, z in { -8, 19 } do
+			part(m, V(0.9, 15, 0.9), cf * CF((i - 2) * 15, 7.5, z), steel, M.CorrodedMetal)
+		end
+		part(m, V(0.6, 0.9, 30), cf * CF((i - 2) * 15, 15.6, 5.5) * CFrame.Angles(0.045, 0, 0), steel, M.CorrodedMetal, true)
+	end
+	for i = 1, 4 do
+		local x = (i - 2.5) * 15
+		letters(part(m, V(4, 2.6, 0.2), cf * CF(x, 14.2, -8.6), rgb(196, 188, 164), M.Metal, true), tostring(i), rgb(34, 34, 32))
+		for k = -1, 1 do
+			part(m, V(5, 0.25, 32), cf * CF(x + k * 5, 16.2, 5.5) * CFrame.Angles(0.045, 0, 0), shade(sheet, rnd(0.8, 1.02)), M.CorrodedMetal)
+			part(m, V(5, 12, 0.3), cf * CF(x + k * 5, 7, 19.4), shade(sheet, rnd(0.8, 1.02)), M.CorrodedMetal)
+		end
+		part(m, V(0.4, 0.05, 24), cf * CF(x - 7.5, 0.28, 5), rgb(206, 200, 180), M.SmoothPlastic, true) -- worn paint
+	end
+	part(m, V(60, 1, 0.8), cf * CF(0, 15, -8), steel, M.CorrodedMetal, true)
+	-- workbench, drums and tyres along the back wall
+	part(m, V(9, 0.4, 2.6), cf * CF(-22, 3.3, 17.2), rgb(104, 84, 62), M.WoodPlanks)
+	part(m, V(8.6, 3, 2.2), cf * CF(-22, 1.7, 17.2), steel, M.Metal)
+	for i = 0, 5 do
+		tube(m, cf * CF(-13 + i * 2.3 + (if i > 2 then 8 else 0), 0.25, 17 + rnd(-0.5, 0.5)), 3, 2, shade(pick({ rgb(92, 60, 44), rgb(72, 78, 58), rgb(64, 76, 88) }), rnd(0.8, 1.1)), M.CorrodedMetal)
+	end
+	for i = 0, 3 do
+		for k = 0, 1 + i % 3 do
+			local t = tube(m, cf * CF(16 + i * 3.6 + rnd(-0.2, 0.2), 0.25 + k * 1.05, 16.8 + rnd(-0.2, 0.2)), 1, 3.3, rgb(34, 34, 33), M.Slate)
+			t.Color = shade(t.Color, rnd(0.85, 1.2))
+		end
+	end
+	-- fuel, behind a low wall
+	local tank = beside(cf, 45, 10)
+	part(m, V(19, 5, 26), tank * CF(0, -2.2, 0), rgb(126, 123, 116), M.Concrete)
+	for _, s in { -1, 1 } do
+		part(m, V(19, 2.4, 0.8), tank * CF(0, 1.4, s * 12.6), rgb(134, 131, 124), M.Concrete)
+		part(m, V(0.8, 2.4, 26), tank * CF(s * 9.1, 1.4, 0), rgb(134, 131, 124), M.Concrete)
+		part(m, V(6, 4, 1.4), tank * CF(0, 2.2, s * 6), rgb(120, 118, 112), M.Concrete)
+	end
+	local drum = part(m, V(20, 8, 8), tank * CF(0, 6.4, 0) * CFrame.Angles(0, math.pi / 2, 0), rgb(120, 124, 108), M.CorrodedMetal)
+	drum.Shape = Enum.PartType.Cylinder
+	part(m, V(2.4, 4.6, 1.8), beside(cf, 33, -4) * CF(0, 2, 0), rgb(150, 58, 44), M.Metal) -- pump
+	tube(m, tank * CF(-3, 6, -10.2) * CFrame.Angles(0, 0, math.pi / 2), 10, 0.3, steel, M.Metal, true)
+	sign(beside(cf, 45, -8), 6, 2.6, 3, "FUEL\nNO FLAME", rgb(196, 188, 164), rgb(150, 40, 32))
+	-- the ramp a mechanic works under
+	local ramp = beside(cf, -44, 4)
+	for _, s in { -1, 1 } do
+		part(m, V(2.6, 5, 18), ramp * CF(s * 3.6, 0.6, 0), rgb(134, 131, 124), M.Concrete)
+		wedge(m, V(2.6, 3.1, 9), ramp * CF(s * 3.6, 1.55, -13.5), rgb(134, 131, 124), M.Concrete)
+	end
+	lamp(beside(cf, 32, -10), 18, nil)
+	lamp(beside(cf, -34, -10), 18, nil)
+end
+
+-- An army tent you can walk through. It opens at both ends, along z.
+local function tent(cf: CFrame, long: number, cloth: Color3, beds: boolean)
+	local m = model("Tent")
+	local half, eave, ridge = 7, 4.2, 9.4
+	local slope = math.atan2(ridge - eave, half)
+	local span = math.sqrt(half ^ 2 + (ridge - eave) ^ 2)
+	for _, s in { -1, 1 } do
+		part(m, V(0.2, eave + 1.4, long), cf * CF(s * half, eave / 2 - 0.6, 0), cloth, M.Fabric)
+		part(m, V(span + 0.9, 0.2, long + 1), cf * CF(s * half / 2, (eave + ridge) / 2, 0) * CFrame.Angles(0, 0, -s * slope), shade(cloth, rnd(0.94, 1.04)), M.Fabric)
+		for _, e in { -1, 1 } do -- the ends, with a way in between them
+			part(m, V(4.2, eave + 0.8, 0.2), cf * CF(s * 4.9, eave / 2 - 0.3, e * long / 2), cloth, M.Fabric)
+			wedge(m, V(0.2, ridge - eave, half), cf * CF(s * half / 2, (eave + ridge) / 2, e * long / 2) * CFrame.Angles(0, -s * math.pi / 2, 0), cloth, M.Fabric)
+			part(m, V(0.12, 0.12, 7), cf * CF(s * (half + 1.6), eave / 2, e * long / 3) * CFrame.Angles(0, s * math.pi / 2, 0) * CFrame.Angles(0.75, 0, 0), rgb(150, 142, 122), M.Fabric, true)
+		end
+		if beds then
+			for i = 1, long // 8 do
+				local at = cf * CF(s * 5, 0, (i - (long // 8 + 1) / 2) * 7.6)
+				part(m, V(2.6, 0.5, 6.4), at * CF(0, 1.5, 0), shade(rgb(96, 100, 78), rnd(0.85, 1.1)), M.Fabric)
+				part(m, V(2.2, 0.4, 1.2), at * CF(0, 1.9, 2.4), rgb(176, 170, 152), M.Fabric, true)
+				for _, e in { -2.6, 2.6 } do
+					part(m, V(2.4, 1.6, 0.2), at * CF(0, 0.5, e), rgb(80, 78, 72), M.Metal, true)
+				end
+			end
+		end
+	end
+end
+
+local function mast(cf: CFrame, tall: number)
+	local m = model("Mast")
+	local steel = rgb(140, 138, 132)
+	part(m, V(6, 4, 6), cf * CF(0, -1.4, 0), rgb(126, 123, 116), M.Concrete)
+	for i = 0, 2 do
+		local a = i * math.pi * 2 / 3
+		tube(m, cf * CF(math.cos(a) * 1.3, 0, math.sin(a) * 1.3), tall, 0.28, steel, M.Metal, i > 0)
+		local far = beside(cf, math.cos(a) * 24, math.sin(a) * 24).Position
+		local top = (cf * CF(0, tall * 0.85, 0)).Position
+		tube(m, CFrame.lookAt(far, top) * CFrame.Angles(-math.pi / 2, 0, 0), (top - far).Magnitude, 0.09, rgb(70, 70, 68), M.Metal, true)
+		for k = 1, tall // 5 do
+			part(m, V(2.3, 0.14, 0.14), cf * CF(0, k * 5, 0) * CFrame.Angles(0, -a - math.pi / 6, 0) * CF(0, 0, 0.75) * CFrame.Angles(0, 0, if k % 2 == 0 then 0.5 else -0.5), steel, M.Metal, true)
+		end
+	end
+	tube(m, cf * CF(0, tall, 0), 9, 0.14, steel, M.Metal, true)
+	local dish = part(m, V(0.5, 4, 4), cf * CF(0, tall * 0.7, -1.9) * CFrame.Angles(0, math.pi / 2, 0.2), rgb(190, 188, 180), M.Metal, true)
+	dish.Shape = Enum.PartType.Cylinder
+end
+
+local function flag(cf: CFrame, color: Color3)
+	local m = model("Flag")
+	part(m, V(3, 3, 3), cf * CF(0, -0.9, 0), rgb(134, 131, 124), M.Concrete)
+	tube(m, cf, 30, 0.35, rgb(176, 174, 166), M.Metal)
+	for i = 0, 5 do -- hangs in folds from the pole
+		local fold = cf * CF(0.2 + i * 1.5, 26.6 - i * 0.22, math.sin(i * 1.3) * 0.35) * CFrame.Angles(0, math.cos(i * 1.3) * 0.35, 0)
+		part(m, V(1.6, 1.9, 0.08), fold * CF(0.75, 1.9, 0), shade(color, 0.75), M.Fabric, true)
+		part(m, V(1.6, 1.9, 0.08), fold * CF(0.75, 0, 0), rgb(206, 200, 184), M.Fabric, true)
+		part(m, V(1.6, 1.9, 0.08), fold * CF(0.75, -1.9, 0), shade(color, 0.75), M.Fabric, true)
+	end
+end
+
+-- Tall concrete slabs, side by side, along x. A gap where one is missing.
+local function blastWall(x: number, z: number, yaw: number, count: number, missing: number)
+	local m = model("BlastWall")
+	for i = 1, count do
+		if i ~= missing then
+			local at = beside(onGround(x, z, yaw), (i - (count + 1) / 2) * 5.1, 0) * CFrame.Angles(rnd(-0.02, 0.02), rnd(-0.02, 0.02), 0)
+			local grey = shade(rgb(140, 137, 130), rnd(0.9, 1.04))
+			part(m, V(5, 11, 0.9), at * CF(0, 4.8, 0), grey, M.Concrete)
+			part(m, V(5, 1.4, 3), at * CF(0, 0.2, 0), grey, M.Concrete)
+		end
+	end
+end
+
+-- Where the village buried its dead.
+local function graves(cf: CFrame)
+	local m = model("Graves")
+	local wood = rgb(98, 82, 64)
+	for row = 0, 2 do
+		for i = 0, 5 do
+			if row * 6 + i < 15 then
+				local at = beside(cf, i * 6 - 15 + rnd(-0.5, 0.5), row * 11 - 11) * CFrame.Angles(0, rnd(-0.07, 0.07), 0)
+				local soil = part(m, V(3, 1.1, 6.4), at * CF(0, 0.15, 0), shade(rgb(100, 82, 60), rnd(0.85, 1.05)), M.Ground)
+				local round = Instance.new("SpecialMesh")
+				round.MeshType = Enum.MeshType.Sphere
+				round.Parent = soil
+				local cross = at * CF(0, 0, 3.7) * CFrame.Angles(rnd(-0.06, 0.06), 0, rnd(-0.08, 0.08))
+				part(m, V(0.4, 5.4, 0.3), cross * CF(0, 1.9, 0), wood, M.Wood)
+				part(m, V(2.4, 0.4, 0.3), cross * CF(0, 3.3, -0.05), wood, M.Wood, true)
+			end
+		end
+	end
+	local open = beside(cf, 9, 11) -- one is still being dug
+	part(m, V(3, 0.1, 6.4), open * CF(0, 0.05, 0), rgb(44, 36, 28), M.Ground, true)
+	part(m, V(2.6, 1.6, 5), open * CF(3.6, 0.3, 0) * CFrame.Angles(0, 0.1, 0.3), rgb(100, 82, 60), M.Ground)
+	tube(m, open * CF(3.4, 0.4, -1) * CFrame.Angles(0.2, 0, -0.25), 4.4, 0.18, wood, M.Wood, true)
+end
+
+-- What a family could not take any further.
+local function handcart(cf: CFrame)
+	local m = model("Handcart")
+	local wood = rgb(110, 88, 62)
+	local bed = cf * CF(0, 2.1, 0) * CFrame.Angles(0.16, 0, 0.05)
+	part(m, V(4, 0.25, 7), bed, wood, M.WoodPlanks)
+	for _, s in { -1, 1 } do
+		part(m, V(0.2, 1.2, 7), bed * CF(s * 1.95, 0.6, 0), wood, M.WoodPlanks)
+		part(m, V(0.2, 0.2, 4), bed * CF(s * 1.4, 0, -5.2), wood, M.Wood, true)
+		local wheel = part(m, V(0.35, 3.6, 3.6), cf * CF(s * 2.4, 1.6, 0.6), rgb(74, 60, 46), M.Wood)
+		wheel.Shape = Enum.PartType.Cylinder
+	end
+	for i, c in { rgb(120, 60, 52), rgb(66, 80, 96), rgb(148, 134, 104), rgb(92, 72, 54), rgb(84, 96, 74) } do
+		part(m, V(rnd(1.4, 2.6), rnd(0.9, 1.5), rnd(1.2, 2)), if i < 4 then bed * CF(rnd(-0.8, 0.8), 0.9 + i * 0.12, (i - 2) * 2) * CFrame.Angles(0, rnd(-0.4, 0.4), 0) else beside(cf, rnd(3, 6), rnd(-4, 4)) * CF(0, 0.5, 0) * CFrame.Angles(rnd(-0.3, 0.3), rnd(0, 6), 0), c, if i % 2 == 0 then M.Fabric else M.Wood)
+	end
+end
+
+-- A sound that never stops, for those who come near.
+local function loop(name: string, at: Vector3)
+	local def = Config.Sounds[name]
+	if def.Id == "" then
+		return
+	end
+	local p = part(root, V(0.4, 0.4, 0.4), CF(at), rgb(0, 0, 0), M.SmoothPlastic, true)
+	p.Name, p.Transparency = "Loop", 1
+	local s = Instance.new("Sound")
+	s.SoundId, s.Volume, s.Looped, s.Playing = def.Id, def.Volume, true, true
+	s.RollOffMode, s.RollOffMinDistance, s.RollOffMaxDistance = Enum.RollOffMode.InverseTapered, def.Near or 10, def.Far or 100
+	s.Parent = p
+end
+
+-- Something still burning: a column of smoke the wind leans on, and flames where `hot`.
+local function burning(at: Vector3, size: number, hot: boolean)
+	local spot = Instance.new("Attachment")
+	spot.Name = if hot then "Fire" else "Smoke"
+	local anchor = part(root, V(0.4, 0.4, 0.4), CF(at), rgb(0, 0, 0), M.SmoothPlastic, true)
+	anchor.Name, anchor.Transparency = "Burning", 1
+	spot.Parent = anchor
+	local smoke: any = Instance.new("ParticleEmitter")
+	smoke.Texture, smoke.Rate = "rbxasset://textures/particles/smoke_main.dds", 3
+	smoke.Lifetime, smoke.Speed = NumberRange.new(9, 14), NumberRange.new(7, 10)
+	smoke.Color = ColorSequence.new(if hot then rgb(34, 32, 30) else rgb(84, 80, 76), rgb(120, 116, 110))
+	smoke.Size = NumberSequence.new(2.4 * size, 19 * size)
+	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(0.12, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	smoke.SpreadAngle, smoke.Rotation, smoke.RotSpeed = Vector2.new(6, 6), NumberRange.new(0, 360), NumberRange.new(-9, 9)
+	smoke.Drag, smoke.WindAffectsDrag, smoke.LightInfluence = 0.12, true, 1
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Parent = spot
+	if hot then
+		local fire: any = Instance.new("ParticleEmitter")
+		fire.Texture, fire.Rate = "rbxasset://textures/particles/fire_main.dds", 16
+		fire.Lifetime, fire.Speed = NumberRange.new(0.5, 1.1), NumberRange.new(3, 6)
+		fire.Color = ColorSequence.new(rgb(255, 186, 104), rgb(150, 62, 30))
+		fire.Size = NumberSequence.new(2.2 * size, 0.6 * size)
+		fire.Transparency = NumberSequence.new(0.25, 1)
+		fire.LightEmission, fire.LightInfluence = 0.8, 0
+		fire.SpreadAngle, fire.Rotation, fire.RotSpeed = Vector2.new(12, 12), NumberRange.new(0, 360), NumberRange.new(-60, 60)
+		fire.EmissionDirection = Enum.NormalId.Top
+		fire.Parent = spot
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness, light.Shadows = rgb(255, 160, 84), 26 * size, 1.4, false
+		light.Parent = spot
+		loop("Fire", at)
+	end
+end
+
 ----------------------------------------------------------------------------------------------------
 -- The valley
 ----------------------------------------------------------------------------------------------------
@@ -762,9 +1203,9 @@ local function furnish()
 			p.Name = "Barrier"
 		end
 	end
-	props("Sandbag", { { -22, 24, 0.6 }, { -26, -22, -0.7 }, { -70, 4, pi / 2 }, { -116, 8, pi / 2 }, { -140, 6, pi / 2 }, { -300, 84, 0.3 }, { -248, 92, -0.4 }, { -334, 104, pi / 2 }, { -322, 148, pi / 2 }, { -472, 6, pi / 2 }, { -480, -56, pi / 2 }, { -504, -20, 0.2 }, { -560, -40, 0 }, { -160, 60, pi / 2 }, { -158, -40, pi / 2 }, { -210, 86, 1.2 }, { -410, 20, pi / 2 }, { -270, 60, 0.4 } }, bags(12))
-	props("Barrier", { { -36, 10, 0.5 }, { -60, 12, 1.4 }, { -150, 22, 1.2 }, { -156, 12, 1.5 }, { -240, 62, 0.2 }, { -344, 58, 1.1 }, { -430, 14, 1.4 }, { -436, 4, 1.7 }, { -500, -36, 1.5 }, { -18, -8, 0.2 } }, block(V(8, 4, 2), rgb(136, 134, 126), M.Concrete))
-	props("Hesco", { { -484, 24, pi / 2 }, { -484, 36, pi / 2 }, { -484, -104, pi / 2 }, { -484, -116, pi / 2 }, { -520, 30, 0 }, { -532, 30, 0 }, { -590, 0, 0 }, { -602, 0, 0 } }, block(V(10, 7, 6), rgb(140, 124, 98), M.Ground))
+	props("Sandbag", { { -30, 24, 0.6 }, { -34, -14, -0.7 }, { -70, 4, pi / 2 }, { -116, 8, pi / 2 }, { -140, 6, pi / 2 }, { -300, 84, 0.3 }, { -248, 92, -0.4 }, { -334, 104, pi / 2 }, { -322, 148, pi / 2 }, { -472, 6, pi / 2 }, { -480, -56, pi / 2 }, { -504, -20, 0.2 }, { -560, -40, 0 }, { -160, 60, pi / 2 }, { -158, -40, pi / 2 }, { -210, 86, 1.2 }, { -410, 20, pi / 2 }, { -270, 60, 0.4 } }, bags(12))
+	props("Barrier", { { -36, 10, 0.5 }, { -60, 12, 1.4 }, { -150, 22, 1.2 }, { -156, 12, 1.5 }, { -240, 62, 0.2 }, { -344, 58, 1.1 }, { -430, 14, 1.4 }, { -436, 4, 1.7 }, { -500, -36, 1.5 }, { -34, 16, 0.2 } }, block(V(8, 4, 2), rgb(136, 134, 126), M.Concrete))
+	props("Hesco", { { -484, 24, pi / 2 }, { -484, 36, pi / 2 }, { -484, -104, pi / 2 }, { -484, -116, pi / 2 }, { -520, 30, 0 }, { -532, 30, 0 } }, block(V(10, 7, 6), rgb(140, 124, 98), M.Ground))
 	props("BurntCar", { { -24, 8, 0.4 }, { -78, 14, 1.8 }, { -216, 48, 0.3 }, { -276, 58, 2.6 }, { -352, 40, 0.8 }, { -64, 62, 0.1 }, { -108, -60, 1.2 } })
 	props("Tank", { { -142, 56, 0.5 }, { -350, -40, 2.2 }, { -96, 210, 1 } })
 	props("Truck", { { -560, -52, 0.2 }, { -548, -6, 1.6 }, { -250, 116, 0.4 } })
@@ -774,14 +1215,81 @@ local function furnish()
 		end
 	end)
 	props("Wire", { { -150, -60, pi / 2 }, { -150, -110, pi / 2 }, { -152, 96, pi / 2 }, { -152, 140, pi / 2 }, { -416, 70, pi / 2 }, { -416, 150, pi / 2 } })
-	props("Rubble", { { -28, 58, 0 }, { -70, -58, 1 }, { -80, 66, 2 }, { -20, -48, 3 } }, function(x, z, yaw)
+	props("Rubble", { { -28, 58, 0 }, { -54, -59, 1 }, { -80, 66, 2 }, { 13, -45, 3 } }, function(x, z, yaw)
 		rubble(root, onGround(x, z, yaw), 8, 24)
 	end)
-	props("Tower", { { -502, 44, 0 }, { -610, -40, 0 } })
+	props("Tower", { { -502, 44, 0 }, { -664, -74, 0 } })
 	for _, w in { { -122, 262, 0.2, 60 }, { -200, -230, 1.3, 48 }, { -280, -200, 0.4, 56 }, { -360, 230, 0.9, 48 }, { -420, -190, 0.1, 60 }, { -220, -90, 1.4, 52 }, { -300, 10, 0.2, 48 }, { -240, -20, 1.2, 40 } } do
 		reserve(w[1], w[2], w[4] / 2)
 		both(w[1], w[2], w[3], function(x, z, yaw)
 			fence(x, z, yaw, w[4])
+		end)
+	end
+	-- crossings
+	local function along2(list: { { number } }, n: number, t: number): (number, number, number) -- a spot on a road, and its bearing
+		local a, b = list[n], list[n + 1]
+		return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, math.atan2(a[2] - b[2], b[1] - a[1])
+	end
+	local _, _, over = along2(Config.Road, #MAIN_ROAD - 1, 0)
+	stoneBridge(CF(0, bank, 0) * CFrame.Angles(0, over, 0))
+	local bx, bz, turn = along2(TRACK_S, 5, 0.46)
+	both(bx, bz, turn, function(x, z, yaw)
+		timberBridge(CF(x, bank + 0.35, z) * CFrame.Angles(0, yaw, 0))
+	end)
+	-- the way into headquarters, and the way into the village
+	for n, spot in { { 2, 0.74 }, { 5, 0.62 } } do
+		local x, z, yaw = along2(MAIN_ROAD, spot[1], spot[2])
+		reserve(x, z, 34)
+		both(x, z, yaw, function(px, pz, y)
+			checkpoint(onGround(px, pz, y), if n == 1 then "STOP\nCHECKPOINT\nPAPERS READY" else "STOP\nCIVILIANS\nTURN BACK")
+		end)
+	end
+	local sx, sz, along = along2(MAIN_ROAD, 6, 0.45)
+	both(sx, sz, along, function(x, z, yaw)
+		sign(beside(onGround(x, z, yaw), 0, 13) * CFrame.Angles(0, pi / 2, 0), 8, 2.6, 4.5, "VARNA", rgb(214, 210, 196), rgb(30, 32, 34))
+	end)
+	-- headquarters: depot, tents, mast, flag and walls
+	reserve(DEPOT[1], DEPOT[2], 62)
+	both(DEPOT[1], DEPOT[2] + 12, 0, function(x, z, yaw)
+		depot(onGround(x, z, yaw))
+	end)
+	for i, t in { { -548, 14, 0.1 }, { -528, 12, 0.02 }, { -508, 14, -0.06 }, { -556, -78, pi / 2 } } do
+		reserve(t[1], t[2], 16)
+		both(t[1], t[2], t[3], function(x, z, yaw)
+			tent(onGround(x, z, yaw), 24, if x < 0 then rgb(104, 106, 82) else rgb(170, 160, 136), i < 4)
+		end)
+	end
+	reserve(-566, 4, 6)
+	both(-566, 4, 0, function(x, z, yaw)
+		mast(onGround(x, z, yaw), 58)
+	end)
+	reserve(-520, -46, 5)
+	both(-520, -46, 0, function(x, z, yaw)
+		flag(onGround(x, z, yaw), if x < 0 then Config.Teams.Red.Color else Config.Teams.Blue.Color)
+	end)
+	for _, w in { { -486, -128, 12, 5 }, { -486, 64, 7, 0 } } do
+		reserve(w[1], w[2], 14)
+		both(w[1], w[2], pi / 2, function(x, z, yaw)
+			blastWall(x, z, yaw, w[3], w[4])
+		end)
+	end
+	-- what the war left behind
+	both(-392, 292, -0.3, function(x, z, yaw)
+		graves(onGround(x, z, yaw))
+	end)
+	reserve(-392, 292, 26)
+	both(-244, 256, 0.9, function(x, z, yaw)
+		handcart(onGround(x, z, yaw))
+	end)
+	for _, b in BURNING do
+		both(b[1], b[2], 0, function(x, z)
+			burning(V(x, WorldBuilder.height(x, z) + b[3], z), b[4], b[5])
+		end)
+	end
+	for n = 1, #STREAM - 2 do
+		local a, b = STREAM[n], STREAM[n + 1]
+		both((a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 0, function(x, z)
+			loop("River", V(x, WorldBuilder.water(), z))
 		end)
 	end
 	-- poles along the main road

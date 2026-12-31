@@ -29,7 +29,16 @@ local rate: { [Unit]: { N: number, T: number } } = setmetatable({}, { __mode = "
 local cover = RaycastParams.new()
 cover.FilterType = Enum.RaycastFilterType.Exclude
 cover.FilterDescendantsInstances = { workspace:WaitForChild("Soldiers") }
+cover.IgnoreWater = true -- the stream is no deeper than your knees
 Combat.Cover = cover
+local dry = RaycastParams.new()
+dry.FilterDescendantsInstances = cover.FilterDescendantsInstances
+
+-- What is straight below a spot, unless it is water: nobody is sent to stand in the stream.
+function Combat.land(from: Vector3, down: number): RaycastResult?
+	local hit = workspace:Raycast(from, Vector3.new(0, -down, 0), dry)
+	return if hit and hit.Material ~= Enum.Material.Water then hit else nil
+end
 
 function Combat.clear(from: Vector3, to: Vector3): boolean
 	local hit = workspace:Raycast(from, to - from, cover)

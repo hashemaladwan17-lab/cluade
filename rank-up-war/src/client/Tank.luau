@@ -88,6 +88,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	local around = RaycastParams.new()
 	around.CollisionGroup = "Tank" -- what it crushes does not lift it
 	around.FilterDescendantsInstances = { vehicles, workspace:WaitForChild("Soldiers"), workspace:FindFirstChild("Fx") :: any }
+	around.IgnoreWater = true
 	local sight = RaycastParams.new()
 	sight.FilterDescendantsInstances = { model, me.Character :: any, workspace:FindFirstChild("Fx") :: any }
 	-- the truck's gun: your machine flies the round and reports what it hit, as with your own rifle

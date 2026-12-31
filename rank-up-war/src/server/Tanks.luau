@@ -12,6 +12,7 @@ local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Progress = require(script.Parent.Progress)
+local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
 
@@ -53,6 +54,7 @@ folder.Parent = workspace
 
 local ground = RaycastParams.new()
 ground.FilterDescendantsInstances = { folder, workspace:WaitForChild("Soldiers") }
+ground.IgnoreWater = true
 
 -- A tank goes straight through sandbags, road barriers, fences, burnt cars and poles, and leaves them pressed into the ground.
 PhysicsService:RegisterCollisionGroup("Tank")
@@ -719,7 +721,7 @@ crew = function(tank: Tank)
 				waiting = waiting or (o ~= tank and o.Team == tank.Team and p.Z < 0 and p.Z > -36 and math.abs(p.X) < 10)
 			end
 			target = nil
-			local best = spec.BotSight
+			local best = spec.BotSight * Sky.Sight
 			local eye = body.Position + V(0, 6, 0)
 			for _, u in Soldiers.Units do
 				local d = (u.Head.Position - eye).Magnitude
@@ -737,7 +739,7 @@ crew = function(tank: Tank)
 		local aim: Vector3? = if target and target.Alive then target.Root.Position - V(0, if tank.Kind == "Tank" then 1.5 else 0, 0) else nil
 		for _, o in if aim then {} else tanks do
 			local there = o.Body.Position
-			if o.Team ~= tank.Team and (tank.Kind == "Tank" or o.Kind == "Truck") and (there - body.Position).Magnitude < spec.BotSight and Combat.clear(body.Position + V(0, 8, 0), there + V(0, 8, 0)) then
+			if o.Team ~= tank.Team and (tank.Kind == "Tank" or o.Kind == "Truck") and (there - body.Position).Magnitude < spec.BotSight * Sky.Sight and Combat.clear(body.Position + V(0, 8, 0), there + V(0, 8, 0)) then
 				aim = there
 			end
 		end

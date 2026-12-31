@@ -189,7 +189,7 @@ local function impact(hit: RaycastResult)
 		return
 	end
 	local matter = Rules.matter(hit.Material.Name)
-	dust(hit.Position, hit.Normal, color, if matter == "Soil" then 2.2 else 1.5, matter == "Metal")
+	dust(hit.Position, hit.Normal, if matter == "Water" then Color3.fromRGB(196, 204, 204) else color, if matter == "Soil" then 2.2 else 1.5, matter == "Metal")
 	World.sound("Impact" .. matter, hit.Position, 0.9 + math.random() * 0.2)
 	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored or hit.Instance:FindFirstAncestor("Vehicles") then
 		return
@@ -273,6 +273,11 @@ RunService.RenderStepped:Connect(function(dt)
 		local step = (r.Vel + vel) / 2 * dt
 		r.Vel = vel
 		local hit = workspace:Raycast(r.P, step, r.Params)
+		if hit and hit.Material == Enum.Material.Water then -- a splash, and on it goes
+			impact(hit)
+			r.Params.IgnoreWater = true
+			hit = workspace:Raycast(r.P, step, r.Params)
+		end
 		local to = if hit then hit.Position else r.P + step
 		if not r.Passed then -- supersonic crack as it goes by your head
 			local eye = World.eye()
@@ -338,6 +343,7 @@ function World.missile(weapon: string, from: Vector3, dir: Vector3)
 	end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { fx, workspace.CurrentCamera :: any }
+	params.IgnoreWater = true
 	local at, vel, went = from, dir * spec.Velocity, 0
 	local fly: RBXScriptConnection
 	fly = RunService.RenderStepped:Connect(function(dt)
@@ -371,6 +377,10 @@ function World.step(at: Vector3, speed: number, quiet: number, own: boolean)
 			World.sound("Gear", where, 0.92 + math.random() * 0.16, loud)
 		end
 	end
+end
+function World.wet(at: Vector3): boolean -- are you standing in the stream
+	local hit = workspace:Raycast(at, V(0, -5, 0), underfoot)
+	return hit ~= nil and hit.Material == Enum.Material.Water
 end
 function World.stride(speed: number): number -- studs from one step to the next
 	return 2.6 + speed * 0.2

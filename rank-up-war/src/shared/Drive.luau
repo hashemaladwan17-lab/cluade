@@ -13,6 +13,7 @@ local function onlyTerrain(): RaycastParams
 	if not p then
 		p = RaycastParams.new()
 		p.FilterType, p.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
+		p.IgnoreWater = true
 		terrainOnly = p
 	end
 	return p :: RaycastParams

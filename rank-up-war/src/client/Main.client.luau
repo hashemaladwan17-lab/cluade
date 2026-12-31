@@ -24,6 +24,7 @@ require(script.Parent:WaitForChild("Menu"))
 require(script.Parent:WaitForChild("Drone"))
 require(script.Parent:WaitForChild("Tank"))
 require(script.Parent:WaitForChild("Zones"))
+require(script.Parent:WaitForChild("Sky"))
 
 local net = ReplicatedStorage:WaitForChild("WarNet")
 
