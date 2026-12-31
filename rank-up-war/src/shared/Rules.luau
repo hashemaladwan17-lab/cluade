@@ -18,13 +18,76 @@ function Rules.damage(w: any, distance: number, part: number): number
 	return (w.Damage + (w.MinDamage - w.Damage) * t) * part
 end
 
+-- A gun and what is fitted to it, in one word: "Rifle", "Rifle:Muzzle=Suppressor;Optic=Prism". Leaves out every
+-- part that does not fit, is not issued yet, or is there anyway.
+function Rules.code(config: any, gun: string, build: any, level: number): (string, { [string]: string })
+	local parts, words = {}, {}
+	for _, slot in config.SlotOrder do
+		local list = config.Fit[gun][slot]
+		local part = if type(build) == "table" then build[slot] else nil
+		if list and type(part) == "string" and part ~= list[1] and table.find(list, part) and (part == "" or level >= config.Parts[part].Level) then
+			parts[slot] = part
+			table.insert(words, slot .. "=" .. part)
+		end
+	end
+	return if #words == 0 then gun else gun .. ":" .. table.concat(words, ";"), parts
+end
+
+-- That gun as it shoots and handles with those parts on it.
+local tuned: { [string]: any } = {}
+function Rules.weapon(config: any, code: string): any
+	if tuned[code] then
+		return tuned[code]
+	end
+	local gun, rest = code:match("^(%w+):?(.*)$")
+	local base = config.Weapons[gun]
+	local w = table.clone(base)
+	w.Id, w.Parts, w.Loud, w.Flash, w.Breath = gun, {}, 1, 1, 1
+	for slot, list in config.Fit[gun] do
+		w.Parts[slot] = list[1]
+	end
+	for slot, part in (rest :: string):gmatch("(%w+)=(%w*)") do
+		w.Parts[slot] = part
+	end
+	for slot, part in w.Parts do
+		local came, new = config.Parts[config.Fit[gun][slot][1]] or {}, config.Parts[part] or {}
+		for _, k in { "AimTime", "Weight", "Kick", "Drift", "Spread", "AimSpread", "Velocity", "Range", "Reload", "Mag", "Spare" } do
+			w[k] *= (new[k] or 1) / (came[k] or 1) -- the gun's own numbers count what it comes with already
+		end
+		for _, k in { "Loud", "Flash", "Breath" } do
+			w[k] *= new[k] or 1
+		end
+		if slot == "Optic" and part ~= config.Fit[gun][slot][1] then
+			w.AimFov = new.Fov
+		end
+	end
+	w.Mag, w.Spare = math.max(1, math.round(w.Mag)), math.max(1, math.round(w.Spare))
+	w.MaxRange = math.max(w.MaxRange, w.Range + 1)
+	tuned[code] = table.freeze(w)
+	return w
+end
+
 -- What a fighter goes out with: the saved choice where it is allowed, his own kit where it isn't.
 function Rules.setup(config: any, fighter: string, saved: any, level: number, exists: (string) -> boolean): any
 	local f = config.Fighters[fighter]
 	local s = if type(saved) == "table" then saved else {}
-	local gun = if table.find(f.Guns, s.Gun) and level >= config.Weapons[s.Gun].Level and exists(s.Gun) then s.Gun else fighter
+	local function may(list: { string }, id: any): boolean
+		return table.find(list, id) ~= nil and level >= config.Weapons[id].Level and exists(id)
+	end
+	local gun = if may(f.Guns, s.Gun) then s.Gun else fighter
+	local builds = {}
+	for _, list in { f.Guns, config.SideOrder } do
+		for _, id in list do
+			local _, parts = Rules.code(config, id, if type(s.Builds) == "table" then s.Builds[id] else nil, level)
+			if next(parts) then
+				builds[id] = parts
+			end
+		end
+	end
 	return {
 		Gun = gun,
+		Side = if may(config.SideOrder, s.Side) then s.Side else "Pistol",
+		Builds = builds,
 		Gadget = if type(s.Gadget) == "string" and config.Gadgets[s.Gadget] then s.Gadget else f.Gadget,
 		Vest = if type(s.Vest) == "string" and config.Vests[s.Vest] then s.Vest else "Standard",
 	}

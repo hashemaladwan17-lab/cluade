@@ -8,9 +8,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
+local Guns = require(ReplicatedStorage.War.Guns)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
-local Sights = require(script.Parent.Sights)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -21,7 +21,7 @@ local V, CF, rad = Vector3.new, CFrame.new, math.rad
 local Gun = {
 	Alive = false,
 	Slot = 1,
-	Slots = {} :: { { Id: string, Mag: number, Spare: number } },
+	Slots = {} :: { { Id: string, Code: string, Mag: number, Spare: number } }, -- Code: see Rules.weapon
 	Frags = 0,
 	Bandages = 0,
 	Gadget = 0,
@@ -32,12 +32,14 @@ local Gun = {
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
-	Dot = false, -- looking through a red-dot sight: the Hud draws the dot
+	Dot = false, -- looking through a sight with a lit dot: the Hud draws it
+	Beam = nil :: { From: Vector3, Dir: Vector3 }?, -- of your laser, while it is on
 	Busy = nil :: { Kind: string, From: number, To: number }?,
 }
 local held = { Fire = false, Aim = false, Sprint = false, Left = false, Right = false }
 local stance, stanceAt, leaning = "Stand", 0, 0 -- into Pose.Kinds, since when, and -1 left .. 1 right
 local told = "" -- the last posture the server heard of
+local rails: { [string]: boolean } = { Laser = true, Light = false } -- what is on, where the gun has one
 local single: { [string]: boolean } = {} -- automatic guns switched to one round at a time
 local nextShot, shotId, shotsFired, lastShot = 0, 0, 0, 0
 local character: Model? = nil
@@ -47,7 +49,7 @@ local humanoid: Humanoid? = nil
 -- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
 type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, Cuff: BasePart, More: { BasePart }, L1: number, L2: number, Sign: number }
-type View = { Model: Model, Gun: Model, Grip: CFrame, Hold: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
+type View = { Model: Model, Gun: Model, Grip: CFrame, Hold: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame, Lamp: Light?, Laser: Attachment? }
 local view: View? = nil
 
 local function pointOf(model: Model, name: string): CFrame?
@@ -70,7 +72,7 @@ end
 local function buildView()
 	dropView()
 	local slot, body = Gun.Slots[Gun.Slot], character
-	local source = slot and Sights.gun(slot.Id)
+	local source = slot and Guns.model(slot.Code)
 	if not (body and source) then
 		return
 	end
@@ -172,17 +174,21 @@ local function buildView()
 		Hold = if slot.Id == "Shotgun" then grip * CF(0.03, -0.1, 0.02) else grip, -- under the neck of its stock
 		Fore = pointOf(gun, "Foregrip") or grip * CF(-0.1, 0.1, -1),
 		Sight = pointOf(gun, "Sight") or grip * CF(0, 0.6, 0),
-		Optic = gun:FindFirstChild("RedDot") ~= nil,
+		Optic = Gun.weapon().Parts.Optic == "RedDot" or Gun.weapon().Parts.Optic == "Holo",
 		Muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle else nil,
 		Arms = arms,
 		Mag = if mag and mag:IsA("BasePart") then mag else nil,
 		MagAt = if mag and mag:IsA("BasePart") then gun:GetPivot():ToObjectSpace(mag.CFrame) else CFrame.identity,
+		Lamp = gun:FindFirstChild("Lamp", true) :: Light?,
+		Laser = gun:FindFirstChild("LaserPoint", true) :: Attachment?,
 	}
 	holder.Parent = workspace.CurrentCamera
+	Gun.rails()
 end
 
--- clasp: the left hand closes round the right one, as on a pistol, instead of carrying the fore-end from below
-local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame, clasp: boolean)
+-- clasp: how the left hand closes: "Pistol" round the right one, "Grip" round an upright grip; else it carries the
+-- fore-end from below
+local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame, clasp: string?)
 	local right = arm.Sign > 0
 	local side = if right then "Right" else "Left"
 	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
@@ -190,7 +196,7 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	-- the right hand gives way toward the forearm, or the back of the glove stands off the wrist
 	local point = if right then (aim.LookVector + (hold - shoulder).Unit * 1.5).Unit else aim:VectorToWorldSpace(V(0.3, 0.3, -1)).Unit
 	-- the palm, not the wrist, belongs on the hold
-	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) elseif clasp then V(arm.Hand.Size.X * 0.4, 0.1, 0.06) else V(0, arm.Hand.Size.Z * 0.35, 0))
+	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) elseif clasp == "Pistol" then V(arm.Hand.Size.X * 0.4, 0.1, 0.06) elseif clasp then V(0.05, 0.06, 0) else V(0, arm.Hand.Size.Z * 0.35, 0))
 	local elbow, from = Arms.bend(shoulder, hand, arm.L1, arm.L2, pole)
 	local fore = (hand - elbow).Unit
 	local back = if right or clasp then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
@@ -215,9 +221,12 @@ local function busy(kind: string, seconds: number)
 end
 function Gun.weapon(): any
 	local slot = Gun.Slots[Gun.Slot]
-	return slot and Config.Weapons[slot.Id]
+	return slot and Rules.weapon(Config, slot.Code)
 end
 
+function Gun.body(): Model?
+	return character
+end
 function Gun.auto(): boolean
 	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
 	return w ~= nil and w.Auto and not single[slot.Id]
@@ -278,6 +287,11 @@ local function swap(index: number)
 	buildView()
 end
 
+-- With a bipod and lying still the ground takes most of the recoil.
+local function rested(w: any, speed: number): number
+	return if w.Parts.Grip == "Bipod" and stance == "Prone" and speed < 1 then Config.Parts.Bipod.Steady else 1
+end
+
 local function shoot()
 	local cam, w, slot = workspace.CurrentCamera, Gun.weapon(), Gun.Slots[Gun.Slot]
 	local body, root = character, humanoid and humanoid.RootPart
@@ -290,7 +304,8 @@ local function shoot()
 	shotsFired += 1
 	lastShot = os.clock()
 	local speed = Vector2.new(root.AssemblyLinearVelocity.X, root.AssemblyLinearVelocity.Z).Magnitude
-	local cone = (w.Spread + (w.AimSpread - w.Spread) * Gun.Aim) * (1 + speed / 30) * Pose.Kinds[stance].Steady * (1 + 0.35 * World.Pressed)
+	local hip = if w.Parts.Laser == "Laser" and not rails.Laser then w.Spread / Config.Parts.Laser.Spread else w.Spread
+	local cone = (hip + (w.AimSpread - hip) * Gun.Aim) * (1 + speed / 30) * Pose.Kinds[stance].Steady * (1 + 0.35 * World.Pressed)
 	local origin = cam.CFrame.Position
 	local dirs = {}
 	for i = 1, w.Pellets do
@@ -301,11 +316,11 @@ local function shoot()
 	local muzzle = view and view.Muzzle
 	-- the flash and smoke stay at the muzzle, below the line of sight; a scope hides the gun, so there it is a guess
 	local from = if muzzle and not Gun.Scoped then muzzle.WorldPosition else origin + cam.CFrame.LookVector * 3 - cam.CFrame.UpVector * 0.9
-	World.sound(w.Sound, nil, w.Pitch)
-	World.flash(from, cam.CFrame.LookVector, true)
+	World.report(w)
+	World.flash(from, cam.CFrame.LookVector, true, w.Flash)
 	local id = shotId
 	for i, d in dirs do
-		World.round(origin, d, slot.Id, body, from, shotsFired % 4 == 0, function(hit)
+		World.round(origin, d, w, body, from, shotsFired % 4 == 0, function(hit)
 			local model = hit.Instance:FindFirstAncestorOfClass("Model")
 			while model and model:GetAttribute("Team") == nil do
 				model = model:FindFirstAncestorOfClass("Model")
@@ -315,7 +330,7 @@ local function shoot()
 			end
 		end)
 	end
-	local steady = (1 - Config.Aim.Steady * Gun.Aim) * Pose.Kinds[stance].Steady
+	local steady = (1 - Config.Aim.Steady * Gun.Aim) * Pose.Kinds[stance].Steady * rested(w, speed)
 	push += Vector2.new((math.random() - 0.5) * 2 * w.Drift, w.Kick) * steady
 	kickVel += 3.4 + w.Kick
 end
@@ -557,6 +572,7 @@ end)
 
 local sway, bob, sprinting, breath, focus = Vector2.zero, 0, 0, 0, 0
 local strode, jumpHeight = 0, 0 -- studs since your last step
+local astray = 0 -- how far the laser has left the middle of the screen, 0 to 1
 local showLeft, showRight = 0, 0 -- turning the gun over to look at it
 local lastLook = CFrame.identity
 local sent, sentAt = 0, 0
@@ -663,7 +679,7 @@ local function update(dt: number)
 	breath += dt
 	-- the sights trace a small slow loop, no bigger on the screen through a scope than without one
 	local press = World.Pressed
-	local roam = Config.Aim.Breath * math.sqrt(zoom) * (1 + (1 - Gun.Stamina) * 1.5 + press * 2) * aim * (1 - focus * (1 - press * 0.5)) * kind.Steady ^ 2
+	local roam = Config.Aim.Breath * math.sqrt(zoom) * (1 + (1 - Gun.Stamina) * 1.5 + press * 2) * aim * (1 - focus * (1 - press * 0.5)) * kind.Steady ^ 2 * w.Breath * rested(w, speed)
 	local drift = Vector2.new(math.sin(breath * 0.9) * 0.9, math.sin(breath * 1.7) * 0.9) * roam * dt
 	local turn = step - back
 	local look = cam.CFrame * CFrame.Angles(rad(turn.Y), rad(-turn.X), 0) * CFrame.Angles(rad(drift.Y), rad(drift.X), 0)
@@ -696,7 +712,8 @@ local function update(dt: number)
 	sway += (Vector2.new(math.clamp(ry / math.max(dt, 0.001), -5, 5), math.clamp(rx / math.max(dt, 0.001), -5, 5)) * 0.018 - sway) * math.min(1, dt * 9)
 	bob += dt * speed * 0.62
 	local swing = math.min(1, speed / 14) * (1 - aim * 0.85)
-	local pistol = Gun.Slots[Gun.Slot].Id == "Pistol"
+	local pistol = w.Class == "Sidearm"
+	local grip = if pistol then "Pistol" elseif w.Parts.Grip == "Vertical" then "Grip" else nil
 
 	local hip = CF(if pistol then 0.34 else 0.46, if pistol then -0.62 else -0.68, if pistol then -1.55 else -1.2) * CFrame.Angles(rad(1.5), rad(3), rad(-2)) * v.Grip:Inverse()
 	local ads = CF(0, 0, if pistol then -1.7 elseif v.Optic then -0.85 else -1.2) * v.Sight:Inverse()
@@ -733,6 +750,9 @@ local function update(dt: number)
 	pose = CF(0, -1.1 * dip, 0) * CFrame.Angles(-0.7 * dip, 0, 0) * pose
 	local gunCf = look * pose
 	v.Gun:PivotTo(gunCf)
+	-- the laser is zeroed to where the rounds go; with the gun out of the shoulder it points where the gun does
+	astray += ((if sprinting > 0.3 or (Gun.Busy and Gun.Busy.Kind ~= "Stance") then 1 else 0) - astray) * math.min(1, dt * 9)
+	Gun.Beam = if v.Laser and rails.Laser then { From = v.Laser.WorldPosition, Dir = look.LookVector:Lerp(gunCf.LookVector, astray).Unit } else nil
 	if v.Mag then
 		v.Mag.CFrame = gunCf * v.MagAt * CF(0, 0, 0) + gunCf:VectorToWorldSpace(V(0, -magOut * 1.5, magOut * 0.5))
 	end
@@ -740,10 +760,43 @@ local function update(dt: number)
 		local right = arm.Sign > 0
 		local shoulder = look:PointToWorldSpace(if pistol then V(arm.Sign * 0.62, -1.6, 0.3) elseif right then V(0.62, -1.05, 0.45) elseif Gun.Busy and Gun.Busy.Kind == "Reload" then V(-0.75, -1.45, 0.5) else V(-0.62, -1.1, 0.25))
 		local hand = gunCf * (if right then v.Hold else leftTo)
-		bendArm(arm, shoulder, hand.Position, gunCf, look, pistol and leftTo == v.Fore)
+		bendArm(arm, shoulder, hand.Position, gunCf, look, if leftTo == v.Fore then grip else nil)
 	end
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)
+
+-- Keys for the laser and the light, but only on a gun that has them.
+function Gun.rails()
+	local w, v = Gun.weapon(), view
+	local both = v ~= nil and v.Laser ~= nil and v.Lamp ~= nil
+	for what, keys in { Laser = { K.K }, Light = { K.L } } :: { [string]: { any } } do
+		ContextActionService:UnbindAction("War" .. what)
+		if v and w and Gun.Alive and not Gun.Flying and w.Parts[what] == what then
+			if what == "Light" or not both then
+				table.insert(keys, K.DPadDown)
+			end
+			ContextActionService:BindActionAtPriority("War" .. what, function(_, state)
+				if state == Enum.UserInputState.Begin then
+					rails[what] = not rails[what]
+					combat:FireServer("Rail", what, rails[what])
+					World.sound("Switch", nil, 1.3)
+					if v.Lamp then
+						v.Lamp.Enabled = rails.Light
+					end
+				end
+				return Enum.ContextActionResult.Sink
+			end, true, 2000, table.unpack(keys))
+			ContextActionService:SetTitle("War" .. what, what)
+			ContextActionService:SetPosition("War" .. what, if what == "Laser" then UDim2.new(1, -290, 1, -210) else UDim2.new(1, -290, 1, -290))
+		end
+	end
+	if v and v.Lamp then
+		v.Lamp.Enabled = rails.Light and not Gun.Flying
+	end
+	if not v or Gun.Flying then
+		Gun.Beam = nil
+	end
+end
 
 -- Into the drone or tank and back out again.
 function Gun.fly(what: string?)
@@ -756,13 +809,14 @@ function Gun.fly(what: string?)
 	UserInputService.MouseDeltaSensitivity = 1
 	if Gun.Alive then
 		bind(what == nil)
+		Gun.rails()
 	end
 end
 
 function Gun.fill()
 	local kit = Config.Fighters[Gun.Fighter]
 	for _, s in Gun.Slots do
-		local w = Config.Weapons[s.Id]
+		local w = Rules.weapon(Config, s.Code)
 		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
 	end
 	local gadget = Config.Gadgets[Gun.Kit]
@@ -776,6 +830,7 @@ local function stop()
 	UserInputService.MouseDeltaSensitivity = 1
 	bind(false)
 	dropView()
+	Gun.rails()
 end
 
 local function start(model: Model)
@@ -787,7 +842,12 @@ local function start(model: Model)
 	end
 	character, humanoid = model, h
 	Gun.Fighter, Gun.Kit = (model:GetAttribute("Fighter") :: string?) or "Rifle", (model:GetAttribute("Kit") :: string?) or "Drone"
-	Gun.Slots = { { Id = (model:GetAttribute("Main") :: string?) or Gun.Fighter, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } }
+	Gun.Slots = {}
+	for i, name in { "Main", "Side" } do
+		local code = (model:GetAttribute(name) :: string?) or (if i == 1 then Gun.Fighter else "Pistol")
+		Gun.Slots[i] = { Id = Rules.weapon(Config, code).Id, Code = code, Mag = 0, Spare = 0 }
+	end
+	rails.Laser, rails.Light = true, false
 	Gun.fill()
 	Gun.Slot, Gun.Stamina, Gun.Flying, Gun.Quiet = 1, 1, nil, true
 	push, debt, kick, kickVel = Vector2.zero, Vector2.zero, 0, 0
@@ -813,6 +873,11 @@ local function start(model: Model)
 	local function track(p: Instance)
 		if p:IsA("BasePart") then
 			table.insert(own, p)
+		elseif p:IsA("SpotLight") then -- the gun in your view has a lamp of its own
+			p.Enabled = false
+			p:GetPropertyChangedSignal("Enabled"):Connect(function()
+				p.Enabled = false
+			end)
 		end
 	end
 	for _, p in model:GetDescendants() do

@@ -214,16 +214,26 @@ function actions.Primary(_, d, id)
 		d.Primary = id
 	end
 end
--- One change to the chosen fighter's kit: { Gun = id } or { Gadget = id } or { Vest = id }.
+-- One change to the chosen fighter's kit: { Gun = id }, { Side = id }, { Gadget = id }, { Vest = id }, or a part for
+-- one of his guns: { Fit = { Gun = id, Slot = "Muzzle", Part = "Brake" } }. Part "Bare" takes everything off again.
 function actions.Setup(_, d, change)
 	if type(change) ~= "table" then
 		return
 	end
 	local want: any = table.clone(Progress.setup(d))
-	for _, part in { "Gun", "Gadget", "Vest" } do
+	for _, part in { "Gun", "Side", "Gadget", "Vest" } do
 		if type(change[part]) == "string" then
 			want[part] = change[part]
 		end
+	end
+	local fit = change.Fit
+	if type(fit) == "table" and type(fit.Gun) == "string" and Config.Fit[fit.Gun] then
+		local build = if fit.Part ~= "Bare" and want.Builds[fit.Gun] then table.clone(want.Builds[fit.Gun]) else {}
+		if type(fit.Slot) == "string" and Config.SlotNames[fit.Slot] and type(fit.Part) == "string" then
+			build[fit.Slot] = fit.Part
+		end
+		want.Builds = table.clone(want.Builds)
+		want.Builds[fit.Gun] = build
 	end
 	d.Setups[d.Primary] = Rules.setup(Config, d.Primary, want, Rules.level(d.Xp), Models.hasGun)
 end

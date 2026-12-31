@@ -11,7 +11,7 @@ local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 
 type Unit = Soldiers.Unit
-type Round = { Weapon: string, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean } }
+type Round = { Weapon: string, Gun: any, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean } }
 
 local Combat = {
 	Live = false,
@@ -108,6 +108,14 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 	Combat.onDeath(target, by)
 end
 
+-- A body that fell out of the world: without this its owner would stay "alive" with nothing to move.
+local function lost(unit: Unit)
+	unit.Stats.Deaths += 1
+	Soldiers.fall(unit, Vector3.zero)
+	Net.Fx:FireAllClients("Kill", { Who = unit.Name, Team = unit.Team, Weapon = "", Head = false, Metres = 0 })
+	Combat.onDeath(unit, nil)
+end
+
 -- Hit multiplier, vest included.
 local function soft(target: Unit, zone: string): number
 	return Config.Body[zone] * (if zone == "Torso" then Config.Vests[target.Setup.Vest].Torso else 1)
@@ -121,15 +129,15 @@ local function press(unit: Unit, add: number)
 	unit.Pressed, unit.PressedAt = Rules.pressure(unit.Pressed, os.clock() - unit.PressedAt, Config.Press.Fade, add), os.clock()
 end
 -- A round on its way past enemy bots. Players feel it on their own machine (client World).
-local function passes(by: Unit, id: string, origin: Vector3, dir: Vector3, reach: number)
-	by.Loud = os.clock()
+local function passes(by: Unit, w: any, origin: Vector3, dir: Vector3, reach: number)
+	by.Loud, by.Heard = os.clock(), w.Loud or 1
 	for _, u in Soldiers.Units do
 		if not u.Player and u.Alive and u.Team ~= by.Team then
 			local to = u.Head.Position - origin
 			local along = to:Dot(dir)
 			local miss = (to - dir * along).Magnitude
 			if along > 0 and along < reach + Config.Press.Near and miss < Config.Press.Near then
-				press(u, (Config.Press.Add + Config.Weapons[id].Damage / 400) * (1 - miss / Config.Press.Near))
+				press(u, (Config.Press.Add + w.Damage / 400) * (1 - miss / Config.Press.Near))
 			end
 		end
 	end
@@ -137,7 +145,7 @@ end
 
 function Combat.reload(unit: Unit)
 	local slot = unit.Slots[unit.Slot]
-	local w = Config.Weapons[slot.Id]
+	local w = Rules.weapon(Config, slot.Code)
 	if slot.Mag >= w.Mag or slot.Spare <= 0 or os.clock() < unit.BusyUntil then
 		return
 	end
@@ -264,7 +272,7 @@ function Combat.botRound(unit: Unit, id: string, origin: Vector3, dir: Vector3)
 			Combat.onBullet(hit.Instance, unit, Rules.damage(w, hit.Distance, 1))
 		end
 	end
-	passes(unit, id, origin, dirs[1], reach)
+	passes(unit, w, origin, dirs[1], reach)
 	Net.Shot:FireAllClients(unit.Model, id, origin, dirs)
 end
 
@@ -275,7 +283,7 @@ local requests = Combat.requests
 
 function requests.Fire(unit, player, shotId, origin, dirs)
 	local slot = unit.Slots[unit.Slot]
-	local w = Config.Weapons[slot.Id]
+	local w = Rules.weapon(Config, slot.Code)
 	if type(shotId) ~= "number" or shotId ~= shotId or not Rules.finite(origin) or type(dirs) ~= "table" or #dirs ~= w.Pellets then
 		return
 	end
@@ -301,11 +309,11 @@ function requests.Fire(unit, player, shotId, origin, dirs)
 	end
 	slot.Mag -= 1
 	unit.SafeUntil = 0 -- shooting ends spawn protection
-	Combat.track(unit, player, slot.Id, shotId, origin, clean, unit.Model)
+	Combat.track(unit, player, slot.Id, w, shotId, origin, clean, unit.Model)
 end
 
 -- Remember a player's round so the hit his machine reports can be checked, and show it to the others.
-function Combat.track(unit: Unit, player: Player, id: string, shotId: number, origin: Vector3, dirs: { Vector3 }, from: Model)
+function Combat.track(unit: Unit, player: Player, id: string, w: any, shotId: number, origin: Vector3, dirs: { Vector3 }, from: Model)
 	local now = os.clock()
 	local mine = rounds[unit] or {}
 	rounds[unit] = mine
@@ -314,9 +322,9 @@ function Combat.track(unit: Unit, player: Player, id: string, shotId: number, or
 			(mine :: any)[n] = nil
 		end
 	end
-	mine[shotId] = { Weapon = id, At = now, Origin = origin, Dirs = dirs, Used = {} }
-	local first = workspace:Raycast(origin, dirs[1] * Config.Weapons[id].MaxRange, cover)
-	passes(unit, id, origin, dirs[1], if first then first.Distance else Config.Weapons[id].MaxRange)
+	mine[shotId] = { Weapon = id, Gun = w, At = now, Origin = origin, Dirs = dirs, Used = {} }
+	local first = workspace:Raycast(origin, dirs[1] * w.MaxRange, cover)
+	passes(unit, w, origin, dirs[1], if first then first.Distance else w.MaxRange)
 	Net.others(player, Net.Shot, from, id, origin, dirs)
 end
 
@@ -336,7 +344,7 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 		return
 	end
 	round.Used[pellet] = true
-	local w = Config.Weapons[round.Weapon]
+	local w = round.Gun
 	local distance = (at - round.Origin).Magnitude
 	local flew = os.clock() - round.At
 	local path = round.Origin + round.Dirs[pellet] * distance - Vector3.new(0, Rules.drop(distance, w.Velocity, Config.Gravity), 0)
@@ -370,6 +378,13 @@ function requests.Swap(unit, _, index)
 		unit.BusyUntil = os.clock() + 0.35
 		unit.Model:SetAttribute("Reloading", nil)
 		Soldiers.holdGun(unit)
+	end
+end
+
+function requests.Rail(unit, _, what, on) -- the laser or the light on the gun
+	if (what == "Laser" or what == "Light") and type(on) == "boolean" then
+		unit.Model:SetAttribute(what, on)
+		Soldiers.shine(unit)
 	end
 end
 
@@ -449,7 +464,9 @@ task.spawn(function()
 	while true do
 		task.wait(1)
 		for _, unit in Soldiers.Units do
-			if unit.Riding then
+			if unit.Alive and not unit.Root:IsDescendantOf(workspace) then
+				lost(unit)
+			elseif unit.Riding then
 				(seen :: any)[unit] = nil
 			elseif unit.Player and unit.Alive then
 				local p, s = unit.Root.Position, seen[unit]
@@ -466,7 +483,7 @@ task.spawn(function()
 						unit.Model:PivotTo(CFrame.new(s.P) * unit.Root.CFrame.Rotation)
 						task.delay(2, function()
 							unit.Root.Anchored = false
-							if unit.Alive and not unit.Riding and unit.Player and unit.Player.Parent and unit.Model.Parent then
+							if unit.Alive and not unit.Riding and unit.Player and unit.Player.Parent and unit.Root:IsDescendantOf(workspace) then
 								unit.Root:SetNetworkOwner(unit.Player)
 							end
 						end)

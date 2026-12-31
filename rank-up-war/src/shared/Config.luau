@@ -29,8 +29,15 @@ export type Weapon = {
 	Sound: string,
 	Pitch: number,
 	Works: string?, -- "BOLT" or "PUMP", where SEMI is not the word
+	-- filled in by Rules.weapon, from the parts fitted to it
+	Id: string,
+	Parts: { [string]: string }, -- slot -> part, what it came with included
+	Loud: number, -- how far it is heard, 1 as usual
+	Flash: number, -- at the muzzle, 1 as usual
+	Breath: number, -- how far the sights wander, 1 as usual
 }
-export type Setup = { Gun: string, Gadget: string, Vest: string }
+-- Builds: gun -> slot -> part, only where it differs from how the gun comes.
+export type Setup = { Gun: string, Side: string, Gadget: string, Vest: string, Builds: { [string]: { [string]: string } } }
 export type Skin = { Name: string, Price: number, Tint: Color3 }
 export type Reward = { Coins: number?, Skin: string? }
 
@@ -178,7 +185,7 @@ Config.Weapons = {
 	Rifle = weapon({ Name = "R4 Carbine", Class = "Rifleman", Level = 1, Damage = 36, MinDamage = 24, Range = 260, MaxRange = 1100, Velocity = 2700, Rpm = 720, Auto = true, Mag = 30, Spare = 5, Reload = 2.6, Pellets = 1, Spread = 3.4, AimSpread = 0.06, Kick = 0.85, Drift = 0.3, AimFov = 48, AimTime = 0.24, Weight = 1, Length = 3.1, Sound = "Rifle", Pitch = 1 }),
 	Smg = weapon({ Name = "V9 Submachine Gun", Class = "Medic", Level = 1, Damage = 27, MinDamage = 14, Range = 110, MaxRange = 500, Velocity = 1300, Rpm = 850, Auto = true, Mag = 30, Spare = 5, Reload = 2.2, Pellets = 1, Spread = 2.6, AimSpread = 0.2, Kick = 0.55, Drift = 0.28, AimFov = 54, AimTime = 0.18, Weight = 1.05, Length = 2.3, Sound = "Smg", Pitch = 1 }),
 	Shotgun = weapon({ Name = "S12 Pump", Class = "Breacher", Level = 2, Damage = 17, MinDamage = 4, Range = 40, MaxRange = 190, Velocity = 1350, Rpm = 65, Auto = false, Mag = 7, Spare = 4, Reload = 3.6, Pellets = 9, Spread = 4, AimSpread = 2.6, Kick = 4, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 1, Length = 3.4, Sound = "Shotgun", Pitch = 1, Works = "PUMP" }),
-	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 4, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 26, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
+	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 4, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 22, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
 	Lmg = weapon({ Name = "MG-240", Class = "Machine Gunner", Level = 6, Damage = 40, MinDamage = 28, Range = 300, MaxRange = 1200, Velocity = 2800, Rpm = 650, Auto = true, Mag = 100, Spare = 2, Reload = 6.2, Pellets = 1, Spread = 6, AimSpread = 0.14, Kick = 0.95, Drift = 0.5, AimFov = 52, AimTime = 0.42, Weight = 0.82, Length = 4.2, Sound = "Lmg", Pitch = 1 }),
 	Heavy = weapon({ Name = "Truck gun", Class = "Vehicle", Level = 1, Damage = 46, MinDamage = 34, Range = 450, MaxRange = 1500, Velocity = 2900, Rpm = 480, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.8 }),
 	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
@@ -190,7 +197,65 @@ Config.Weapons = {
 	LightLmg = weapon({ Name = "RP-74", Class = "Machine Gunner", Level = 11, Damage = 35, MinDamage = 24, Range = 280, MaxRange = 1100, Velocity = 2750, Rpm = 620, Auto = true, Mag = 60, Spare = 3, Reload = 3.8, Pellets = 1, Spread = 4.6, AimSpread = 0.1, Kick = 0.85, Drift = 0.42, AimFov = 48, AimTime = 0.32, Weight = 0.92, Length = 3.9, Sound = "Lmg", Pitch = 1.12 }),
 	Precision = weapon({ Name = "TR-10 Precision", Class = "Sniper", Level = 13, Damage = 76, MinDamage = 62, Range = 560, MaxRange = 1500, Velocity = 2850, Rpm = 95, Auto = false, Mag = 10, Spare = 4, Reload = 3, Pellets = 1, Spread = 7, AimSpread = 0.01, Kick = 3.4, Drift = 0.7, AimFov = 13, AimTime = 0.38, Weight = 0.94, Length = 3.8, Sound = "Sniper", Pitch = 1.1 }),
 	Pistol = weapon({ Name = "P17 Sidearm", Class = "Sidearm", Level = 1, Damage = 30, MinDamage = 15, Range = 70, MaxRange = 350, Velocity = 1250, Rpm = 380, Auto = false, Mag = 17, Spare = 3, Reload = 1.8, Pellets = 1, Spread = 2.4, AimSpread = 0.3, Kick = 1.5, Drift = 0.4, AimFov = 60, AimTime = 0.15, Weight = 1.05, Length = 0.75, Sound = "Pistol", Pitch = 1 }),
+	Revolver = weapon({ Name = "M44 Revolver", Class = "Sidearm", Level = 6, Damage = 62, MinDamage = 30, Range = 90, MaxRange = 420, Velocity = 1500, Rpm = 140, Auto = false, Mag = 6, Spare = 5, Reload = 3, Pellets = 1, Spread = 3, AimSpread = 0.18, Kick = 4.2, Drift = 0.8, AimFov = 58, AimTime = 0.2, Weight = 1.02, Length = 1.1, Sound = "Pistol", Pitch = 0.72 }),
 } :: { [string]: Weapon }
+Config.SideOrder = { "Pistol", "Revolver" } -- anyone may carry any of these
+
+-- What can be fitted to a gun. The numbers multiply those of the bare gun (Fov replaces its AimFov); every part gives
+-- something and takes something. Loud, Flash, Breath: see Weapon. Steady: recoil and sway once you lie down.
+-- Seen: the enemy can see it, and bots spot you from further away.
+Config.Parts = {
+	Irons = { Slot = "Optic", Name = "Iron sights", Level = 1, AimTime = 0.87, Weight = 1.01, Breath = 1.35, Fov = 54 },
+	RedDot = { Slot = "Optic", Name = "Red dot", Level = 1, Fov = 50 },
+	Holo = { Slot = "Optic", Name = "Holographic", Level = 3, AimTime = 1.08, Weight = 0.99, Drift = 0.82, Fov = 50 },
+	Prism = { Slot = "Optic", Name = "3x prism", Level = 5, AimTime = 1.16, Weight = 0.99, Fov = 28 },
+	Scope = { Slot = "Optic", Name = "4x scope", Level = 8, AimTime = 1.3, Weight = 0.98, Fov = 22 },
+	LongScope = { Slot = "Optic", Name = "8x scope", Level = 8, AimTime = 1.5, Weight = 0.96, Fov = 11 },
+	FlashHider = { Slot = "Muzzle", Name = "Flash hider", Level = 2, AimTime = 1.03, Flash = 0.25 },
+	Compensator = { Slot = "Muzzle", Name = "Compensator", Level = 3, Drift = 0.68, Kick = 0.92, Spread = 1.15, Flash = 1.4 },
+	Brake = { Slot = "Muzzle", Name = "Muzzle brake", Level = 6, Kick = 0.75, AimTime = 1.05, Flash = 1.6, Loud = 1.35 },
+	Suppressor = { Slot = "Muzzle", Name = "Suppressor", Level = 7, Velocity = 0.93, Range = 0.85, AimTime = 1.12, Weight = 0.98, Flash = 0, Loud = 0.3 },
+	Choke = { Slot = "Muzzle", Name = "Full choke", Level = 4, Spread = 0.8, AimSpread = 0.65, Kick = 1.12 },
+	Vertical = { Slot = "Grip", Name = "Vertical grip", Level = 2, Kick = 0.84, AimTime = 1.08 },
+	Angled = { Slot = "Grip", Name = "Angled grip", Level = 4, AimTime = 0.89, Kick = 1.08 },
+	Bipod = { Slot = "Grip", Name = "Bipod", Level = 5, Steady = 0.45, AimTime = 1.1, Weight = 0.97 },
+	Skeleton = { Slot = "Stock", Name = "Skeleton stock", Level = 3, AimTime = 0.86, Weight = 1.03, Kick = 1.2, Breath = 1.2 },
+	Marksman = { Slot = "Stock", Name = "Marksman stock", Level = 6, Kick = 0.86, Breath = 0.65, AimTime = 1.15, Weight = 0.97 },
+	Pad = { Slot = "Stock", Name = "Recoil pad", Level = 2, Kick = 0.88, AimTime = 1.07 },
+	Slim = { Slot = "Guard", Name = "Slim handguard", Level = 5, AimTime = 0.93, AimSpread = 0.6, Kick = 1.1 },
+	Covers = { Slot = "Guard", Name = "Railed handguard", Level = 3, Kick = 0.94, Drift = 0.8, AimTime = 1.06, Weight = 0.98 },
+	Laser = { Slot = "Laser", Name = "Aiming laser", Level = 4, Spread = 0.6, AimTime = 1.04, Seen = true },
+	Light = { Slot = "Light", Name = "Weapon light", Level = 2, Weight = 0.99, AimTime = 1.03, Seen = true },
+	Extended = { Slot = "Mag", Name = "Extended magazine", Level = 5, Mag = 1.5, Spare = 0.6, Reload = 1.2, AimTime = 1.07, Weight = 0.97 },
+	Short = { Slot = "Mag", Name = "Short magazine", Level = 2, Mag = 0.67, Spare = 1.4, Reload = 0.78, AimTime = 0.93 },
+} :: { [string]: { [string]: any } }
+Config.SlotOrder = { "Optic", "Muzzle", "Guard", "Grip", "Laser", "Light", "Mag", "Stock" }
+Config.SlotNames = { Optic = "Optic", Muzzle = "Muzzle", Guard = "Handguard", Grip = "Grip", Laser = "Laser", Light = "Flashlight", Mag = "Magazine", Stock = "Stock" } :: { [string]: string }
+
+-- Which parts each gun takes; the first is what it comes with, "" is nothing there. A slot that is missing here
+-- does not exist on that gun: nobody hangs a handguard on a pistol.
+local MUZZLE, GRIP = { "", "FlashHider", "Compensator", "Brake", "Suppressor" }, { "", "Vertical", "Angled", "Bipod" }
+local STOCK, GUARD = { "", "Skeleton", "Marksman", "Pad" }, { "", "Slim", "Covers" }
+local LASER, LIGHT, MAG = { "", "Laser" }, { "", "Light" }, { "", "Extended", "Short" }
+local DOT, LONG = { "RedDot", "Irons", "Holo", "Prism", "Scope" }, { "LongScope", "Irons", "RedDot", "Holo", "Prism", "Scope" }
+Config.Fit = {
+	Rifle = { Optic = DOT, Muzzle = { "FlashHider", "", "Compensator", "Brake", "Suppressor" }, Guard = GUARD, Grip = GRIP, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = STOCK },
+	Battle = { Optic = DOT, Muzzle = MUZZLE, Guard = { "", "Covers" }, Grip = GRIP, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = STOCK },
+	Smg = { Optic = DOT, Muzzle = MUZZLE, Guard = { "", "Covers" }, Grip = { "Vertical", "", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = STOCK },
+	Compact = { Optic = DOT, Muzzle = { "Compensator", "", "FlashHider", "Brake", "Suppressor" }, Guard = GUARD, Grip = { "", "Vertical", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = { "", "Marksman", "Pad" } },
+	Shotgun = { Optic = { "RedDot", "Irons", "Holo" }, Muzzle = { "", "Choke", "Brake", "Suppressor" }, Laser = LASER, Light = LIGHT, Mag = { "", "Extended" }, Stock = { "", "Pad" } },
+	AutoShotgun = { Optic = { "RedDot", "Irons", "Holo" }, Muzzle = { "", "Choke", "Brake", "Suppressor" }, Guard = { "", "Covers" }, Grip = { "Vertical", "", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = STOCK },
+	Lmg = { Optic = DOT, Muzzle = MUZZLE, Grip = { "Bipod", "", "Vertical" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = { "", "Pad" } },
+	LightLmg = { Optic = DOT, Muzzle = MUZZLE, Guard = { "", "Covers" }, Grip = { "Bipod", "", "Vertical", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = STOCK },
+	Dmr = { Optic = { "Scope", "Irons", "RedDot", "Holo", "Prism", "LongScope" }, Muzzle = MUZZLE, Guard = GUARD, Grip = { "Bipod", "", "Vertical", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = { "", "Pad" } },
+	HeavyDmr = { Optic = { "Scope", "Irons", "RedDot", "Holo", "Prism", "LongScope" }, Muzzle = MUZZLE, Guard = GUARD, Grip = GRIP, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = STOCK },
+	Sniper = { Optic = LONG, Muzzle = MUZZLE, Grip = { "", "Bipod" }, Laser = LASER, Light = LIGHT, Mag = { "", "Extended" }, Stock = { "", "Pad" } },
+	Precision = { Optic = LONG, Muzzle = { "Suppressor", "", "FlashHider", "Compensator", "Brake" }, Guard = { "", "Covers" }, Grip = { "Bipod", "", "Vertical", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = { "", "Skeleton", "Pad" } },
+	Pistol = { Optic = { "Irons", "RedDot" }, Muzzle = { "", "Compensator", "Suppressor" }, Laser = LASER, Light = LIGHT, Mag = { "", "Extended" } },
+	Revolver = { Optic = { "Irons", "RedDot" }, Laser = LASER },
+	Heavy = {},
+} :: { [string]: { [string]: { string } } }
+Config.Lit = 0.85 -- a laser or a light that is on: bots see its owner this far even at night, 1 as by day
 Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
 
 -- Six fighters. Each is built around one weapon, so that weapon's id is also the fighter's id.

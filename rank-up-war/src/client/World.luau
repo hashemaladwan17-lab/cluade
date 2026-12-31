@@ -60,7 +60,8 @@ end
 type Voice = { Sound: Sound, At: Attachment?, Far: EqualizerSoundEffect? }
 local voices: { [string]: () -> Voice } = {}
 
-function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?)
+-- dull: 0 to 1, how much of the crack is gone, as through a suppressor or over a distance
+function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?, dull: number?)
 	local def = Config.Sounds[name]
 	if not def or def.Id == "" then
 		return
@@ -76,12 +77,12 @@ function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?
 			end
 			s.RollOffMode = Enum.RollOffMode.InverseTapered
 			s.RollOffMinDistance, s.RollOffMaxDistance = def.Near or 28, def.Far or 1600
-			if not at then
-				s.Parent = fx
-				return { Sound = s, At = nil, Far = nil }
-			end
 			local eq = Instance.new("EqualizerSoundEffect")
 			eq.Parent = s
+			if not at then
+				s.Parent = fx
+				return { Sound = s, At = nil, Far = eq }
+			end
 			local where = point()
 			s.Parent = where
 			return { Sound = s, At = where, Far = eq }
@@ -93,9 +94,11 @@ function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?
 		local v = take()
 		v.Sound.Volume = def.Volume * (volume or 1)
 		v.Sound.PlaybackSpeed = (pitch or 1) * (0.97 + math.random() * 0.06)
-		if at and v.At and v.Far then
+		if at and v.At then
 			v.At.WorldPosition = at
-			local far = math.clamp((d - 200) / 700, 0, 1) -- distance eats the crack and leaves the thump
+		end
+		if v.Far then
+			local far = math.max(math.clamp((d - 200) / 700, 0, 1), dull or 0) -- distance eats the crack and leaves the thump
 			v.Far.Enabled = far > 0
 			v.Far.HighGain, v.Far.MidGain, v.Far.LowGain = -28 * far, -9 * far, 2 * far
 		end
@@ -174,16 +177,27 @@ local flashes = ring(16, function()
 		Light = glow(at, Color3.fromRGB(255, 190, 120), 16, 3.5),
 	}
 end)
-function World.flash(at: Vector3, dir: Vector3, near: boolean)
-	local f = flashes()
+function World.flash(at: Vector3, dir: Vector3, near: boolean, size: number?) -- size: 1 as usual, 0 through a suppressor
+	local f, k = flashes(), size or 1
 	f.At.WorldCFrame = CFrame.lookAlong(at, dir)
-	f.Fire.Size = grow(if near then 0.35 else 0.9, if near then 0.7 else 1.6)
-	f.Fire:Emit(3)
+	if k > 0 then
+		f.Fire.Size = grow((if near then 0.35 else 0.9) * k, (if near then 0.7 else 1.6) * k)
+		f.Fire:Emit(3)
+	end
 	if (at - World.eye()).Magnitude > 160 then
 		return -- too far off to see smoke or lit walls, and a dozen rifles make a lot of both
 	end
 	f.Smoke:Emit(2)
-	blink(f.Light, 0.05)
+	if k > 0 then
+		f.Light.Brightness = 3.5 * k
+		blink(f.Light, 0.05)
+	end
+end
+
+-- What a shot sounds like: louder with a brake, a dull thud through a suppressor.
+function World.report(w: any, at: Vector3?)
+	local quiet = w.Loud < 0.5
+	World.sound(w.Sound, at, w.Pitch * (if quiet then 1.12 else 1), if quiet then 0.34 else w.Loud ^ 0.5, if quiet then 0.75 else 0)
 end
 
 local WET = Color3.fromRGB(196, 204, 204)
@@ -246,8 +260,7 @@ local stains = ring(8, function()
 end)
 
 -- `visible` is where the eye sees it leave (the muzzle); the round itself leaves from `origin`.
-function World.round(origin: Vector3, dir: Vector3, weaponId: string, shooter: Instance, visible: Vector3, tracer: boolean, mine: ((RaycastResult) -> ())?)
-	local w = Config.Weapons[weaponId]
+function World.round(origin: Vector3, dir: Vector3, w: any, shooter: Instance, visible: Vector3, tracer: boolean, mine: ((RaycastResult) -> ())?)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { shooter, fx, workspace.CurrentCamera :: any }
 	local streak = if tracer then table.remove(streaks) else nil
@@ -398,20 +411,22 @@ end
 -- Another soldier fired.
 local count = 0
 function World.shot(model: Model?, weaponId: string, origin: Vector3, dirs: { Vector3 })
-	local w = Config.Weapons[weaponId]
-	if not w then
+	if not Config.Weapons[weaponId] then
 		return
 	end
+	-- the server says which gun; what is fitted to it is written on the soldier who carries it
+	local code = model and model:GetAttribute("Code")
+	local w = Rules.weapon(Config, if type(code) == "string" and code:match("^%w+") == weaponId then code else weaponId)
 	local gun = model and model:FindFirstChild("Gun")
 	local muzzle = gun and gun:FindFirstChild("Muzzle", true)
 	local from = if muzzle and muzzle:IsA("Attachment") then muzzle.WorldPosition else origin + dirs[1] * 3
-	World.sound(w.Sound, from, w.Pitch)
+	World.report(w, from)
 	if (from - World.eye()).Magnitude < 700 then
-		World.flash(from, dirs[1], false)
+		World.flash(from, dirs[1], false, w.Flash)
 	end
 	count += 1
 	for _, d in dirs do
-		World.round(origin, d, weaponId, model or fx, from, count % 4 == 0, nil)
+		World.round(origin, d, w, model or fx, from, count % 4 == 0, nil)
 	end
 end
 
@@ -651,7 +666,7 @@ RunService.PreSimulation:Connect(function(dt)
 			local reloading = model:GetAttribute("Reloading") ~= nil
 			local neck = body.Legs.Neck
 			-- stand side-on behind a long gun: torso turned right, gun and head turned back to the front
-			local blade = if model:GetAttribute("Weapon") == "Pistol" then 0 else 0.42 * (1 - flat)
+			local blade = if Config.Weapons[(model:GetAttribute("Weapon") or "Rifle") :: string].Class == "Sidearm" then 0 else 0.42 * (1 - flat)
 			if waist then
 				put(body, "Waist", waist, waist.C0:Inverse() * body.Chest * clip(body, "Waist", waist) * A(0, -blade, 0))
 			end

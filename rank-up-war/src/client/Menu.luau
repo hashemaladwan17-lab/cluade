@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.War.Config)
 local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Bench = require(script.Parent.Bench)
 local Chart = require(script.Parent.Chart)
 local Down = require(script.Parent.Down)
 local Gun = require(script.Parent.Gun)
@@ -252,6 +253,11 @@ local function setup(): Config.Setup
 	return Rules.setup(Config, state.Primary, state.Setups and state.Setups[state.Primary], (Rules.level(state.Xp)), Models.hasGun)
 end
 
+local function mainGun(): string -- with what is on it
+	local kit = setup()
+	return (Rules.code(Config, kit.Gun, kit.Builds[kit.Gun], (Rules.level(state.Xp))))
+end
+
 -- One gun with bars, each compared with the gun you carry: green is what you would gain, red what you'd lose.
 local STATS: { { Name: string, Of: (Config.Weapon) -> number } } = {
 	{ Name = "DAMAGE", Of = function(w) return math.min(1, w.Damage * w.Pellets / 110) end },
@@ -261,12 +267,15 @@ local STATS: { { Name: string, Of: (Config.Weapon) -> number } } = {
 	{ Name = "HANDLING", Of = function(w) return math.clamp(1 - (w.AimTime - 0.12) / 0.36, 0.05, 1) end },
 	{ Name = "MOVEMENT", Of = function(w) return math.clamp((w.Weight - 0.7) / 0.36, 0.05, 1) end },
 }
-local function gunCard(parent: Instance, id: string, using: string, level: number)
-	local w, now = Config.Weapons[id], Config.Weapons[using]
+-- `part` is what the gun is to you: "Gun", the main one, or "Side".
+local function gunCard(parent: Instance, part: "Gun" | "Side", id: string, kit: Config.Setup, level: number)
+	local using: string = (kit :: any)[part]
+	local code = Rules.code(Config, id, kit.Builds[id], level)
+	local w, now = Rules.weapon(Config, code), Rules.weapon(Config, (Rules.code(Config, using, kit.Builds[using], level)))
 	local c = card(parent, id == using)
 	put(c, w.Name, 18, 12, 8, { FontFace = Ui.Head })
 	put(c, ("%d rounds, %s"):format(w.Mag, if w.Auto then "automatic" elseif w.Works == "BOLT" then "bolt action" elseif w.Works == "PUMP" then "pump action" else "semi-automatic"), 13, 12, 32, { TextColor3 = C.Sub })
-	Ui.gun(c, id, state.Skin, UDim2.fromOffset(250, 90), UDim2.fromOffset(6, 48))
+	Ui.gun(c, code, state.Skin, UDim2.fromOffset(250, 90), UDim2.fromOffset(6, 48))
 	for i, stat in STATS do
 		local y = 14 + (i - 1) * 22
 		put(c, stat.Name, 11, 270, y - 3, { Size = UDim2.fromOffset(96, 15), TextColor3 = C.Sub })
@@ -278,10 +287,17 @@ local function gunCard(parent: Instance, id: string, using: string, level: numbe
 		end
 	end
 	if id == using then
-		status(c, "Carried", C.Accent)
+		local n = 0
+		for _ in kit.Builds[id] or {} do
+			n += 1
+		end
+		footer(c, "YOU CARRY THIS     ATTACHMENTS" .. (if n > 0 then ", " .. n .. " CHANGED" else ""), true, function()
+			Bench.Side = part == "Side"
+			Menu.go("BENCH")
+		end)
 	elseif level >= w.Level then
 		footer(c, "CARRY", false, function()
-			action:FireServer("Setup", { Gun = id })
+			action:FireServer("Setup", { [part] = id })
 		end)
 	else
 		status(c, "Issued at level " .. w.Level)
@@ -313,7 +329,7 @@ local GADGET_TEXT = {
 local function skinCard(parent: Instance, id: string)
 	local skin = Config.Skins[id]
 	local c = card(parent, state.Skin == id)
-	Ui.gun(c, setup().Gun, id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
+	Ui.gun(c, mainGun(), id, UDim2.new(1, -10, 0, 84), UDim2.fromOffset(5, 4))
 	put(c, skin.Name, 15, 12, 92, { FontFace = Ui.Head })
 	if state.Skin == id then
 		status(c, "In use", C.Accent)
@@ -338,7 +354,12 @@ function pages.LOADOUT()
 	local g = grid(574, 206)
 	for _, id in Config.Fighters[state.Primary].Guns do
 		if id == state.Primary or Models.hasGun(id) then
-			gunCard(g, id, kit.Gun, level)
+			gunCard(g, "Gun", id, kit, level)
+		end
+	end
+	for _, id in Config.SideOrder do
+		if Models.hasGun(id) then
+			gunCard(g, "Side", id, kit, level)
 		end
 	end
 	choices(g, "GADGET, KEY T", "Gadget", Config.GadgetOrder, kit.Gadget, function(id)
@@ -358,6 +379,11 @@ function pages.LOADOUT()
 	end
 end
 
+Bench.Frame.Position, Bench.Frame.Parent = body.Position, page
+function pages.BENCH()
+	Bench.show(setup(), (Rules.level(state.Xp)), state.Skin)
+end
+
 function pages.DEPLOYMENT()
 	for _, child in kitCard:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -368,7 +394,7 @@ function pages.DEPLOYMENT()
 	local gadget = Config.Gadgets[kit.Gadget]
 	put(kitCard, string.upper(Config.Weapons[state.Primary].Class), 20, 12, 8, { FontFace = Ui.Head })
 	put(kitCard, Config.Weapons[kit.Gun].Name, 13, 12, 34, { TextColor3 = C.Sub })
-	Ui.gun(kitCard, kit.Gun, state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
+	Ui.gun(kitCard, mainGun(), state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
 	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags + (gadget.Frags or 0), fighter.Bandages) .. "\n" .. (if gadget.Count > 0 then gadget.Name .. " " .. gadget.Count .. "     " else "") .. Config.Vests[kit.Vest].Name, 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
 	Ui.button(kitCard, "FIGHTER", UDim2.fromOffset(104, 30), false, function()
 		Menu.go("FIGHTERS")
@@ -377,7 +403,7 @@ function pages.DEPLOYMENT()
 		Menu.go("LOADOUT")
 	end).Position = UDim2.fromOffset(124, 180)
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  your fighter's gadget    V  mark a spot\nM  map    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark a spot    M  map\nK  laser    L  light    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	local change = Ui.button(kitCard, "CHANGE ARMY", UDim2.fromOffset(216, 26), false, function()
 		Menu.go("ENLIST")
@@ -618,16 +644,18 @@ render = function()
 	order, cardN = 0, 0
 	for name, b in tabs do
 		local line = b:FindFirstChild("Line") :: Frame
-		line.Visible, line.BackgroundColor3 = name == tab, Ui.team(World.side())
-		b.TextColor3 = if name == tab then C.Text elseif name == "STORE" or name == "REWARDS" then C.Accent else C.Sub
+		local here = name == tab or name == "LOADOUT" and tab == "BENCH"
+		line.Visible, line.BackgroundColor3 = here, Ui.team(World.side())
+		b.TextColor3 = if here then C.Text elseif name == "STORE" or name == "REWARDS" then C.Accent else C.Sub
 		b.Text = if name == "REWARDS" and toCollect() then name .. "  •" else name
 	end
 	local level, into, need = Rules.level(state.Xp)
 	money.Text = Ui.comma(state.Coins) .. " PAY"
 	rank.Text = ("%s     LV %d     %d / %d"):format(me.DisplayName, level, into, need) .. (if state.Saved then "" else "     NOT SAVING")
 	rankFill.Size = UDim2.fromScale(into / need, 1)
-	title.Text = if tab == ENLIST then "CHOOSE YOUR ARMY" else tab
-	pane.Visible, body.Visible = tab == "DEPLOYMENT", tab ~= "DEPLOYMENT"
+	title.Text = if tab == ENLIST then "CHOOSE YOUR ARMY" elseif tab == "BENCH" then "WEAPON BENCH" else tab
+	pane.Visible, Bench.Frame.Visible = tab == "DEPLOYMENT", tab == "BENCH"
+	body.Visible = not (pane.Visible or Bench.Frame.Visible)
 	where.Visible, whereSub.Visible, whereEdge.Visible = pane.Visible, pane.Visible, pane.Visible
 	pages[tab]()
 	task.defer(function()

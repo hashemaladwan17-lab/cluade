@@ -119,7 +119,7 @@ if RunService:IsClient() then
 	end
 	function told.junk() -- every request there is, with everything that should not be in it
 		local bad: { any } = { false, 0 / 0, math.huge, -1, 1e9, "Red", V(0 / 0, 0, 0), {}, { Part = workspace, At = 3 }, { 1, 2, "x" }, workspace, CFrame.identity }
-		for _, name in { "Deploy", "Enlist", "Squad", "Mark", "Medic", "GiveUp", "Fire", "Hit", "Reload", "Swap", "Frag", "Bandage", "Pose", "Look", "Gadget", "Detonate", "Recall", "TankAim", "TankFire", "TankShot", "TankHit", "TankLeave", "__index", "" } do
+		for _, name in { "Deploy", "Enlist", "Squad", "Mark", "Medic", "GiveUp", "Fire", "Hit", "Reload", "Swap", "Frag", "Bandage", "Pose", "Look", "Rail", "Gadget", "Detonate", "Recall", "TankAim", "TankFire", "TankShot", "TankHit", "TankLeave", "__index", "" } do
 			for i = 1, #bad do
 				combat:FireServer(name, bad[i], bad[(i + 3) % #bad + 1], bad[(i + 7) % #bad + 1])
 				task.wait(0.03)
@@ -434,7 +434,7 @@ task.spawn(function()
 		move(a, p)
 		local r = field(a).Root
 		local at = r.Position
-		ask(a, "jump", V(0, 6, 300))
+		ask(a, "jump", V(0, 6, if at.Z > 0 then -300 else 300)) -- not off the map: there a body is gone before anyone can put it back
 		task.wait(5.5)
 		check("jumping 300 studs away: put back", (r.Position - at).Magnitude < 60, (r.Position - at).Magnitude)
 
@@ -460,6 +460,13 @@ task.spawn(function()
 		ask(a, "junk")
 		check("nonsense in every request: no error on the server", #errors == count, errors[count + 1])
 		check("and the battle goes on", Combat.Live == live)
+
+		local lost = field(a)
+		ask(a, "jump", V(0, -400, 0))
+		wait("whoever falls out of the world to count as fallen", 6, function()
+			return not lost.Alive
+		end)
+		check("they can deploy again", field(a) ~= lost and field(a).Root.Position.Y > -60)
 	end)
 
 	-- one leaves, and the next to join gets the same army as the one who stays

@@ -6,10 +6,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Guns = require(ReplicatedStorage.War.Guns)
 local Models = require(ReplicatedStorage.War.Models)
 local Pose = require(ReplicatedStorage.War.Pose)
+local Rules = require(ReplicatedStorage.War.Rules)
 
-export type Weapon = { Id: string, Mag: number, Spare: number }
+export type Weapon = { Id: string, Code: string, Mag: number, Spare: number } -- Code: with what is fitted, see Rules.weapon
 export type Unit = {
 	Name: string,
 	Team: string,
@@ -28,6 +30,7 @@ export type Unit = {
 	Pressed: number, -- by fire, as of PressedAt; see Rules.pressure
 	PressedAt: number,
 	Loud: number, -- when he last fired
+	Heard: number, -- and how far that carried, 1 as usual
 	Slots: { Weapon },
 	Slot: number,
 	BusyUntil: number,
@@ -135,16 +138,15 @@ function Soldiers.figure(team: string): Model
 	return rig(team, "Rifle"):Clone()
 end
 
-local function holdGun(unit: Unit)
+function Soldiers.holdGun(unit: Unit)
 	local old = unit.Model:FindFirstChild("Gun")
 	if old then
 		old:Destroy()
 	end
-	local id = unit.Slots[unit.Slot].Id
-	unit.Model:SetAttribute("Weapon", id)
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local guns = assets and assets:FindFirstChild("Guns")
-	local source = guns and guns:FindFirstChild(id) :: Model?
+	local slot = unit.Slots[unit.Slot]
+	unit.Model:SetAttribute("Weapon", slot.Id)
+	unit.Model:SetAttribute("Code", slot.Code)
+	local source = if unit.Player then Guns.model(slot.Code) else Guns.plain(slot.Id) -- a bot's stays as it came: fewer parts
 	local torso = unit.Model:FindFirstChild("UpperTorso") :: BasePart?
 	if not (source and source.PrimaryPart and torso) then
 		return
@@ -180,17 +182,31 @@ local function holdGun(unit: Unit)
 		end
 	end
 	middle /= math.max(count, 1)
-	mount.C0 = CFrame.new(middle + (if id == "Pistol" then Vector3.new(0, -0.05, -1.2) else Vector3.new(0.3, -0.05, -0.68)))
+	mount.C0 = CFrame.new(middle + (if Config.Weapons[slot.Id].Class == "Sidearm" then Vector3.new(0, -0.05, -1.2) else Vector3.new(0.3, -0.05, -0.68)))
 	mount.C1 = CFrame.new(gripAt) * handle.CFrame:ToObjectSpace(gun:GetPivot()).Rotation
 	mount.Parent = handle
 	gun.Parent = unit.Model
+	Soldiers.shine(unit)
 end
-Soldiers.holdGun = holdGun
+-- Is his laser or his light on? Then others can see where he is.
+local function rail(unit: Unit, what: string): boolean
+	return unit.Model:GetAttribute(what) == true and Rules.weapon(Config, unit.Slots[unit.Slot].Code).Parts[what] == what
+end
+function Soldiers.lit(unit: Unit): boolean
+	return rail(unit, "Laser") or rail(unit, "Light")
+end
+function Soldiers.shine(unit: Unit)
+	local gun = unit.Model:FindFirstChild("Gun")
+	local lamp = gun and gun:FindFirstChild("Lamp", true) :: Light?
+	if lamp then
+		lamp.Enabled = unit.Model:GetAttribute("Light") == true
+	end
+end
 
 -- A full load of everything this fighter carries.
 function Soldiers.fill(unit: Unit)
 	for _, s in unit.Slots do
-		local w = Config.Weapons[s.Id]
+		local w = Rules.weapon(Config, s.Code)
 		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
 	end
 	local kit = Config.Fighters[unit.Fighter]
@@ -309,7 +325,10 @@ end
 -- `body` is the last life of the same bot. Its body is used again when it can be: building a new one for every
 -- life is what made the game stutter.
 function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?, body: Unit?): Unit
-	local kit: Config.Setup = setup or { Gun = fighter, Gadget = Config.Fighters[fighter].Gadget, Vest = "Standard" }
+	local kit: Config.Setup = setup or { Gun = fighter, Side = "Pistol", Gadget = Config.Fighters[fighter].Gadget, Vest = "Standard", Builds = {} }
+	local function slot(id: string): Weapon
+		return { Id = id, Code = Rules.code(Config, id, kit.Builds[id], math.huge), Mag = 0, Spare = 0 } -- levels were checked when it was saved
+	end
 	local again = body ~= nil and not player and body.Fighter == fighter and whole(body)
 	local model = if again and body then body.Model else rig(team, fighter):Clone()
 	model.Name = name
@@ -342,7 +361,8 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Pressed = 0,
 		PressedAt = 0,
 		Loud = 0,
-		Slots = { { Id = kit.Gun, Mag = 0, Spare = 0 }, { Id = "Pistol", Mag = 0, Spare = 0 } },
+		Heard = 1,
+		Slots = { slot(kit.Gun), slot(kit.Side) },
 		Slot = 1,
 		BusyUntil = 0,
 		Frags = 0,
@@ -357,14 +377,17 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 	model:SetAttribute("SafeUntil", workspace:GetServerTimeNow() + Config.Match.SpawnProtection)
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Fighter", fighter)
-	model:SetAttribute("Main", kit.Gun)
+	model:SetAttribute("Main", unit.Slots[1].Code)
+	model:SetAttribute("Side", unit.Slots[2].Code)
+	model:SetAttribute("Laser", true) -- on, where there is one
+	model:SetAttribute("Light", false)
 	model:SetAttribute("Kit", kit.Gadget)
 	model:SetAttribute("Vest", kit.Vest)
 	model:SetAttribute("Squad", squad)
 	model:SetAttribute("Bot", player == nil)
 	Soldiers.Units[model] = unit
 	if not again then
-		holdGun(unit)
+		Soldiers.holdGun(unit)
 	end
 	if player then
 		player.Character = model
@@ -410,7 +433,9 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 		end
 	end
 	unit.Root.Anchored = false -- a cheater held in place can still be shot
-	unit.Root:SetNetworkOwner(nil)
+	if unit.Root:IsDescendantOf(workspace) then -- not when he fell out of the world
+		unit.Root:SetNetworkOwner(nil)
+	end
 	if not unit.Player then -- a humanoid that has died stays dead, so a bot's never gets to notice
 		unit.Humanoid.EvaluateStateMachine = false
 	end

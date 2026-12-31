@@ -4,7 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.War.Config)
-local Sights = require(script.Parent.Sights)
+local Guns = require(ReplicatedStorage.War.Guns)
 local rgb = Color3.fromRGB
 
 local Ui = {}
@@ -135,9 +135,9 @@ function Ui.paint(sign: Sign, owner: any, hot: boolean?)
 	sign.Back.BackgroundColor3 = if held and not blink then Ui.team(owner) else Ui.C.Ink
 end
 
--- A gun seen from its left side.
-function Ui.gun(parent: Instance, weaponId: string, skinId: string, size: UDim2, pos: UDim2): ViewportFrame?
-	local source = Sights.gun(weaponId)
+-- A gun with what is fitted to it (see Rules.code), seen from its left side.
+function Ui.gun(parent: Instance, code: string, skinId: string, size: UDim2, pos: UDim2): ViewportFrame?
+	local source = Guns.model(code)
 	if not source then
 		return nil
 	end

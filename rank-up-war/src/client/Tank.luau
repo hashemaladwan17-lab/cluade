@@ -102,7 +102,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		World.sound(w.Sound, nil, w.Pitch)
 		World.flash(at.Position, dir, true)
 		World.Shake = math.max(World.Shake, 0.12)
-		World.round(at.Position, dir, "Heavy", model, at.Position, id % 3 == 0, function(hit)
+		World.round(at.Position, dir, w, model, at.Position, id % 3 == 0, function(hit)
 			local m = hit.Instance:FindFirstAncestorOfClass("Model")
 			while m and m:GetAttribute("Team") == nil do
 				m = m:FindFirstAncestorOfClass("Model")

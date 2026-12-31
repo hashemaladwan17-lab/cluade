@@ -40,26 +40,55 @@ end
 local pain = 0
 
 local scope = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = field2d })
+local lines: { [string]: { Frame } } = { Scope = {}, Prism = {} } -- what is drawn on the glass of each
+local function hair(kind: string, props: { [string]: any }): Frame
+	props.AnchorPoint, props.BackgroundColor3 = V2(0.5, 0.5), props.BackgroundColor3 or Color3.new()
+	local f = Ui.new("Frame", props)
+	table.insert(lines[kind], f)
+	return f
+end
 local glass = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.92, 0.92), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1, Parent = scope }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.new("UIStroke", { Color = Color3.new(), Thickness = 1400 }) })
 for _, l in { { 0.5, 0.25 }, { 0.5, 0.75 }, { 0.25, 0.5 }, { 0.75, 0.5 } } do
 	local tall = l[1] == 0.5
-	Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(l[1], l[2]), Size = if tall then UDim2.new(0, 1, 0.49, 0) else UDim2.new(0.49, 0, 0, 1), BackgroundColor3 = Color3.new(), Parent = glass })
+	hair("Scope", { Position = UDim2.fromScale(l[1], l[2]), Size = if tall then UDim2.new(0, 1, 0.49, 0) else UDim2.new(0.49, 0, 0, 1), Parent = glass })
 end
 for i = 1, 4 do -- holdover marks
-	Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5 + i * 0.05), Size = UDim2.fromOffset(16 - i * 2, 1), BackgroundColor3 = Color3.new(), Parent = glass })
+	hair("Scope", { Position = UDim2.fromScale(0.5, 0.5 + i * 0.05), Size = UDim2.fromOffset(16 - i * 2, 1), Parent = glass })
+	hair("Prism", { Position = UDim2.fromScale(0.5, 0.52 + i * 0.03), Size = UDim2.fromOffset(20 - i * 3, 2), Parent = glass })
 end
+for _, x in { -1, 1 } do -- the prism has a red arrow whose tip is the point of aim, and is open to the sides
+	hair("Prism", { Position = UDim2.new(0.5, x * 5, 0.5, 6), Size = UDim2.fromOffset(15, 3), Rotation = x * 52, BackgroundColor3 = Color3.fromRGB(255, 52, 36), Parent = glass })
+	hair("Prism", { Position = UDim2.fromScale(0.5 + x * 0.29, 0.5), Size = UDim2.new(0.34, 0, 0, 2), Parent = glass })
+end
+hair("Prism", { Position = UDim2.fromScale(0.5, 0.79), Size = UDim2.new(0, 2, 0.32, 0), Parent = glass })
 for _, l in { { 0.5, 0.11 }, { 0.5, 0.89 }, { 0.11, 0.5 }, { 0.89, 0.5 } } do -- thick posts lead the eye in
 	local tall = l[1] == 0.5
-	Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(l[1], l[2]), Size = if tall then UDim2.new(0, 5, 0.22, 0) else UDim2.new(0.22, 0, 0, 5), BackgroundColor3 = Color3.new(), Parent = glass })
+	hair("Scope", { Position = UDim2.fromScale(l[1], l[2]), Size = if tall then UDim2.new(0, 5, 0.22, 0) else UDim2.new(0.22, 0, 0, 5), Parent = glass })
 end
 -- A lit dot marks where the round goes: alone in a scope, inside a ring in a red-dot sight.
 local RED = Color3.fromRGB(255, 52, 36)
 local function lit(parent: Instance): Frame
 	return Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = RED, BorderSizePixel = 0, Parent = parent }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
 end
-lit(glass)
+table.insert(lines.Scope, lit(glass))
 local reticle = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.03, 0.03), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1, Visible = false, Parent = field2d }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.new("UIStroke", { Color = RED, Thickness = 1.5, Transparency = 0.25 }) })
 lit(reticle)
+local wideRing = reticle:FindFirstChildOfClass("UIStroke") :: UIStroke
+local drawn = ""
+local function lookThrough(optic: string) -- the glass you are looking through
+	if drawn == optic then
+		return
+	end
+	drawn = optic
+	for kind, list in lines do
+		for _, f in list do
+			f.Visible = (kind == "Prism") == (optic == "Prism")
+		end
+	end
+	-- a holographic sight has a wide ring round its dot, a red dot a small one
+	reticle.Size = UDim2.fromScale(if optic == "Holo" then 0.085 else 0.03, if optic == "Holo" then 0.085 else 0.03)
+	wideRing.Thickness = if optic == "Holo" then 2.5 else 1.5
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Top: the hour, how much of the valley each army holds, the sectors, a compass, and what is happening to the ground you stand on
@@ -343,12 +372,12 @@ local function carry()
 		row.Count.Text = if count then tostring(count) else ""
 		if slot then
 			local skin = (me:GetAttribute("Skin") :: string?) or "Standard"
-			if row.Shown ~= slot.Id .. skin then
+			if row.Shown ~= slot.Code .. skin then
 				if row.Gun then
 					row.Gun:Destroy()
 				end
-				row.Shown = slot.Id .. skin
-				row.Gun = Ui.gun(row.Frame, slot.Id, skin, UDim2.new(1, -10, 1, -22), UDim2.fromOffset(5, 8))
+				row.Shown = slot.Code .. skin
+				row.Gun = Ui.gun(row.Frame, slot.Code, skin, UDim2.new(1, -10, 1, -22), UDim2.fromOffset(5, 8))
 			end
 			if row.Gun then
 				row.Gun.Visible = held
@@ -375,6 +404,9 @@ RunService.RenderStepped:Connect(function(dt)
 		w.BackgroundTransparency = 1 - math.clamp((1 - health) * 0.6 + pain * 0.45 + World.Pressed * 0.3, 0, 0.9)
 	end
 	scope.Visible, reticle.Visible = Gun.Scoped, Gun.Dot
+	if Gun.Scoped or Gun.Dot then
+		lookThrough(Gun.weapon().Parts.Optic)
+	end
 	tick.Visible = os.clock() < tickUntil
 
 	-- the war

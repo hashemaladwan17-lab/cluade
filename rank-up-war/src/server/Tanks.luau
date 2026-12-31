@@ -669,7 +669,7 @@ function Combat.requests.TankShot(unit, player, shotId, origin, dir)
 	if (origin - at.Position).Magnitude > 16 or math.abs(dir.Magnitude - 1) > 0.01 or dir:Dot(at.LookVector) < 0.85 or not load(tank) then
 		return
 	end
-	Combat.track(unit, player, "Heavy", shotId, origin, { dir }, tank.Model)
+	Combat.track(unit, player, "Heavy", Config.Weapons.Heavy, shotId, origin, { dir }, tank.Model)
 end
 function Combat.requests.TankLeave(unit)
 	local tank, role = mine(unit)

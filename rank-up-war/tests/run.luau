@@ -188,6 +188,51 @@ eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 9, function() return false e
 eq(Rules.setup(Config, "Rifle", { Gun = "Sniper", Gadget = 5, Vest = "Gold" }, 99, yes).Gun, "Rifle", "not another fighter's gun")
 eq(Rules.setup(Config, "Smg", "junk", 1, yes).Vest, "Standard", "junk falls back")
 
+-- what can be fitted to the guns
+eq(Rules.code(Config, "Rifle", nil, 1), "Rifle", "a gun as it is issued")
+eq(Rules.code(Config, "Rifle", { Muzzle = "Suppressor", Optic = "Prism", Grip = "" }, 99), "Rifle:Optic=Prism;Muzzle=Suppressor", "in the order of the slots, without what is there anyway")
+eq(Rules.code(Config, "Rifle", { Muzzle = "Suppressor", Optic = "Irons" }, 6), "Rifle:Optic=Irons", "no part before its level")
+eq(Rules.code(Config, "Rifle", { Muzzle = "Choke", Optic = 5, Grip = { "Bipod" }, Stock = "Laser", Barrel = "Brake", [1] = "Brake" }, 99), "Rifle", "junk and parts of other guns are left out")
+eq(Rules.code(Config, "Pistol", { Stock = "Pad", Muzzle = "Suppressor" }, 99), "Pistol:Muzzle=Suppressor", "no stock on a pistol")
+eq(Rules.weapon(Config, "Rifle").Kick, rifle.Kick, "as issued it shoots as listed")
+eq(Rules.weapon(Config, "Rifle").AimFov, rifle.AimFov, "and looks as listed")
+local quiet = Rules.weapon(Config, "Rifle:Optic=Prism;Muzzle=Suppressor")
+ok(quiet.Loud < 0.5 and quiet.Flash == 0 and quiet.Velocity < rifle.Velocity and quiet.AimFov == Config.Parts.Prism.Fov and quiet.Id == "Rifle" and quiet.Parts.Grip == "", "suppressed rifle with a prism")
+eq(Rules.weapon(Config, "Rifle:Mag=Extended").Mag, 45, "extended magazine")
+local LESS = { "AimTime", "Kick", "Drift", "Spread", "AimSpread", "Reload", "Loud", "Flash", "Breath" } -- less is better
+local MORE = { "Weight", "Velocity", "Range", "Mag", "Spare" }
+local function better(a, b): boolean -- than b in anything at all
+	if a.AimFov ~= b.AimFov then return true end -- near or far: a choice, not a gain
+	for _, k in LESS do if a[k] < b[k] - 1e-6 then return true end end
+	for _, k in MORE do if a[k] > b[k] + 1e-6 then return true end end
+	return false
+end
+for id, fit in Config.Fit do
+	ok(Config.Weapons[id], id .. " is a gun")
+	for slot, list in fit do
+		ok(table.find(Config.SlotOrder, slot) and Config.SlotNames[slot], slot .. " has a name and a place")
+		for _, a in list do
+			ok(a == "" or Config.Parts[a].Slot == slot, `{id}: {a} belongs in {slot}`)
+			local one = Rules.code(Config, id, { [slot] = a }, 99)
+			eq(Rules.weapon(Config, one).Parts[slot], a, `{one} reads back`)
+			ok(Rules.weapon(Config, one).AimTime < 1 and Rules.weapon(Config, one).Kick > 0.3 or id == "Heavy", one .. " can be used")
+			for _, b in list do
+				if a ~= b and a ~= "Light" and a ~= "Bipod" then -- what a light and a bipod do is not in the numbers
+					local other = Rules.weapon(Config, (Rules.code(Config, id, { [slot] = b }, 99)))
+					ok(better(Rules.weapon(Config, one), other) or (Config.Parts[b] or {}).Seen, `{id}: {b} is better than {a} in every way`)
+				end
+			end
+		end
+	end
+end
+for name, part in Config.Parts do
+	ok(part.Level >= 1 and part.Level <= 10 and #part.Name > 2, name .. " is issued at some level")
+end
+local fitted = Rules.setup(Config, "Rifle", { Side = "Revolver", Builds = { Rifle = { Muzzle = "Brake" }, Pistol = { Optic = "RedDot" }, Sniper = { Muzzle = "Brake" }, Battle = "junk" } }, 9, yes)
+ok(fitted.Side == "Revolver" and fitted.Builds.Rifle.Muzzle == "Brake" and fitted.Builds.Pistol.Optic == "RedDot", "sidearm and parts are kept")
+ok(fitted.Builds.Sniper == nil and fitted.Builds.Battle == nil, "but not on guns this fighter cannot carry")
+eq(Rules.setup(Config, "Rifle", { Side = "Sniper" }, 99, yes).Side, "Pistol", "no rifle in the holster")
+
 for day = 20000, 20400 do
 	local a = Rules.dailyPick(Config.Quests, day, 3)
 	ok(#a == 3 and a[1] ~= a[2] and a[2] ~= a[3] and a[1] ~= a[3], "assignments repeat on day " .. day)
@@ -202,7 +247,7 @@ skinOk(Config.VipSkin)
 for id in Config.Skins do ok(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") end
 for _, id in Config.PrimaryOrder do ok(Config.Fighters[id], id .. " has no fighter") end
 for id, w in Config.Weapons do
-	local carried = id == "Pistol" or id == "Heavy"
+	local carried = table.find(Config.SideOrder, id) ~= nil or id == "Heavy"
 	for _, f in Config.Fighters do carried = carried or table.find(f.Guns, id) ~= nil end
 	ok(carried, id .. " is carried by nobody")
 	ok(Config.Sounds[w.Sound], id .. " sound")

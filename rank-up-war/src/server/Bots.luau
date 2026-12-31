@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Pose = require(ReplicatedStorage.War.Pose)
+local Rules = require(ReplicatedStorage.War.Rules)
 local Combat = require(script.Parent.Combat)
 local Posts = require(script.Parent.Posts)
 local Sky = require(script.Parent.Sky)
@@ -44,8 +45,9 @@ local function seeEnemy(unit: Unit): Unit?
 			local d = to.Magnitude
 			-- outside the field of view only close enemies are heard, and one who keeps low and quiet is hard to spot
 			local kind = Pose.Kinds[other.Pose]
-			local quiet = os.clock() - other.Loud > 3
-			if d < bestAt * (if quiet then kind.Seen else 1) and (d < (if quiet then 45 * kind.Quiet else 45) or to.Unit:Dot(facing) > 0.25) then
+			local quiet = os.clock() - other.Loud > 3 or d > SIGHT * other.Heard -- a suppressed shot gives him away only near by
+			local reach = if Soldiers.lit(other) then math.max(bestAt, SIGHT * Config.Lit) else bestAt * (if quiet then kind.Seen else 1)
+			if d < reach and (d < (if quiet then 45 * kind.Quiet else 45 * other.Heard) or to.Unit:Dot(facing) > 0.25) then
 				table.insert(near, { U = other, D = d })
 			end
 		end
@@ -225,7 +227,7 @@ function Bots.run(unit: Unit)
 	-- eyes and trigger
 	while unit.Alive do
 		local slot = unit.Slots[unit.Slot]
-		local w = Config.Weapons[slot.Id]
+		local w = Rules.weapon(Config, slot.Code)
 		if slot.Mag == 0 then
 			slot.Spare = math.max(slot.Spare, w.Mag) -- bots don't run dry
 			Combat.reload(unit)
