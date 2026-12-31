@@ -127,7 +127,7 @@ end
 local War = game:GetService("ServerScriptService"):WaitForChild("War")
 local Combat = require(War:WaitForChild("Combat") :: any) :: any
 local Soldiers = require(War:WaitForChild("Soldiers") :: any) :: any
-local Rules = require(ReplicatedStorage.War:WaitForChild("Rules") :: any) :: any
+local Rules = require((ReplicatedStorage :: any).War:WaitForChild("Rules") :: any) :: any
 Config.Match.TeamSize = 0 -- no bots until the end
 Config.Truck.BotAfter, Config.Tank.BotAfter = 1e9, 1e9
 
