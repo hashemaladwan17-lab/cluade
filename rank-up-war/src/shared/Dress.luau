@@ -129,7 +129,7 @@ function Dress.put(model: Model, team: string, fighter: string, look: Look, vest
 					if skin then
 						skin:Destroy()
 					end
-					p.Color, p.Material = item.Glove, Enum.Material.Fabric
+					p.Color, p.Material = item.Glove, Enum.Material.SmoothPlastic -- as in his own view; Fabric turned light ones dark
 				end
 			end
 		end

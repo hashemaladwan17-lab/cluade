@@ -63,7 +63,11 @@ end
 local War = game:GetService("ServerScriptService"):WaitForChild("War")
 local Combat = require(War:WaitForChild("Combat") :: any) :: any
 local Soldiers = require(War:WaitForChild("Soldiers") :: any) :: any
+local Rules = require((ReplicatedStorage :: any).War:WaitForChild("Rules") :: any) :: any
 Config.Match.TeamSize = 0 -- no bots on foot
+Rules.mayJoin = function(): boolean -- but room for the player
+	return true
+end
 Config.Truck.First, Config.Tank.BotAfter = 1e9, 1e9
 local stops = Config.Tank.BotStop
 Config.Tank.BotStop = 1e9 -- a bot at the wheel stays where it is, until this is put back

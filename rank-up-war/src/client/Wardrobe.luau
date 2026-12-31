@@ -62,8 +62,8 @@ local function point(of: Model, id: string): Vector3
 	local p = of:FindFirstChild(place.On)
 	return if p and p:IsA("BasePart") then p.CFrame * (p.Size / 2 * place.Off) else Vector3.zero
 end
-local function focus(of: Model, id: string): Vector3
-	return if id == "Uniform" then V(0, -0.35, 0) else point(of, id) * V(0.4, 1, 0)
+local function focus(of: Model, id: string): Vector3 -- all of him: he stands on his pivot, a stud into it
+	return if id == "Uniform" then V(0, 1.95, 0) else point(of, id) * V(0.4, 1, 0)
 end
 local function stand(vf: ViewportFrame, team: string, fighter: string, wears: Dress.Look, vest: string): Model?
 	local m = Dress.figure(team, fighter, wears, vest)
