@@ -40,7 +40,7 @@ local function seeEnemy(unit: Unit): Unit?
 	local facing = unit.Root.CFrame.LookVector
 	local near: { { U: Unit, D: number } } = {}
 	for _, other in Soldiers.Units do
-		if other.Alive and other.Team ~= unit.Team and (not other.Riding or other.Riding:GetAttribute("Open")) then
+		if other.Alive and other.Team ~= unit.Team and not Soldiers.inside(other) then
 			local to = other.Head.Position - eye
 			local d = to.Magnitude
 			-- outside the field of view only close enemies are heard, and one who keeps low and quiet is hard to spot
@@ -56,7 +56,7 @@ local function seeEnemy(unit: Unit): Unit?
 		return a.D < b.D
 	end)
 	for i = 1, math.min(4, #near) do
-		if Combat.clear(eye, near[i].U.Head.Position) then
+		if Combat.clear(eye, near[i].U.Head.Position) and not Combat.smoked(eye, near[i].U.Head.Position) then
 			best, bestAt = near[i].U, near[i].D
 			break
 		end

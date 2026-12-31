@@ -19,7 +19,9 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
 - `Props`, `Nature`: any of `Sandbag Barrier Hesco BurntCar Tank Truck Crate Rubble Wire PowerPole Fence Tower`,
   `Pine Tree DeadTree Rock Bush Grass Poppy`. Number the variants (`Pine1`, `Pine2`). Missing ones are built from parts or left out.
 - `Drone`: a quadcopter, nose toward -Z. `Vehicles`: `Tank_A` and `Tank_B`, front toward -Z, parts grouped in child models
-  `Hull Turret Barrel`, attachments `TurretRing BarrelPivot Muzzle`. `Truck_A` and `Truck_B` the same way, the gun
+  `Hull Turret Barrel`, attachments `TurretRing BarrelPivot Muzzle`; the machine gun on the turret in the groups
+  `Roof` (turns) and `RoofGun` (tips), attachments `RoofRing RoofPivot RoofMuzzle`, and `Hatch` at the rim of the
+  commander's hatch. A group that is missing means that gun is not offered. `Truck_A` and `Truck_B` the same way, the gun
   mount as `Turret`, plus attachments `DriverSeat GunSeat` where the two men sit. Without them, plain stand-ins are built.
 
 The maps use `EditableImage`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
@@ -33,23 +35,27 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 ## Where things are
 - `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
 - `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
-  drones, artillery and rockets, `Tanks`, `Bots`, `Soldiers` bodies,
+  drones, artillery and rockets, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
-- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank`, `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
 
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
 R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, V mark, F use, K laser, L light, M map, Tab soldiers.
+In a vehicle: 1 to 3 change places, C other view (the commander opens his hatch), F climb out, R repair, G smoke, V mark
+(an order to the bots of the crew). Driver W A S D; gunner left button main gun, Space machine gun, right button zoom,
+X other shell; commander left button the gun on the roof.
 Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
 
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
 `lune run tests/wear <Assets.rbxmx>`: every fighter dressed in every piece, with the body that gets hit unchanged; lists the equipment models still missing  
 `lune run tests/sights <Assets.rbxmx>`: every part on every gun model builds and none blocks the sights
+`lune run tests/vehicles <Assets.rbxmx>`: every vehicle put together, its seats, guns and views; says which guns are missing  
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war
 
 In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: choosing an army, taking a
-sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames), `tests/rack.luau` (all guns with all parts on a wall, for pictures). Each says at its top how to run it.
+sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/crew.luau` (one player and the tank: every seat, guns, armour, repairs, smoke), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames), `tests/rack.luau` (all guns with all parts on a wall, for pictures). Each says at its top how to run it.
 
 Robux ids in `Config.Passes` and `Config.Products` are 0 until the items exist; players don't see those offers.

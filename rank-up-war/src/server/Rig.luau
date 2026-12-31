@@ -1,0 +1,284 @@
+--!strict
+-- Puts a vehicle together: takes the model from Assets.Vehicles (or a plain stand-in), hangs its turret and guns on
+-- motors, and adds the seats, the prompts to climb in, and what moves it. What it does then is up to Tanks.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.War.Config)
+local Drive = require(ReplicatedStorage.War.Drive)
+
+export type Door = { Prompt: ProximityPrompt, Role: string? } -- no role: whatever is free
+export type Rig = { Model: Model, Body: BasePart, Seats: { [string]: Seat }, Doors: { Door }, Repair: ProximityPrompt, Mounts: { [string]: Drive.Mounting } }
+
+local V, rgb = Vector3.new, Color3.fromRGB
+local Rig = { In = 4.9, Out = 1.5 } -- how far below the rim of his hatch the commander's seat is, down in the tank and looking out
+
+-- A stand-in for a missing model: right size and outline, front toward -Z, standing on y = 0.
+type Group = (Vector3, CFrame, Color3, Enum.PartType?) -> ()
+local function plain(spots: { [string]: Vector3 }, make: ((string) -> Group) -> ()): Model
+	local model = Instance.new("Model")
+	make(function(name)
+		local g = Instance.new("Model")
+		g.Name = name
+		g.Parent = model
+		return function(size: Vector3, at: CFrame, color: Color3, shape: Enum.PartType?)
+			local p = Instance.new("Part")
+			p.Shape = shape or Enum.PartType.Block
+			p.Size, p.CFrame, p.Color, p.Material = size, at, color, Enum.Material.Metal
+			p.Parent = g
+		end
+	end)
+	for name, at in spots do
+		local a = Instance.new("Attachment")
+		a.Name = name
+		local on = model:FindFirstChildWhichIsA("BasePart", true) :: BasePart
+		a.CFrame = CFrame.new(on.CFrame:PointToObjectSpace(at) :: Vector3)
+		a.Parent = on
+	end
+	return model
+end
+local C, TUBE, WEDGE = CFrame.new, Enum.PartType.Cylinder, Enum.PartType.Wedge
+local ACROSS = CFrame.Angles(0, math.pi / 2, 0) -- a tube lies along X; this points it down the barrel
+local function plainTank(cloth: Color3): Model
+	return plain({ TurretRing = V(0, 4.8, 0.5), BarrelPivot = V(0, 6, -5.8), Muzzle = V(0, 6, -21.6), RoofRing = V(1.8, 7.2, 1), RoofPivot = V(1.8, 8.4, -0.4), RoofMuzzle = V(1.8, 8.4, -4.6) }, function(group)
+		local hull, turret, barrel, roof, gun = group("Hull"), group("Turret"), group("Barrel"), group("Roof"), group("RoofGun")
+		local dark = cloth:Lerp(Color3.new(), 0.45)
+		hull(V(8, 2.4, 18), C(0, 3, 1), cloth)
+		hull(V(8, 2.4, 4), C(0, 3, -10), cloth, Enum.PartType.Wedge)
+		hull(V(12, 0.5, 20), C(0, 4.4, 1), cloth)
+		for _, x in { -5, 5 } do
+			hull(V(2, 2.6, 22), C(x, 1.7, 0), dark)
+			hull(V(0.25, 1.9, 19), C(x * 1.22, 3.3, 0.5), cloth)
+			for i = 0, 6 do
+				hull(V(2.2, 2.4, 2.4), C(x, 1.25, -9 + i * 3), rgb(40, 40, 38), Enum.PartType.Cylinder)
+			end
+		end
+		turret(V(8, 2.2, 8.5), C(0, 5.9, 0.5), cloth)
+		turret(V(6.6, 1.9, 3), C(0, 5.8, -4.9), cloth)
+		turret(V(7, 1.6, 2.6), C(0, 6, 5.8), dark)
+		roof(V(0.5, 2.8, 2.8), C(1.8, 7.2, 1) * CFrame.Angles(0, 0, math.pi / 2), dark, TUBE)
+		roof(V(0.3, 1.2, 0.3), C(1.8, 7.8, -0.4), dark)
+		gun(V(0.45, 0.55, 2.2), C(1.8, 8.4, -0.4), rgb(34, 34, 33))
+		gun(V(3.2, 0.2, 0.2), C(1.8, 8.42, -3) * ACROSS, rgb(34, 34, 33), TUBE)
+		barrel(V(1.6, 1.3, 2.2), C(0, 6, -7), dark)
+		barrel(V(15, 0.62, 0.62), C(0, 6, -14) * CFrame.Angles(0, math.pi / 2, 0), dark, Enum.PartType.Cylinder)
+		barrel(V(2, 0.95, 0.95), C(0, 6, -14.5) * CFrame.Angles(0, math.pi / 2, 0), dark, Enum.PartType.Cylinder)
+	end)
+end
+-- An open pickup with a heavy machine gun on its bed.
+local function plainTruck(cloth: Color3): Model
+	return plain({ TurretRing = V(0, 3.9, 3.6), BarrelPivot = V(0, 8.2, 3.2), Muzzle = V(0, 8.2, -2.4), DriverSeat = V(-1.5, 2.9, -1.2), GunSeat = V(0, 5.5, 5.8) }, function(group)
+		local hull, turret, barrel = group("Hull"), group("Turret"), group("Barrel")
+		local dark, black = cloth:Lerp(Color3.new(), 0.45), rgb(34, 34, 33)
+		hull(V(6.4, 0.6, 16.4), C(0, 2.1, 0), dark) -- frame
+		hull(V(6.6, 1.7, 4), C(0, 3.1, -6.1), cloth) -- bonnet
+		hull(V(6.2, 0.5, 1.2), C(0, 4.1, -4.6), cloth, WEDGE)
+		hull(V(6, 1.1, 0.3), C(0, 3.1, -8.2), black) -- grille
+		hull(V(7, 0.6, 0.6), C(0, 2.1, -8.5), dark) -- bumpers
+		hull(V(7, 0.6, 0.5), C(0, 2.1, 8.4), dark)
+		hull(V(6.4, 0.4, 5), C(0, 2.5, -1.6), dark) -- cab floor
+		hull(V(6.4, 0.35, 4), C(0, 7.2, -1.2), cloth) -- roof
+		hull(V(6.4, 2.2, 0.3), C(0, 3.7, 0.9), cloth) -- cab back
+		for _, x in { -3.2, 3.2 } do
+			hull(V(0.25, 1.9, 4.2), C(x, 3.4, -1.4), cloth) -- doors
+			hull(V(0.25, 3, 0.25), C(x * 0.97, 5.7, -3.3) * CFrame.Angles(-0.25, 0, 0), cloth) -- pillars
+			hull(V(0.25, 2.8, 0.3), C(x * 0.97, 5.8, 0.75), cloth)
+			hull(V(0.3, 1.5, 7), C(x, 3.7, 4.7), cloth) -- bed sides
+			hull(V(0.6, 0.5, 0.2), C(x * 0.75, 3.2, -8.3), rgb(226, 220, 196)) -- lamps
+			for _, z in { -5.6, 5.2 } do
+				hull(V(1.2, 2.9, 2.9), C(x * 0.98, 1.45, z), black, TUBE)
+				hull(V(1.25, 1.4, 1.4), C(x * 0.98, 1.45, z), rgb(96, 94, 86), TUBE)
+				hull(V(1.5, 0.3, 3.6), C(x, 3.05, z), dark) -- arches
+			end
+		end
+		hull(V(6.4, 0.3, 7), C(0, 3, 4.7), dark) -- bed
+		hull(V(6.4, 1.5, 0.3), C(0, 3.7, 8.2), cloth) -- tailgate
+		turret(V(4.4, 0.5, 0.5), C(0, 5.7, 3.6) * CFrame.Angles(0, 0, math.pi / 2), dark, TUBE) -- post
+		turret(V(0.4, 2.2, 2.2), C(0, 3.5, 3.6) * CFrame.Angles(0, 0, math.pi / 2), dark, TUBE)
+		turret(V(0.35, 0.35, 2.4), C(0, 5.2, 4.8), dark) -- the gunner's saddle
+		barrel(V(0.6, 0.75, 2.8), C(0, 8.2, 3.2), black)
+		barrel(V(4.2, 0.24, 0.24), C(0, 8.25, -0.2) * ACROSS, black, TUBE)
+		barrel(V(0.6, 0.4, 0.4), C(0, 8.25, -2.1) * ACROSS, black, TUBE)
+		barrel(V(0.9, 0.8, 1.1), C(-0.75, 8.1, 3.2), rgb(82, 86, 58)) -- ammunition
+		for _, x in { -1.05, 1.05 } do -- shield, open in the middle
+			barrel(V(1.3, 1.9, 0.15), C(x, 8.3, 1.7), cloth)
+		end
+	end)
+end
+
+-- The groups in a model that belong to a mount, and the attachments that say where it turns.
+local GROUPS = {
+	Turret = { Yaw = "Turret", Pitch = "Barrel", Ring = "TurretRing", Pivot = "BarrelPivot", Muzzle = "Muzzle" },
+	Roof = { Yaw = "Roof", Pitch = "RoofGun", Ring = "RoofRing", Pivot = "RoofPivot", Muzzle = "RoofMuzzle" },
+}
+local CHEST = 0.4 -- the middle of what collides sits this much above the hull frame
+
+function Rig.build(team: string, kind: string, at: CFrame): Rig
+	local side, t = Config.Teams[team], Config.Vehicles[kind]
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local vehicles = assets and assets:FindFirstChild("Vehicles")
+	local source = vehicles and vehicles:FindFirstChild(kind .. "_" .. side.Gear)
+	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) else plainTank(side.Cloth)
+	model.Name = kind
+	local box, size = model:GetBoundingBox()
+	-- work in a frame that sits on the ground under the hull, facing the way the model faces
+	local hull = model:FindFirstChild("Hull")
+	local mid = (if hull and hull:IsA("Model") then hull:GetBoundingBox() else box).Position -- the barrel must not pull the frame forward
+	local floor = CFrame.new(mid.X, box.Position.Y - size.Y / 2, mid.Z) * (if source then (source :: Model):GetPivot().Rotation else CFrame.identity)
+	local base = floor * CFrame.new(0, t.Ride + CHEST, 0) -- from here on every spot is as seen from the middle of the body
+	local function find(name: string): Vector3?
+		local a = model:FindFirstChild(name, true)
+		return if a and a:IsA("Attachment") then base:PointToObjectSpace((a.Parent :: BasePart).CFrame * a.CFrame.Position) else nil
+	end
+	local function above(x: number, y: number, z: number): Vector3 -- a spot given by its height over the ground
+		return V(x, y - t.Ride - CHEST, z)
+	end
+	local function root(name: string, s: Vector3, offset: Vector3): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size, p.Transparency, p.CanCollide, p.CanQuery, p.CanTouch = s, 1, false, false, false
+		p.CFrame = base * CFrame.new(offset)
+		p.Parent = model
+		return p
+	end
+	local parts: { BasePart } = {}
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			table.insert(parts, p)
+		elseif p:IsA("JointInstance") or p:IsA("Constraint") or p:IsA("WeldConstraint") then
+			p:Destroy()
+		end
+	end
+	local body = root("Body", t.Body, Vector3.zero)
+	body.CollisionGroup = "Tank"
+	body.CanCollide, body.CustomPhysicalProperties = true, PhysicalProperties.new(1.2, 0, 0, 100, 1)
+	model.PrimaryPart = body
+	local function weld(to: BasePart, p: BasePart)
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1, w.Parent = to, p, p
+		p.Massless = true
+	end
+	local function motor(name: string, a: BasePart, b: BasePart)
+		local m = Instance.new("Motor6D")
+		m.Name, m.Part0, m.Part1 = name, a, b
+		m.C0 = a.CFrame:ToObjectSpace(b.CFrame)
+		m.Parent = body
+		b.Massless = true
+	end
+
+	-- the mounts: one carried by another comes after it
+	local mounts: { [string]: Drive.Mounting }, turns: { [string]: Part }, carries: { { Group: Instance, By: Part } } = {}, {}, {}
+	for _, name in { "Turret", "Roof" } do
+		local spec, g = t.Mounts[name], GROUPS[name]
+		local ring, pivot, muzzle, gun = find(g.Ring), find(g.Pivot), find(g.Muzzle), model:FindFirstChild(g.Pitch)
+		if spec and ring and pivot and muzzle and gun then -- a model without that gun is a vehicle without that gun
+			local yaw, pitch = root(name .. "Root", Vector3.one, ring), root(name .. "GunRoot", Vector3.one, pivot)
+			motor(name .. "Yaw", if spec.On then turns[spec.On] else body, yaw)
+			motor(name .. "Pitch", yaw, pitch)
+			turns[name] = yaw
+			local own = model:FindFirstChild(g.Yaw)
+			if own then
+				table.insert(carries, { Group = own, By = yaw })
+			end
+			table.insert(carries, { Group = gun, By = pitch })
+			mounts[name] = { Ring = ring, Pivot = pivot, Reach = (muzzle - pivot).Magnitude, On = if spec.On then mounts[spec.On] else nil }
+			model:SetAttribute(name .. "Ring", ring)
+			model:SetAttribute(name .. "Pivot", pivot)
+			model:SetAttribute(name .. "Reach", (muzzle - pivot).Magnitude)
+			model:SetAttribute(name .. "Yaw", 0)
+			model:SetAttribute(name .. "Pitch", 0)
+			model:SetAttribute(name .. "Belt", Config.Weapons[spec.Gun].Mag)
+		end
+	end
+	for _, p in parts do
+		local to: BasePart = body
+		for _, c in carries do
+			to = if p:IsDescendantOf(c.Group) then c.By else to
+		end
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = false, false, false, true
+		weld(to, p)
+	end
+
+	local seats: { [string]: Seat }, doors: { Door } = {}, {}
+	local function seat(role: string, offset: Vector3, to: BasePart)
+		local s = Instance.new("Seat")
+		s.Name = role
+		s.Size, s.Transparency, s.CanCollide, s.CanTouch, s.CanQuery, s.Massless = V(2, 0.4, 2), 1, false, false, false, true
+		s.CFrame = base * CFrame.new(offset)
+		s.Parent = model
+		local w = Instance.new("Weld") -- not a constraint: the commander's goes up and down
+		w.Name, w.Part0, w.Part1, w.C0 = "Hold", to, s, to.CFrame:ToObjectSpace(s.CFrame)
+		w.Parent = s
+		seats[role] = s
+	end
+	local function prompt(spot: Vector3?, text: string, hold: number, reach: number): ProximityPrompt
+		local p = Instance.new("ProximityPrompt")
+		p.ActionText, p.ObjectText, p.HoldDuration = text, t.Name, hold
+		p.MaxActivationDistance, p.RequiresLineOfSight = reach, false
+		p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.F, Enum.KeyCode.DPadDown
+		p:SetAttribute("Reach", reach) -- each machine hides those of the enemy's vehicles
+		if spot then
+			local a = Instance.new("Attachment")
+			a.CFrame = CFrame.new(spot)
+			a.Parent = body
+			p.Parent = a
+		else
+			p.Parent = body
+		end
+		return p
+	end
+	local turret = turns.Turret or body
+	if t.Tracks then
+		seat("Driver", above(0, 0.4, -3), body)
+		seat("Gunner", above(-1.5, 1.5, 0), turret)
+		local hatch = find("Hatch") or find("RoofRing") or above(1.8, 7, 1)
+		model:SetAttribute("Hatch", hatch)
+		seat("Commander", hatch - V(0, Rig.In, 0), turns.Roof or turret)
+		weld(body, root("Eye", Vector3.one * 0.2, above(0, size.Y + 1.2, 1)))
+		doors[1] = { Prompt = prompt(nil, "Climb in", 0.8, 19), Role = nil }
+	else
+		local wheel, stool = find("DriverSeat") or above(-1.5, 2.9, -1.2), find("GunSeat") or above(0, 5.5, 5.8)
+		seat("Driver", wheel, body)
+		seat("Gunner", stool, turret)
+		weld(body, root("DriverEye", Vector3.one * 0.2, wheel + V(0, 3, -0.7)))
+		weld(turret, root("GunnerEye", Vector3.one * 0.2, V(0, (mounts.Turret :: Drive.Mounting).Pivot.Y + 0.95, stool.Z - 0.9)))
+		doors[1] = { Prompt = prompt(V(wheel.X * 2.4, wheel.Y, wheel.Z), Config.Crew.Driver.Verb, 0.4, 9), Role = "Driver" }
+		doors[2] = { Prompt = prompt(V(0, stool.Y, stool.Z + 3), Config.Crew.Gunner.Verb, 0.4, 9), Role = "Gunner" }
+		model:SetAttribute("Open", true)
+		model:SetAttribute("Team", team) -- bullets count, so clients report them
+	end
+	local repair = prompt(if t.Tracks then V(0, 0, t.Body.Z / 2 + 1) else V(0, 0, -t.Body.Z / 2 - 1), "Repair", Config.Repair.Outside, 8) -- a tank from behind, a truck under the bonnet
+	repair.Name, repair.Enabled = "Repair", false
+
+	local hold = Instance.new("Attachment")
+	hold.Parent = body
+	local move = Instance.new("LinearVelocity")
+	move.Name = "Move"
+	move.Attachment0, move.MaxForce, move.VectorVelocity = hold, body:GetMass() * 500, Vector3.zero
+	move.Parent = body
+	local turn = Instance.new("AlignOrientation")
+	turn.Name = "Turn"
+	turn.Mode, turn.Attachment0 = Enum.OrientationAlignmentMode.OneAttachment, hold
+	turn.MaxTorque, turn.Responsiveness = 1e9, 12
+	turn.Parent = body
+	local engine = Instance.new("Sound")
+	engine.Name = "Motor"
+	engine.SoundId, engine.Volume, engine.Looped = Config.Sounds.TankEngine.Id, Config.Sounds.TankEngine.Volume, true
+	engine.RollOffMinDistance, engine.RollOffMaxDistance = 25, 600
+	engine.Parent = body
+	model:SetAttribute("Kind", kind)
+	model:SetAttribute("Side", team)
+	model:SetAttribute("Health", 1)
+	model:SetAttribute("Smoke", t.Smoke)
+	for part in t.Parts do
+		model:SetAttribute(part, 1)
+	end
+	for shell, n in t.Shells do
+		model:SetAttribute(shell, n)
+	end
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	model:PivotTo(at)
+	body.Anchored = true
+	return { Model = model, Body = body, Seats = seats, Doors = doors, Repair = repair, Mounts = mounts }
+end
+
+return Rig

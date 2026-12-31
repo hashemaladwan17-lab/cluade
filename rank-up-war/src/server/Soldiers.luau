@@ -39,7 +39,8 @@ export type Unit = {
 	Frags: number,
 	Bandages: number,
 	Gadget: number, -- drones or artillery calls left
-	Riding: Model?, -- the tank or truck this soldier is in
+	Riding: Model?, -- the vehicle this soldier is in
+	Out: boolean, -- and looking out of its hatch
 	DownUntil: number, -- fallen, but can still be revived until then
 	Hurt: { [any]: number }, -- damage taken per attacker, for assists
 	Stats: { Kills: number, Deaths: number },
@@ -206,6 +207,10 @@ function Soldiers.shine(unit: Unit)
 end
 
 -- A full load of everything this fighter carries.
+-- Behind armour: he can't be seen or hit until the vehicle is destroyed.
+function Soldiers.inside(unit: Unit): boolean
+	return unit.Riding ~= nil and not unit.Out and not unit.Riding:GetAttribute("Open")
+end
 function Soldiers.fill(unit: Unit)
 	for _, s in unit.Slots do
 		local w = Rules.weapon(Config, s.Code)
@@ -377,6 +382,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Gadget = 0,
 		DownUntil = 0,
 		Riding = nil,
+		Out = false,
 		Hurt = {},
 		Stats = { Kills = 0, Deaths = 0 },
 	}

@@ -56,6 +56,9 @@ end
 function events.Blast(info)
 	World.blast(info.At, info.Size)
 end
+function events.Smoke(info)
+	World.smoke(info.At, info.Radius, info.Lasts)
+end
 function events.Shell(at)
 	World.sound("Shell", at)
 end

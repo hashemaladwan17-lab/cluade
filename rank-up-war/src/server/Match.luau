@@ -212,11 +212,13 @@ local function mark(player: Player, unit: Unit, dir: unknown)
 	end
 	markedAt[player] = os.clock() + Config.Mark.Every
 	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = { unit.Model }
-	local hit = workspace:Raycast(unit.Head.Position, (dir :: Vector3) * Config.Mark.Range, params)
+	params.FilterDescendantsInstances = { unit.Model, unit.Riding :: any }
+	local from = unit.Head.Position + Vector3.new(0, if Soldiers.inside(unit) then 4 else 0, 0) -- through the sights on the roof
+	local hit = workspace:Raycast(from, (dir :: Vector3) * Config.Mark.Range, params)
 	if not hit then
 		return
 	end
+	Tanks.order(unit, hit.Position)
 	local seen = Soldiers.of(hit.Instance)
 	local enemy = seen ~= nil and seen.Alive and seen.Team ~= unit.Team
 	Bots.orders[unit.Team .. unit.Squad] = { At = hit.Position, Until = os.clock() + Config.Mark.Lasts }

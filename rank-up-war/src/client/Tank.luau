@@ -1,8 +1,10 @@
 --!strict
--- In a tank or a gun truck: drive with the movement keys, look where you want the gun, wait for it to get there, fire.
--- Also turns every tank's turret on this machine.
+-- In a vehicle: what each man of the crew sees and does. The driver drives, the gunner turns the turret and fires, the
+-- commander looks round, marks targets and has the gun on the roof. Look where you want the gun and wait for it to get
+-- there. Also turns every turret and gun on this machine.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -11,189 +13,369 @@ local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Gun = require(script.Parent.Gun)
-local Ui = require(script.Parent.Ui)
+local Panel = require(script.Parent.Panel)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
 local combat = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Combat") :: RemoteEvent
 local vehicles = workspace:WaitForChild("Vehicles")
-local V, V2 = Vector3.new, Vector2.new
-
-local driving: Model? = nil -- the one you are in
-local aiming: Model? = nil -- the one whose gun is yours
-local aimYaw, aimPitch = 0, 0
+local V, V2, K = Vector3.new, Vector2.new, Enum.KeyCode
 
 ----------------------------------------------------------------------------------------------------
 -- Turrets
 ----------------------------------------------------------------------------------------------------
-type Turret = { Yaw: number, Pitch: number, Ring: Motor6D, Barrel: Motor6D, Ring0: CFrame, Barrel0: CFrame }
-local turrets: { [Instance]: Turret } = {} -- not weak keys: a dropped entry would be read back mid-turn as the rest pose
+type Seen = { Mounts: { Turning }, Body: BasePart, Wake: (number) -> () }
+type Turning = { Name: string, On: string?, Swing: number, Yaw: number, Pitch: number, Ring: Motor6D, Barrel: Motor6D, Ring0: CFrame, Barrel0: CFrame }
+local turning: { [Instance]: Seen } = {} -- not weak keys: a dropped entry would be read back mid-turn as the rest pose
+local mine: { Model: Instance, Mount: string, Yaw: number, Pitch: number }? = nil -- the gun you aim
+
 vehicles.ChildRemoved:Connect(function(m)
-	turrets[m] = nil
+	turning[m] = nil
 end)
-RunService.PreSimulation:Connect(function(dt)
-	for _, m in vehicles:GetChildren() do
-		local model = m :: Model
-		local t = turrets[model]
-		if not t then
-			local body = model:FindFirstChild("Body")
-			local ring, barrel = body and body:FindFirstChild("TurretMotor"), body and body:FindFirstChild("BarrelMotor")
+-- Nobody climbs into, or repairs, what belongs to the enemy.
+local function doors(model: Instance)
+	for _, p in model:GetDescendants() do
+		if p:IsA("ProximityPrompt") then
+			p.MaxActivationDistance = if model:GetAttribute("Side") == World.side() then (p:GetAttribute("Reach") or 9) :: number else 0
+		end
+	end
+end
+me:GetAttributeChangedSignal("Side"):Connect(function()
+	for _, model in vehicles:GetChildren() do
+		doors(model)
+	end
+end)
+local function find(model: Instance): Seen?
+	local body, spec = model:FindFirstChild("Body") :: BasePart?, Config.Vehicles[(model:GetAttribute("Kind") :: string?) or ""]
+	if not body or not spec then
+		return nil
+	end
+	local list: { Turning } = {}
+	for _, name in { "Turret", "Roof" } do -- what is carried comes after what carries it
+		if model:GetAttribute(name .. "Reach") then
+			local ring, barrel = body:FindFirstChild(name .. "Yaw"), body:FindFirstChild(name .. "Pitch")
 			if not (ring and barrel and ring:IsA("Motor6D") and barrel:IsA("Motor6D")) then
-				continue
+				return nil -- not all of it is here yet
 			end
-			t = { Yaw = 0, Pitch = 0, Ring = ring, Barrel = barrel, Ring0 = ring.C0, Barrel0 = barrel.C0 }
-			turrets[model] = t
+			table.insert(list, { Name = name, On = spec.Mounts[name].On, Swing = spec.Mounts[name].Swing, Yaw = 0, Pitch = 0, Ring = ring, Barrel = barrel, Ring0 = ring.C0, Barrel0 = barrel.C0 })
 		end
-		if model == aiming then
-			t.Yaw, t.Pitch = aimYaw, aimPitch
-		else
-			t.Yaw = Drive.turnTo(t.Yaw, (model:GetAttribute("Yaw") or 0) :: number, Config.Vehicles[(model:GetAttribute("Kind") :: string?) or "Tank"].Swing * 1.5 * dt)
-			t.Pitch = Drive.turnTo(t.Pitch, (model:GetAttribute("Pitch") or 0) :: number, dt)
+	end
+	doors(model)
+	return { Mounts = list, Body = body, Wake = World.wake(body) }
+end
+local function yawOf(model: Instance, name: string?): number -- as this machine shows it now
+	local seen = turning[model]
+	for _, t in if seen then seen.Mounts else {} do
+		if t.Name == name then
+			return t.Yaw
 		end
-		t.Ring.C0 = t.Ring0 * CFrame.Angles(0, t.Yaw, 0)
-		t.Barrel.C0 = t.Barrel0 * CFrame.Angles(t.Pitch, 0, 0)
+	end
+	return 0
+end
+RunService.PreSimulation:Connect(function(dt)
+	for _, model in vehicles:GetChildren() do
+		local seen = turning[model] or find(model)
+		if not seen then
+			continue
+		end
+		turning[model] = seen
+		seen.Wake(seen.Body.AssemblyLinearVelocity.Magnitude)
+		local own, since = mine, workspace:GetServerTimeNow() - ((model:GetAttribute("Fired") or 0) :: number)
+		for _, t in seen.Mounts do
+			if own and own.Model == model and own.Mount == t.Name then
+				t.Yaw, t.Pitch = own.Yaw, own.Pitch
+			else
+				t.Yaw = Drive.turnTo(t.Yaw, (model:GetAttribute(t.Name .. "Yaw") or 0) :: number, t.Swing * 1.5 * dt)
+				t.Pitch = Drive.turnTo(t.Pitch, (model:GetAttribute(t.Name .. "Pitch") or 0) :: number, dt)
+			end
+			t.Ring.C0 = t.Ring0 * CFrame.Angles(0, t.Yaw - (if t.On then yawOf(model, t.On) else 0), 0)
+			t.Barrel.C0 = t.Barrel0 * CFrame.Angles(t.Pitch, 0, 0) * CFrame.new(0, 0, if t.Name == "Turret" and since > 0 and since < 1.2 then 1.3 * math.exp(-since * 4) else 0) -- the barrel comes back when it fires
+		end
 	end
 end)
 
 ----------------------------------------------------------------------------------------------------
--- Sight picture
+-- Your place in one
 ----------------------------------------------------------------------------------------------------
-local gui = Ui.new("ScreenGui", { Name = "WarTank", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
-Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = Ui.C.Text, Parent = gui })
-local ringMark = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, Parent = gui }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(Ui.C.Accent, 1.5) })
-local info = Ui.cluster(gui, V2(0.5, 1), UDim2.new(0.5, 0, 1, -40), V2(700, 48))
-local line = Ui.text(info, "", 20, { TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head })
-local hint = Ui.text(info, "Left mouse  fire      Right mouse  zoom      F  climb out", 14, { Position = UDim2.fromOffset(0, 26), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Ui.C.Sub })
-
+-- How each view looks: the angle it takes in, and what the right mouse button makes of that.
+local VIEWS: { [string]: { Fov: number, Zoom: number? } } = {
+	Chase = { Fov = 74 }, -- from behind the vehicle
+	Slit = { Fov = 66 }, -- through the driver's glass
+	Sight = { Fov = 44, Zoom = 11 }, -- the gunner's, beside the barrel
+	Roof = { Fov = 74, Zoom = 24 }, -- over the turret
+	Scope = { Fov = 60, Zoom = 12 }, -- the commander's, all the way round
+	Hatch = { Fov = 74, Zoom = 38 }, -- his head out of it
+	Cab = { Fov = 74 },
+	Gun = { Fov = 74, Zoom = 24 },
+}
+local BINDS = { "Fire", "MG", "Zoom", "Leave", "Round", "View", "Smoke", "Fix", "Mark", "Seat" }
 local shotId = 1e6 -- well clear of the ids of your own gun
+local swapping = 0 -- until when you may be between two seats
+
 local function drive(model: Model, h: Humanoid, seat: Instance)
-	local truck, steers = model:GetAttribute("Kind") == "Truck", seat.Name ~= "GunSeat"
-	local aims, spec = not truck or not steers, if truck then Config.Truck else Config.Tank
-	local body, eye = model:WaitForChild("Body", 5) :: BasePart?, model:WaitForChild(if not truck then "Eye" elseif steers then "DriverEye" else "GunEye", 5) :: BasePart?
-	local cam = workspace.CurrentCamera
-	if not (body and eye and cam) or driving then
+	local spec, role = Config.Vehicles[(model:GetAttribute("Kind") :: string?) or ""], seat.Name
+	local body, cam = model:WaitForChild("Body", 5) :: BasePart?, workspace.CurrentCamera
+	if not (spec and body and cam and spec.Views[role]) then
+		task.wait(0.2)
 		return
 	end
-	driving, aiming = model, if aims then model else nil
-	aimYaw, aimPitch = (model:GetAttribute("Yaw") or 0) :: number, (model:GetAttribute("Pitch") or 0) :: number
-	local pivot = model:GetAttribute("Aim") :: Vector3
+	local mount: string?, m: Config.Mount?, at: Drive.Mounting? = nil, nil, nil
+	for name, s in spec.Mounts do
+		if s.By == role then
+			at = Drive.mounting(model, name)
+			mount, m = if at then name else nil, if at then s else nil
+		end
+	end
+	local steers, main, tank = role == "Driver", mount == "Turret" and next(spec.Shells) ~= nil, spec.Tracks
+	local views, looking = spec.Views[role], 1
+	local belt = if m then Config.Weapons[m.Gun] else nil -- the machine gun
+	local own = if mount then { Model = model :: Instance, Mount = mount, Yaw = (model:GetAttribute(mount .. "Yaw") or 0) :: number, Pitch = (model:GetAttribute(mount .. "Pitch") or 0) :: number } else nil
+	mine = own
 	local jump = h.JumpHeight
 	h.JumpHeight = 0
-	Gun.fly(if truck then "Truck" else "Tank")
-	hint.Text = (if steers then "W A S D  drive      " else "") .. (if aims then "Left mouse  fire      Right mouse  zoom      " else "") .. "F  climb out"
-	cam.CameraSubject = eye
-	gui.Enabled = true
-	local zoom, sentAt, held, nextAt = false, 0, false, 0
-	local reach = (model:GetAttribute("Reach") or 0) :: number
+	Gun.fly(model:GetAttribute("Kind") :: string)
+	cam.CameraSubject = (model:FindFirstChild(if tank then "Eye" else role .. "Eye") or body) :: any
+
+	local zoom, sentAt, held, nextAt, last = false, 0, false, 0, os.clock()
 	local around = RaycastParams.new()
 	around.CollisionGroup = "Tank" -- what it crushes does not lift it
 	around.FilterDescendantsInstances = { vehicles, workspace:WaitForChild("Soldiers"), workspace:FindFirstChild("Fx") :: any }
 	around.IgnoreWater = true
 	local sight = RaycastParams.new()
 	sight.FilterDescendantsInstances = { model, me.Character :: any, workspace:FindFirstChild("Fx") :: any }
-	-- the truck's gun: your machine flies the round and reports what it hit, as with your own rifle
-	local function shoot(at: CFrame)
-		local w = Config.Weapons.Heavy
+
+	local function num(name: string): number
+		return (model:GetAttribute(name) or 0) :: number
+	end
+	-- The machine gun: your machine flies the round and reports what it hit, as with your own rifle.
+	local function shoot(from: CFrame, w: any)
 		shotId += 1
 		local id = shotId
 		local a, r = math.random() * math.pi * 2, math.rad(w.Spread / 2) * math.random()
-		local dir = (at.Rotation * CFrame.Angles(r * math.sin(a), r * math.cos(a), 0)).LookVector.Unit
-		combat:FireServer("TankShot", id, at.Position, dir)
+		local dir = (from.Rotation * CFrame.Angles(r * math.sin(a), r * math.cos(a), 0)).LookVector.Unit
+		combat:FireServer("TankShot", id, from.Position, dir)
 		World.sound(w.Sound, nil, w.Pitch)
-		World.flash(at.Position, dir, true)
-		World.Shake = math.max(World.Shake, 0.12)
-		World.round(at.Position, dir, w, model, at.Position, id % 3 == 0, function(hit)
-			local m = hit.Instance:FindFirstAncestorOfClass("Model")
-			while m and m:GetAttribute("Team") == nil do
-				m = m:FindFirstAncestorOfClass("Model")
+		World.flash(from.Position, dir, true)
+		World.Shake = math.max(World.Shake, 0.1)
+		World.round(from.Position, dir, w, model, from.Position, id % 3 == 0, function(hit)
+			local who = hit.Instance:FindFirstAncestorOfClass("Model")
+			while who and who:GetAttribute("Team") == nil do
+				who = who:FindFirstAncestorOfClass("Model")
 			end
-			if m and m:GetAttribute("Team") ~= World.side() then
+			if who and who:GetAttribute("Team") ~= World.side() then
 				combat:FireServer("TankHit", id, 1, { Part = hit.Instance, At = hit.Position })
 			end
 		end)
 	end
-	local function bind(name: string, touch: UDim2, fn: (boolean) -> (), ...: any)
+	local function move(to: string?) -- to another seat, if a player isn't in it
+		local is = to and model:GetAttribute(to .. "Is")
+		if to and to ~= role and (is == "" or is == "Bot") and os.clock() > swapping then
+			swapping = os.clock() + 1
+			combat:FireServer("TankSeat", to)
+		end
+	end
+
+	local tips = {}
+	local function bind(name: string, tip: string?, touch: UDim2?, fn: (boolean) -> (), ...: any)
 		ContextActionService:BindActionAtPriority("Tank" .. name, function(_, state)
 			fn(state == Enum.UserInputState.Begin)
 			return Enum.ContextActionResult.Sink
-		end, true, 2100, ...)
-		ContextActionService:SetTitle("Tank" .. name, name)
-		ContextActionService:SetPosition("Tank" .. name, touch)
+		end, touch ~= nil, 2100, ...)
+		if touch then
+			ContextActionService:SetTitle("Tank" .. name, name)
+			ContextActionService:SetPosition("Tank" .. name, touch)
+		end
+		if tip then
+			table.insert(tips, tip)
+		end
 	end
-	bind("Fire", UDim2.new(1, -150, 1, -190), function(down)
-		held = down
-		if down and aims and not truck then
-			combat:FireServer("TankFire", aimYaw, aimPitch)
+	local function press(fn: () -> ()): (boolean) -> ()
+		return function(down)
+			if down then
+				fn()
+			end
 		end
-	end, Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonR2)
-	bind("Zoom", UDim2.new(1, -230, 1, -130), function(down)
-		zoom = down
-	end, Enum.UserInputType.MouseButton2, Enum.KeyCode.ButtonL2)
-	bind("Leave", UDim2.new(1, -80, 1, -250), function(down)
-		if down then
-			combat:FireServer("TankLeave")
+	end
+	if steers then
+		table.insert(tips, "W A S D  drive")
+	end
+	if own then
+		bind("Fire", "Left mouse  fire", UDim2.new(1, -150, 1, -190), function(down)
+			held = down and not main
+			if down and main then
+				combat:FireServer("TankFire", own.Yaw, own.Pitch)
+			end
+		end, Enum.UserInputType.MouseButton1, K.ButtonR2)
+	end
+	-- Space would make you jump out of the seat, so every seat takes it
+	bind("MG", if main then "Space  machine gun" else nil, if main then UDim2.new(1, -230, 1, -210) else nil, function(down)
+		held = down and main
+	end, K.Space, K.ButtonR1)
+	if VIEWS[views[1]].Zoom then
+		bind("Zoom", "Right mouse  zoom", UDim2.new(1, -230, 1, -130), function(down)
+			zoom = down
+		end, Enum.UserInputType.MouseButton2, K.ButtonL2)
+	end
+	if main then
+		bind("Round", "X  other shell", UDim2.new(1, -310, 1, -210), press(function()
+			combat:FireServer("TankRound", if model:GetAttribute("Round") == "AP" then "HE" else "AP")
+		end), K.X, K.ButtonX)
+	end
+	if #views > 1 then
+		bind("View", if role == "Commander" then "C  hatch" else "C  view", UDim2.new(1, -310, 1, -130), press(function()
+			looking = looking % #views + 1
+			if role == "Commander" then
+				combat:FireServer("TankHatch", views[looking] == "Hatch")
+			end
+		end), K.C, K.ButtonB)
+	end
+	bind("Mark", "V  mark a target", UDim2.new(1, -230, 1, -290), press(function()
+		combat:FireServer("Mark", cam.CFrame.LookVector.Unit)
+	end), K.V, K.DPadRight, Enum.UserInputType.MouseButton3)
+	if spec.Smoke > 0 then
+		bind("Smoke", "G  smoke", UDim2.new(1, -390, 1, -130), press(function()
+			combat:FireServer("TankSmoke")
+		end), K.G, K.ButtonL1)
+	end
+	if next(spec.Parts) then
+		bind("Fix", "R  repair", UDim2.new(1, -390, 1, -210), press(function()
+			combat:FireServer("TankFix")
+		end), K.R, K.DPadUp)
+	end
+	bind("Seat", "1 to " .. #spec.Crew .. "  change places", UDim2.new(1, -150, 1, -290), press(function()
+		local here = table.find(spec.Crew, role) or 1
+		for i = 1, #spec.Crew - 1 do -- the next one that no player has
+			local r = spec.Crew[(here + i - 1) % #spec.Crew + 1]
+			local is = model:GetAttribute(r .. "Is")
+			if is == "" or is == "Bot" then
+				move(r)
+				break
+			end
 		end
-	end, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
+	end), K.DPadLeft)
+	bind("Leave", "F  climb out", UDim2.new(1, -80, 1, -250), press(function()
+		combat:FireServer("TankLeave")
+	end), K.F, K.ButtonY)
+	local numbers = UserInputService.InputBegan:Connect(function(input, taken)
+		local n = input.KeyCode.Value - K.One.Value + 1
+		if not taken and spec.Crew[n] then
+			move(spec.Crew[n])
+		end
+	end)
+	Panel.open(table.concat(tips, "      "))
+	ProximityPromptService.Enabled = false -- the doors are for those outside
 
 	local state: Drive.State = { Speed = 0, Yaw = nil }
-	local engine = body:FindFirstChild("Engine") :: Sound?
+	local motor = body:FindFirstChild("Motor") :: Sound?
 	local step = RunService.PreSimulation:Connect(function(dt)
 		if body.Anchored or not steers then
+			state.Speed = 0
 			return
 		end
 		-- MoveDirection is relative to the camera, so take it back apart into stick forward and stick right
 		local look, right = cam.CFrame.LookVector * V(1, 0, 1), cam.CFrame.RightVector
 		local forward = if look.Magnitude > 0.01 then h.MoveDirection:Dot(look.Unit) else 0
 		Drive.step(body, state, forward, h.MoveDirection:Dot(right), dt, around)
-		if engine then
-			engine.PlaybackSpeed = 0.8 + math.abs(state.Speed) / spec.Speed * 0.5
-		end
 	end)
 	RunService:BindToRenderStep("WarTank", Enum.RenderPriority.Camera.Value + 2, function(dt)
-		local speed = (body.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude
-		cam.FieldOfView += ((if zoom and aims then 24 else Config.Aim.Fov) - cam.FieldOfView) * math.min(1, dt * 10)
+		local cf, speed = body.CFrame, (body.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude
+		if motor then
+			motor.PlaybackSpeed = 0.8 + speed / spec.Speed * 0.5
+		end
+		-- where you look from
+		local view = views[looking]
+		local under = yawOf(model, if m then m.On else "Turret")
+		local look = cam.CFrame.Rotation
+		local eye = cam.CFrame.Position
+		if view == "Chase" then
+			local over = cf.Position + V(0, 5.5, 0)
+			local back = look.LookVector * -26 + V(0, 3, 0)
+			local wall = workspace:Raycast(over, back, around)
+			eye = over + (if wall then back.Unit * math.max(2, wall.Distance - 1) else back)
+		elseif view == "Slit" then
+			eye = cf * Config.Eyes.Slit
+		elseif view == "Sight" and at and own then
+			local to = cf:VectorToObjectSpace(look.LookVector) -- where the turret will stand when it has caught up with you
+			eye = Drive.gun(cf, at, math.atan2(-to.X, -to.Z), 0, under) * Config.Eyes.Sight
+		elseif view == "Scope" or view == "Hatch" then
+			local rim, turret = model:GetAttribute("Hatch") :: Vector3, Drive.mounting(model, "Turret")
+			eye = cf * Drive.carried(turret, rim, yawOf(model, "Turret")) + V(0, Config.Eyes[view].Y, 0)
+		end
+		if World.Shake > 0.01 then
+			World.Shake *= math.exp(-dt * 4.5)
+			look *= CFrame.Angles(0, 0, math.rad((math.random() - 0.5) * World.Shake * 4))
+			eye += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * World.Shake * 0.25
+		end
+		cam.CFrame = CFrame.new(eye) * look
+		Panel.glass(view)
+		local fov = VIEWS[view]
+		cam.FieldOfView += ((if zoom and fov.Zoom then fov.Zoom else fov.Fov) - cam.FieldOfView) * math.min(1, dt * 10)
 		UserInputService.MouseDeltaSensitivity = Rules.lookSpeed(cam.FieldOfView, Config.Aim.Fov)
-		local wait = ((model:GetAttribute("Loaded") or 0) :: number) - workspace:GetServerTimeNow()
-		local armour = math.ceil(((model:GetAttribute("Health") or 1) :: number) * 100)
-		local belt = if truck then ("%d ROUNDS"):format((model:GetAttribute("Belt") or Config.Weapons.Heavy.Mag) :: number) else "READY"
-		line.Text = (if not aims then "" elseif wait > 0 then ("LOADING %.1f     "):format(wait) else belt .. "     ") .. ("%s %d%%     %d KM/H"):format(if truck then "TRUCK" else "ARMOUR", armour, speed * 0.28 * 3.6)
-		line.TextColor3 = if armour < 35 then Ui.C.Bad elseif aims and wait > 0 then Ui.C.Sub else Ui.C.Text
-		if not aims then
-			ringMark.Visible = false
-			return
-		end
-		local ray = cam.CFrame.LookVector * 1500
-		local hit = workspace:Raycast(cam.CFrame.Position, ray, sight)
-		local yaw, pitch = Drive.aimAt(body, pivot, if hit then hit.Position else cam.CFrame.Position + ray, spec)
-		aimYaw = Drive.turnTo(aimYaw, yaw, spec.Swing * dt)
-		aimPitch = Drive.turnTo(aimPitch, pitch, (if truck then 2 else 0.5) * dt)
-		if os.clock() - sentAt > 0.12 then
-			sentAt = os.clock()
-			combat:FireServer("TankAim", aimYaw, aimPitch)
-		end
-		-- where the barrel points now, as far out as whatever you are looking at
+
+		local ray = look.LookVector * 1500
+		local hit = workspace:Raycast(eye, ray, sight)
 		local far = if hit then hit.Distance else 1500
-		local gun = body.CFrame * CFrame.new(pivot) * CFrame.Angles(0, aimYaw, 0) * CFrame.Angles(aimPitch, 0, 0)
-		local spot, on = cam:WorldToViewportPoint(gun * V(0, 0, -far))
-		ringMark.Visible = on
-		ringMark.Position = UDim2.fromOffset(spot.X, spot.Y)
-		if truck and held and wait <= 0 and os.clock() >= nextAt then
-			nextAt = math.max(nextAt, os.clock() - 0.02) + 60 / Config.Weapons.Heavy.Rpm
-			shoot(gun * CFrame.new(0, 0, -reach))
+		local guns, ready, able = "", 1, false
+		if own and at and m and belt then
+			local yaw, pitch = Drive.aimAt(body, Drive.axis(at, under), eye + look.LookVector * far, m)
+			own.Yaw = Drive.turnTo(own.Yaw, yaw, m.Swing * (if mount == "Turret" then Drive.nimble(model) else 1) * dt)
+			own.Pitch = Drive.turnTo(own.Pitch, pitch, m.Lift * dt)
+			if os.clock() - sentAt > 0.12 then
+				sentAt = os.clock()
+				combat:FireServer("TankAim", own.Yaw, own.Pitch)
+			end
+			local now, name = workspace:GetServerTimeNow(), mount :: string
+			local wait = num(name .. "Ready") - now
+			local ammo = ("MG %s"):format(if wait > 0 then "--" else tostring(num(name .. "Belt")))
+			local round = Config.Shells[(model:GetAttribute("Round") or "HE") :: string]
+			if main then
+				local loading = num("Loaded") - now
+				ready = 1 - math.max(0, loading) / spec.Reload
+				able = ready >= 1 and num(model:GetAttribute("Round") :: string) > 0 and num("Gun") > 0
+				guns = ("%s  %s      AP %d   HE %d      %s"):format(string.upper(round.Name), if num("Gun") <= 0 then "GUN BROKEN" elseif not able and loading <= 0 then "NONE LEFT" elseif loading > 0 then "LOADING" else "READY", num("AP"), num("HE"), ammo)
+			else
+				ready = if wait > 0 then 1 - wait / belt.Reload else 1
+				able = ready >= 1 and (role ~= "Commander" or view == "Hatch")
+				guns = if role ~= "Commander" or view == "Hatch" then ammo else "OPEN THE HATCH FOR THE GUN"
+			end
+			-- where a round fired now comes down, as far out as whatever you are looking at
+			local gun = Drive.gun(cf, at, own.Yaw, own.Pitch, under)
+			local fall = if main then 0.5 * round.Drop * (far / round.Velocity) ^ 2 else Rules.drop(far, belt.Velocity, Config.Gravity)
+			local spot, on = cam:WorldToViewportPoint(gun * V(0, 0, -far) - V(0, fall, 0))
+			Panel.aim(if on then V2(spot.X, spot.Y) else nil, able)
+			if held and wait <= 0 and (main or able) and os.clock() >= nextAt then
+				nextAt = math.max(nextAt, os.clock() - 0.02) + 60 / belt.Rpm
+				shoot(gun * Drive.mouth(at, m), belt)
+			end
+		else
+			Panel.aim(nil, false)
+		end
+		if os.clock() - last > 0.05 then
+			last = os.clock()
+			Panel.show(model, role, speed, if (role ~= "Driver") and hit then far else nil, guns, ready)
 		end
 	end)
 
-	while model.Parent and Gun.Alive and h.SeatPart and h.SeatPart:IsDescendantOf(model) do
+	while model.Parent and Gun.Alive and h.SeatPart == seat do
 		task.wait()
 	end
 	step:Disconnect()
+	numbers:Disconnect()
 	RunService:UnbindFromRenderStep("WarTank")
-	for _, name in { "Fire", "Zoom", "Leave" } do
+	for _, name in BINDS do
 		ContextActionService:UnbindAction("Tank" .. name)
 	end
-	gui.Enabled = false
-	driving, aiming = nil, nil
+	mine = nil
 	h.JumpHeight = jump
+	while os.clock() < swapping and Gun.Alive and h.Parent and not h.SeatPart do
+		task.wait()
+	end
+	local on = h.SeatPart
+	if on and on.Parent == model and Gun.Alive then
+		return -- to the next seat, without the gun coming up in between
+	end
+	Panel.close()
+	ProximityPromptService.Enabled = true
 	Gun.fly(nil)
 	if Gun.Alive then
 		cam.CameraSubject = h
@@ -202,13 +384,14 @@ end
 
 local function watch(character: Model)
 	local h = character:WaitForChild("Humanoid", 10) :: Humanoid?
-	if h then
-		h.Seated:Connect(function(on, seat)
-			local model = seat and seat.Parent
-			if on and model and model:IsA("Model") and model.Parent == vehicles then
-				drive(model, h, seat :: Instance)
-			end
-		end)
+	while h and character.Parent and h.Health > 0 do
+		local seat = h.SeatPart
+		local model = seat and seat.Parent
+		if seat and model and model:IsA("Model") and model.Parent == vehicles and Gun.Alive then
+			drive(model, h, seat)
+		else
+			task.wait(0.1)
+		end
 	end
 end
 me.CharacterAdded:Connect(watch)

@@ -165,11 +165,70 @@ ok(math.abs(Drive.turnTo(3, -3, 1) - (3 + 2 * math.pi - 6)) < 1e-6, "turret goes
 eq(Drive.turnTo(0, 1, 0.1), 0.1, "turret swings at its own pace")
 for _, target in { v3(100, 5, -200), v3(-150, 2, 80), v3(0, 10, 300) } do
 	local hull, from = rbx.CFrame.new(10, 3, -5) * rbx.CFrame.Angles(0, 0.7, 0), v3(0, 3, 0.5)
-	local yaw, pitch = Drive.aimAt({ CFrame = hull }, from, target, Config.Tank)
+	local yaw, pitch = Drive.aimAt({ CFrame = hull }, from, target, Config.Tank.Mounts.Turret)
 	local dir = (hull * rbx.CFrame.new(from) * rbx.CFrame.Angles(0, yaw, 0) * rbx.CFrame.Angles(pitch, 0, 0)).LookVector
 	ok(dir:Dot((target - hull * from).Unit) > 0.9999, `barrel on {target}`)
 end
-ok(Config.Tank.Hurt.Rocket * 2 < Config.Tank.Health and Config.Tank.Hurt.Rocket * 3 >= Config.Tank.Health, "a tank takes three rockets from the front")
+-- the gun on the roof, wherever the turret under it points
+local turret = { Ring = v3(0, 1.4, 0), Pivot = v3(0, 1.9, -3.2), Reach = 16 }
+local roof = { Ring = v3(1.8, 3.8, 1), Pivot = v3(1.8, 5, -0.4), Reach = 4, On = turret }
+for _, under in { 0, 1.2, -2.5 } do
+	for _, target in { v3(60, 5, -200), v3(-150, 2, 80) } do
+		local hull = rbx.CFrame.new(10, 3, -5) * rbx.CFrame.Angles(0, 0.7, 0)
+		local yaw, pitch = Drive.aimAt({ CFrame = hull }, Drive.axis(roof, under), target, Config.Tank.Mounts.Roof)
+		local gun = Drive.gun(hull, roof, yaw, pitch, under)
+		local far = (target - gun.Position).Magnitude
+		ok((gun * v3(0, 0, -far) - target).Magnitude < 0.6, `the gun on the roof points at {target} with the turret at {under}`)
+		ok(math.abs((gun.Position - (hull * v3(0, 5, 0))).Magnitude) < 3.6, "and stays on the roof")
+	end
+end
+
+-- armour: where a hit goes in and what it breaks
+local half = Config.Tank.Body / 2
+local function hit(x, y, z, yaw) local through, part = Rules.struck(v3(x, y, z), half, yaw or 0) return through .. " " .. tostring(part) end
+eq(hit(0, 0, -12), "1 nil", "the front plate")
+eq(hit(-5, -1, -12), "1 TrackL", "a track from the front")
+eq(hit(6.2, -1, 2), "1.25 TrackR", "a track from the side")
+eq(hit(1, 0, 12), "1.5 Engine", "the engine from behind")
+eq(hit(0, 3, -5), "1 Gun", "the gun")
+eq(hit(0, 3, 5), "1 Turret", "the back of the turret")
+eq(hit(0, 3, 5, math.pi), "1 Gun", "which is the gun when the turret looks back")
+eq(hit(-5, 3, 0, math.pi / 2), "1 Gun", "or to the left")
+local rocket, full = Config.Tank.Hurt.Rocket, Config.Tank.Health
+ok(rocket * 2 < full and rocket * 3 >= full, "a tank takes three rockets from the front")
+ok(rocket * 1.25 * 2 >= full and rocket * 1.5 < full, "and two from the side or from behind, never one")
+ok(rocket >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 3 >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 2 < Config.Tank.Parts.TrackL, "a rocket or three grenades take a track off")
+for kind, spec in Config.Vehicles do
+	ok(Config.War.Cost[kind] and Config.Coins[kind] and Config.Xp[kind] and Config.Base.Depot[kind], kind .. " has a price, a reward and a place at the depot")
+	for _, role in spec.Crew do
+		ok(Config.Crew[role] and #spec.Views[role] > 0, `{kind}: {role} is a place with a view`)
+	end
+	for name, m in spec.Mounts do
+		ok(table.find(spec.Crew, m.By) and Config.Weapons[m.Gun] and m.Low < m.High and (not m.On or spec.Mounts[m.On]), `{kind}: mount {name}`)
+	end
+	for _, weapon in { "Rocket", "AP", "HE", "Drone", "Shell", "Frag" } do
+		ok(spec.Hurt[weapon], `{kind}: nothing says what {weapon} does to it`)
+	end
+	for part in spec.Parts do
+		ok(Config.Breaks[part], `{kind}: {part} has no name`)
+	end
+	for shell in spec.Shells do
+		ok(Config.Shells[shell], `{kind}: {shell} is not a shell`)
+	end
+end
+-- a broken track holds it, a broken engine only slows it down
+local function state(t) return { GetAttribute = function(_, name) return t[name] end } end
+eq(Drive.able(state({ TrackL = 1, TrackR = 0, Engine = 1 })), 0, "no moving on one track")
+ok(Drive.able(state({ TrackL = 0.6, TrackR = 1, Engine = 0 })) < 0.5, "slow with a broken engine")
+eq(Drive.able(state({})) .. Drive.nimble(state({})), "11", "a truck has no parts that break")
+
+-- smoke
+local cloud = { { At = v3(0, 0, -50), Radius = 17 } }
+ok(Rules.hidden(cloud, v3(0, 0, 0), v3(5, 0, -100)), "smoke in between hides")
+ok(not Rules.hidden(cloud, v3(0, 0, 0), v3(100, 0, -50)), "smoke to the side doesn't")
+ok(not Rules.hidden(cloud, v3(0, 0, 0), v3(0, 0, -30)), "nor smoke behind him")
+ok(Rules.hidden(cloud, v3(0, 0, 0), v3(0, 0, -45)), "but he may stand in it")
+ok(not Rules.hidden(cloud, v3(3, 3, 3), v3(3, 3, 3)), "no distance, no smoke")
 
 for id, f in Config.Fighters do
 	ok(Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
@@ -277,7 +336,8 @@ skinOk(Config.VipSkin)
 for id in Config.Skins do ok(table.find(Config.SkinOrder, id), id .. " not in SkinOrder") end
 for _, id in Config.PrimaryOrder do ok(Config.Fighters[id], id .. " has no fighter") end
 for id, w in Config.Weapons do
-	local carried = table.find(Config.SideOrder, id) ~= nil or id == "Heavy"
+	local carried = table.find(Config.SideOrder, id) ~= nil
+	for _, v in Config.Vehicles do for _, m in v.Mounts do carried = carried or m.Gun == id end end
 	for _, f in Config.Fighters do carried = carried or table.find(f.Guns, id) ~= nil end
 	ok(carried, id .. " is carried by nobody")
 	ok(Config.Sounds[w.Sound], id .. " sound")

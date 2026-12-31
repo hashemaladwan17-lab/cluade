@@ -1,8 +1,8 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Enlist" ("Red" or "Blue") | "Deploy" (where: -2 headquarters, -1 your squad, 0 behind the front, 1..5 a sector) | "Squad" | "Mark" | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Pose" (standing, crouching or prone, and which way you lean) | "Look" | "Gadget" | "Detonate" | "Recall" | "TankAim" | "TankFire" | "TankShot" | "TankHit" | "TankLeave"
+--  Combat (client -> server): "Enlist" ("Red" or "Blue") | "Deploy" (where: -2 headquarters, -1 your squad, 0 behind the front, 1..5 a sector) | "Squad" | "Mark" | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Pose" (standing, crouching or prone, and which way you lean) | "Look" | "Gadget" | "Detonate" | "Recall" | in a vehicle "TankAim" | "TankFire" | "TankRound" (AP or HE) | "TankShot" and "TankHit" (a machine gun) | "TankSeat" (role) | "TankHatch" | "TankSmoke" | "TankFix" | "TankLeave"
 --  Action (client -> server): menu requests, see Progress
---  Fx     (server -> client): one-off events (kill feed, explosions, pay...)
+--  Fx     (server -> client): one-off events (kill feed, explosions, smoke, pay...)
 --  Mates  (server -> client, unreliable): where your own army is, as int16 triples: x, z, squad
 --  Shot   (server -> client, unreliable): other soldiers' rounds
 --  State  (server -> client): the player's own saved data, for menus

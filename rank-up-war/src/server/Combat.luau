@@ -40,13 +40,33 @@ function Combat.land(from: Vector3, down: number): RaycastResult?
 	return if hit and hit.Material ~= Enum.Material.Water then hit else nil
 end
 
-function Combat.clear(from: Vector3, to: Vector3): boolean
-	local hit = workspace:Raycast(from, to - from, cover)
+-- past: the vehicle he looks out of. The server doesn't turn its turret, so there it can stand in the way.
+function Combat.clear(from: Vector3, to: Vector3, past: Instance?): boolean
+	local params = cover
+	if past then
+		params = RaycastParams.new()
+		params.FilterDescendantsInstances, params.IgnoreWater = { cover.FilterDescendantsInstances[1], past }, true
+	end
+	local hit = workspace:Raycast(from, to - from, params)
 	return hit == nil or (hit.Position - to).Magnitude < 1.5
 end
 
+-- Smoke: it hides whoever is behind it or in it from bots as well.
+local clouds: { Rules.Cloud } = {}
+function Combat.smoke(at: Vector3, radius: number, lasts: number)
+	local cloud = { At = at, Radius = radius }
+	table.insert(clouds, cloud)
+	Net.Fx:FireAllClients("Smoke", { At = at, Radius = radius, Lasts = lasts })
+	task.delay(lasts, function()
+		table.remove(clouds, table.find(clouds, cloud) :: number)
+	end)
+end
+function Combat.smoked(from: Vector3, to: Vector3): boolean
+	return Rules.hidden(clouds, from, to)
+end
+
 function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, head: boolean, distance: number, dir: Vector3)
-	if not (target.Alive and Combat.Live) or (target.Riding and not target.Riding:GetAttribute("Open")) or os.clock() < target.SafeUntil then
+	if not (target.Alive and Combat.Live) or Soldiers.inside(target) or os.clock() < target.SafeUntil then
 		return
 	end
 	local h = target.Humanoid
@@ -351,7 +371,7 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 	if distance > w.MaxRange or flew < distance / w.Velocity * 0.7 - 0.12 or flew > distance / w.Velocity + 0.6 then
 		return
 	end
-	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > 13 or not Combat.clear(round.Origin, at) then
+	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > 13 or not Combat.clear(round.Origin, at, if target then target.Riding else nil) then
 		return
 	end
 	if drone or not target then

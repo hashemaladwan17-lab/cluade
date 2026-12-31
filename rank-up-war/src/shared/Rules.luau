@@ -307,6 +307,34 @@ function Rules.pickTeam(redHumans: number, blueHumans: number, redScore: number,
 	return if redScore <= blueScore then "Red" else "Blue"
 end
 
+-- A hit on a vehicle. p: where, seen from its middle; half: half its size; yaw: which way its turret points.
+-- Gives how much of the power gets through, and what is behind that spot. The armour is thickest in front.
+function Rules.struck(p: Vector3, half: Vector3, yaw: number): (number, string?)
+	if p.Y > half.Y then
+		local d = CFrame.Angles(0, -yaw, 0) * Vector3.new(p.X, 0, p.Z) -- as the turret sees it
+		return 1, if -d.Z > math.abs(d.X) then "Gun" else "Turret"
+	elseif p.Z > half.Z * 0.8 then
+		return 1.5, "Engine"
+	elseif math.abs(p.X) > half.X * (if p.Z < -half.Z * 0.8 then 0.55 else 0.85) then -- the tracks stick out in front
+		return if p.Z < -half.Z * 0.8 then 1 else 1.25, if p.X < 0 then "TrackL" else "TrackR"
+	end
+	return 1, nil
+end
+
+-- Does smoke hide one spot from another?
+export type Cloud = { At: Vector3, Radius: number }
+function Rules.hidden(clouds: { Cloud }, from: Vector3, to: Vector3): boolean
+	local way = to - from
+	local long = way.Magnitude
+	for _, c in clouds do
+		local along = if long > 0 then math.clamp((c.At - from):Dot(way) / long, 0, long) else 0
+		if (from + way * (along / math.max(long, 1e-6)) - c.At).Magnitude < c.Radius then
+			return true
+		end
+	end
+	return false
+end
+
 function Rules.finite(v: any): boolean
 	return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e5 and math.abs(v.Y) < 1e5 and math.abs(v.Z) < 1e5
 end

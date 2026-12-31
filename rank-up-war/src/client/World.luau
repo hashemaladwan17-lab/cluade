@@ -272,7 +272,7 @@ function World.round(origin: Vector3, dir: Vector3, w: any, shooter: Instance, v
 		streak.CFrame = AWAY
 		streak.Parent = fx
 	end
-	local team = shooter:GetAttribute("Team")
+	local team = shooter:GetAttribute("Team") or shooter:GetAttribute("Side") -- a tank's bullets press on you too
 	local press = if team and team ~= World.side() then Config.Press.Add + w.Damage / 400 else 0
 	table.insert(rounds, { P = origin, Vel = dir * w.Velocity, Far = w.MaxRange, Went = 0, Params = params, Mine = mine, Streak = streak, Shown = visible - origin, Passed = mine ~= nil, Press = press })
 end
@@ -339,12 +339,53 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
+-- What a vehicle's tracks or wheels throw up. Gives something to call with its speed.
+function World.wake(body: BasePart): (number) -> ()
+	local both: { ParticleEmitter } = {}
+	for _, x in { -0.42, 0.42 } do
+		local at = Instance.new("Attachment")
+		at.CFrame = CFrame.lookAlong(V(x * body.Size.X, -body.Size.Y / 2 - 0.6, body.Size.Z * 0.42), V(0, 0.5, 1))
+		at.Parent = body
+		table.insert(both, emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(134, 122, 102)), Size = grow(1.2, 5.5), Transparency = fade(0.62), Lifetime = NumberRange.new(0.8, 1.7), Speed = NumberRange.new(3, 8), SpreadAngle = Vector2.new(24, 24), Drag = 2, Acceleration = V(0, 0.8, 0) }))
+	end
+	return function(speed)
+		for _, e in both do
+			e.Enabled, e.Rate = speed > 5, math.min(16, math.floor(speed * 0.5))
+		end
+	end
+end
+
+-- A cloud that hides what is behind it for some seconds.
+local screens = ring(10, function()
+	local at = point()
+	return {
+		At = at,
+		Smoke = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(206, 206, 202)), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.15, 0.06), NumberSequenceKeypoint.new(0.7, 0.15), NumberSequenceKeypoint.new(1, 1) }), Rate = 9, Lifetime = NumberRange.new(4.5, 6), Speed = NumberRange.new(3, 9), SpreadAngle = Vector2.new(180, 180), RotSpeed = NumberRange.new(-14, 14), Drag = 0.7, Acceleration = V(0.6, 0.5, 0) }),
+	}
+end)
+function World.smoke(at: Vector3, radius: number, lasts: number)
+	local s = screens()
+	World.sound("Rocket", at, 1.5, 0.25)
+	s.At.WorldPosition = at
+	s.Smoke.Size = grow(radius * 0.45, radius * 1.15)
+	s.Smoke:Emit(7)
+	s.Smoke.Enabled = true
+	local since = os.clock()
+	s.At:SetAttribute("Since", since)
+	task.delay(math.max(0, lasts - 4), function()
+		if s.At:GetAttribute("Since") == since then -- not in use again
+			s.Smoke.Enabled = false
+		end
+	end)
+end
+
 -- A tank shell or rocket on its way. The server decides where it lands; this only draws it.
 function World.missile(weapon: string, from: Vector3, dir: Vector3)
-	local spec = if weapon == "Cannon" then Config.Cannon else Config.Rocket
-	World.sound(weapon, from)
+	local shell = Config.Shells[weapon]
+	local spec = shell or Config.Rocket
+	World.sound(if shell then "Cannon" else weapon, from)
 	World.flash(from, dir, false)
-	if weapon == "Cannon" then
+	if shell then
 		dust(from, dir, Color3.fromRGB(140, 132, 118), 9)
 		World.Shake = math.max(World.Shake, math.clamp(0.8 - (from - World.eye()).Magnitude / 120, 0, 0.8))
 	end
