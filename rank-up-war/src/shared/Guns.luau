@@ -19,7 +19,10 @@ type Frame = {
 	Rail: number, -- the surface sights stand on
 	Off: { string }, -- the model's own sights, gone once another is fitted
 	Keeps: boolean?, -- the sight it comes with is the model's own
-	Front: number, -- where an iron front sight stands
+	Front: number?, -- where an iron front sight stands
+	Step: number?, -- and on what, where that is not as high as the rail
+	Post: Vector3?, -- the tip of the front sight that is part of the model and always stays
+	Bore: number?, -- how high the barrel is, where the mark in the model has it wrong
 	Barrel: number, -- where a muzzle device starts
 	Hand: { X: number, Low: number, High: number, Back: number, Front: number }, -- the handguard
 	Grip: number, -- how far out a grip goes
@@ -30,18 +33,18 @@ type Frame = {
 }
 local PRECISION_BIPOD = { "Bipod Base", "Right Bipod Spring", "Right Bipod Leg", "Left Bipod Leg" }
 local FRAMES: { [string]: Frame } = {
-	Rifle = { At = V(0, 0.7, -0.25), Rail = 0.51, Off = { "MBUS Unfolded" }, Front = -1.4, Barrel = -2.14, Hand = { X = 0.12, Low = 0.26, High = 0.52, Back = -0.76, Front = -1.47 }, Grip = -1.15, Back = 0.03, Butt = { Y = 0.2, High = 0.4, Z = 0.91 }, Own = { Muzzle = { "MuzzlePart" }, Guard = { "Handguard", "HandguardPart", "FrontHandle" }, Stock = { "Meshes/Aero Precision M4E1_M4E1.007 (1)", "Tube" } } },
-	Battle = { At = V(0, 0.82, -0.2), Rail = 0.66, Off = { "Rear Sight", "Rear Sight Base", "Front Sight" }, Front = -1.6, Barrel = -2.3, Hand = { X = 0.11, Low = 0.32, High = 0.62, Back = -0.95, Front = -1.6 }, Grip = -1.25, Back = 0.25, Butt = { Y = 0.2, High = 0.46, Z = 1.11 }, Own = { Stock = { "Stock" } } },
-	Smg = { At = V(0, 0.8, -0.35), Rail = 0.63, Off = { "Rear Sight" }, Front = -1.3, Barrel = -1.44, Hand = { X = 0.1, Low = 0.3, High = 0.56, Back = -0.92, Front = -1.34 }, Grip = -1.19, Fore = V(0, 0.1, -1.19), Back = 0.18, Butt = { Y = 0.3, High = 0.4, Z = 1.2 }, Own = { Grip = { "ForegripPart" }, Stock = { "Stock" } } },
-	Compact = { At = V(0, 0.68, -0.2), Rail = 0.49, Off = {}, Front = -1.2, Barrel = -1.4, Hand = { X = 0.08, Low = 0.17, High = 0.46, Back = -0.77, Front = -1.24 }, Grip = -1.0, Back = 0.08, Butt = { Y = 0.11, High = 0.34, Z = 0.98 }, Own = { Muzzle = { "Compensator" }, Guard = { "Handguard" }, Stock = { "Stock" } } },
-	Lmg = { At = V(0, 0.8, -0.15), Rail = 0.65, Off = { "Trijicon TA01NSN", "Trijicon ACOG Riser Mount", "Union" }, Front = -1.35, Barrel = -2.4, Hand = { X = 0.13, Low = 0.22, High = 0.5, Back = -0.8, Front = -1.4 }, Grip = -1.1, Back = 0.3, Butt = { Y = 0.2, High = 0.4, Z = 1.23 }, Own = { Grip = { "BipodPoint" } } },
-	LightLmg = { At = V(0, 0.7, -0.25), Rail = 0.5, Off = {}, Front = -1.5, Barrel = -2.92, Hand = { X = 0.07, Low = 0.21, High = 0.45, Back = -1, Front = -1.55 }, Grip = -1.3, Back = 0.11, Butt = { Y = 0.13, High = 0.36, Z = 0.95 }, Own = { Grip = { "Bipod Pivot Base", "Right Bipod", "Left Bipod" }, Stock = { "Stock" } } },
-	Shotgun = { At = V(0, 0.48, -0.45), Rail = 0.3, Off = {}, Front = -2.45, Barrel = -2.55, Hand = { X = 0.06, Low = 0.08, High = 0.28, Back = -2, Front = -2.45 }, Grip = -1.62, Back = 0.2, Butt = { Y = -0.17, High = 0.38, Z = 1 }, Own = {} },
-	AutoShotgun = { At = V(0, 0.79, -0.3), Rail = 0.62, Off = { "Post" }, Front = -1.9, Barrel = -2.35, Hand = { X = 0.1, Low = 0.2, High = 0.5, Back = -1.2, Front = -1.9 }, Grip = -1.4, Fore = V(0, 0, -1.68), Back = 0.11, Butt = { Y = 0.05, High = 0.44, Z = 1.08 }, Own = { Grip = { "handle2_low" }, Stock = { "b_low" } } },
-	Dmr = { At = V(0, 0.66, -0.35), Rail = 0.45, Off = { "Optic", "Rear Scope Cap", "Front Scope Cap", "Lens", "AimMesh" }, Keeps = true, Front = -1.7, Barrel = -2.58, Hand = { X = 0.13, Low = 0.2, High = 0.44, Back = -0.7, Front = -1.5 }, Grip = -1.11, Back = 0.1, Butt = { Y = 0.09, High = 0.42, Z = 1.05 }, Own = { Grip = { "Bipod Base", "Left Bipod Spring", "Left Bipod Fot", "Left Bipod Extend", "Left Bipod Leg", "Right Bipod Spring", "Right Bipod Foot", "Right Bipod Extend", "Right Bipod Leg" }, Guard = { "SR-25 Handguard", "Handguard Rail Covers", "Frong Sling Swivel" } } },
-	HeavyDmr = { At = V(0, 0.58, -0.4), Rail = 0.38, Off = { "Optic", "AimMesh" }, Keeps = true, Front = -1.75, Barrel = -3.02, Hand = { X = 0.08, Low = 0.16, High = 0.36, Back = -0.94, Front = -1.81 }, Grip = -1.35, Back = 0.03, Butt = { Y = 0.05, High = 0.36, Z = 0.79 }, Own = { Guard = { "Handguard" }, Stock = { "Stock" } } },
+	Rifle = { At = V(0, 0.7, -0.25), Rail = 0.51, Off = { "MBUS Unfolded" }, Post = V(0, 0.64, -1.59), Barrel = -2.14, Hand = { X = 0.12, Low = 0.26, High = 0.52, Back = -0.76, Front = -1.47 }, Grip = -1.15, Back = 0.03, Butt = { Y = 0.2, High = 0.4, Z = 0.91 }, Own = { Muzzle = { "MuzzlePart" }, Guard = { "Handguard", "HandguardPart" }, Stock = { "Meshes/Aero Precision M4E1_M4E1.007 (1)", "Tube" } } },
+	Battle = { At = V(0, 0.79, -0.2), Rail = 0.634, Off = { "Rear Sight", "Rear Sight Base", "Front Sight" }, Front = -1.6, Barrel = -2.3, Hand = { X = 0.11, Low = 0.32, High = 0.62, Back = -0.95, Front = -1.6 }, Grip = -1.25, Back = 0.25, Butt = { Y = 0.2, High = 0.46, Z = 1.11 }, Own = { Stock = { "Stock" } } },
+	Smg = { At = V(0, 0.8, -0.35), Rail = 0.63, Off = { "Rear Sight" }, Post = V(0, 0.665, -1.3), Barrel = -1.44, Hand = { X = 0.1, Low = 0.3, High = 0.56, Back = -0.92, Front = -1.34 }, Grip = -1.19, Fore = V(0, 0.1, -1.19), Back = 0.18, Butt = { Y = 0.3, High = 0.4, Z = 1.2 }, Own = { Grip = { "ForegripPart" }, Stock = { "Stock" } } },
+	Compact = { At = V(0, 0.61, -0.2), Rail = 0.445, Off = {}, Front = -1.2, Barrel = -1.4, Hand = { X = 0.08, Low = 0.21, High = 0.46, Back = -0.77, Front = -1.24 }, Grip = -1.0, Back = 0.08, Butt = { Y = 0.11, High = 0.34, Z = 0.98 }, Own = { Muzzle = { "Compensator" }, Guard = { "Handguard" }, Stock = { "Stock" } } },
+	Lmg = { At = V(0, 0.8, -0.15), Rail = 0.595, Off = { "Trijicon TA01NSN", "Trijicon ACOG Riser Mount", "Union" }, Front = -1.35, Step = 0.525, Barrel = -2.4, Hand = { X = 0.1, Low = 0.15, High = 0.5, Back = -0.8, Front = -1.4 }, Grip = -1.1, Back = 0.3, Butt = { Y = 0.2, High = 0.4, Z = 1.23 }, Own = { Grip = { "BipodPoint" } } },
+	LightLmg = { At = V(0, 0.67, -0.25), Rail = 0.48, Off = {}, Front = -1.5, Bore = 0.333, Barrel = -2.92, Hand = { X = 0.055, Low = 0.25, High = 0.45, Back = -1, Front = -1.55 }, Grip = -1.3, Back = 0.11, Butt = { Y = 0.13, High = 0.36, Z = 0.95 }, Own = { Grip = { "Bipod Pivot Base", "Right Bipod", "Left Bipod" }, Stock = { "Stock" } } },
+	Shotgun = { At = V(0, 0.48, -0.45), Rail = 0.3, Off = {}, Front = -2.45, Barrel = -2.55, Hand = { X = 0.035, Low = 0.08, High = 0.28, Back = -2, Front = -2.45 }, Grip = -1.62, Back = 0.2, Butt = { Y = -0.17, High = 0.38, Z = 1 }, Own = {} },
+	AutoShotgun = { At = V(0, 0.75, -0.3), Rail = 0.62, Off = { "Post" }, Front = -1.9, Step = 0.604, Bore = 0.396, Barrel = -2.35, Hand = { X = 0.085, Low = 0.24, High = 0.5, Back = -1.2, Front = -1.9 }, Grip = -1.4, Fore = V(0, 0, -1.68), Back = 0.11, Butt = { Y = 0.05, High = 0.44, Z = 1.08 }, Own = { Grip = { "handle2_low" }, Stock = { "b_low" } } },
+	Dmr = { At = V(0, 0.61, -0.35), Rail = 0.443, Off = { "Optic", "Rear Scope Cap", "Front Scope Cap", "Lens", "AimMesh" }, Keeps = true, Front = -1.7, Bore = 0.32, Barrel = -2.58, Hand = { X = 0.13, Low = 0.2, High = 0.44, Back = -0.7, Front = -1.85 }, Grip = -1.11, Back = 0.1, Butt = { Y = 0.09, High = 0.42, Z = 1.05 }, Own = { Grip = { "Bipod Base", "Left Bipod Spring", "Left Bipod Fot", "Left Bipod Extend", "Left Bipod Leg", "Right Bipod Spring", "Right Bipod Foot", "Right Bipod Extend", "Right Bipod Leg" }, Guard = { "SR-25 Handguard", "Handguard Rail Covers", "Frong Sling Swivel" } } },
+	HeavyDmr = { At = V(0, 0.55, -0.4), Rail = 0.33, Off = { "Optic", "AimMesh" }, Keeps = true, Front = -1.75, Step = 0.354, Bore = 0.258, Barrel = -3.02, Hand = { X = 0.065, Low = 0.19, High = 0.36, Back = -0.94, Front = -1.81 }, Grip = -1.35, Back = 0.03, Butt = { Y = 0.05, High = 0.36, Z = 0.79 }, Own = { Guard = { "Handguard" }, Stock = { "Stock" } } },
 	Sniper = { At = V(0, 0.45, -0.55), Rail = 0.25, Off = { "Scope Details", "Base", "Part" }, Keeps = true, Front = -2.7, Barrel = -2.95, Hand = { X = 0.08, Low = 0.05, High = 0.16, Back = -1, Front = -1.75 }, Grip = -1.6, Back = 0.2, Butt = { Y = -0.14, High = 0.42, Z = 1 }, Own = {} },
-	Precision = { At = V(0, 0.61, -0.25), Rail = 0.41, Off = { "Optic" }, Keeps = true, Front = -1.5, Barrel = -2.18, Hand = { X = 0.09, Low = 0.22, High = 0.41, Back = -0.61, Front = -1.5 }, Grip = -1.05, Back = 0.11, Butt = { Y = 0.12, High = 0.4, Z = 0.95 }, Own = { Muzzle = { "Suppressor" }, Grip = PRECISION_BIPOD, Stock = { "Stock" } } },
+	Precision = { At = V(0, 0.57, -0.25), Rail = 0.41, Off = { "Optic" }, Keeps = true, Front = -1.5, Step = 0.434, Barrel = -2.18, Hand = { X = 0.09, Low = 0.22, High = 0.41, Back = -0.61, Front = -1.5 }, Grip = -1.05, Back = 0.11, Butt = { Y = 0.12, High = 0.4, Z = 0.95 }, Own = { Muzzle = { "Suppressor" }, Grip = PRECISION_BIPOD, Stock = { "Stock" } } },
 	Pistol = { At = V(0, 0.38, -0.02), Rail = 0.29, Off = {}, Keeps = true, Front = -0.6, Barrel = -0.69, Hand = { X = 0.05, Low = 0.13, High = 0.2, Back = -0.3, Front = -0.7 }, Grip = -0.1, Back = 0.1, Butt = { Y = 0, High = 0.3, Z = 0.1 }, Own = {} },
 }
 local DARK, STEEL, POLYMER = rgb(26, 27, 29), rgb(44, 45, 48), rgb(34, 35, 36)
@@ -68,7 +71,7 @@ type Kit = {
 	take: (from: string, names: { string }, point: Vector3, to: Vector3, scale: Vector3?) -> (),
 	mark: (name: string, at: CFrame) -> Attachment,
 }
-local function kitOf(gun: Model, root: BasePart): Kit
+local function kitOf(gun: Model, root: BasePart, id: string): Kit
 	local kit = { Slot = "" } :: Kit
 	function kit.bit(size: Vector3, at: CFrame, color: Color3?, material: Enum.Material?): Part
 		local p = Instance.new("Part")
@@ -96,7 +99,11 @@ local function kitOf(gun: Model, root: BasePart): Kit
 			if d:IsA("BasePart") and table.find(names, d.Name) then
 				local p, rel = d:Clone(), base.CFrame:ToObjectSpace(d.CFrame)
 				for _, c in p:GetChildren() do
-					if not c:IsA("SurfaceAppearance") and not c:IsA("DataModelMesh") then
+					if c:IsA("SurfaceAppearance") then
+						if from == "Precision" and id ~= "Precision" and id ~= "Battle" then -- it is sand-coloured, the other guns are not
+							c.Color = rgb(72, 74, 80)
+						end
+					elseif not c:IsA("DataModelMesh") then
 						c:Destroy()
 					end
 				end
@@ -143,7 +150,16 @@ local function window(k: Kit, f: Frame, wide: number, high: number, thin: number
 	k.bit(V(wide - cut * 2 + thin * 2, thin, deep), middle * CF(0, top, 0))
 	local foot = f.At.Y - high / 2 - f.Rail -- from the glass down to the rail, and a little into the gun
 	k.bit(V(wide + thin * 2, 0.045, long), middle * CF(0, -high / 2 - 0.0225, -0.05))
-	k.bit(V(wide * 0.5, foot + 0.06, long * 0.83), middle * CF(0, -high / 2 - (foot + 0.06) / 2, -0.05))
+	if foot > 0.09 then -- a riser: two plates with daylight between them, and the bolts through
+		for _, x in { -1, 1 } do
+			k.bit(V(0.016, foot, long * 0.6), middle * CF(x * wide * 0.27, -high / 2 - foot / 2, -0.05))
+		end
+		for _, z in { -0.09, -0.01 } do
+			k.bit(V(wide * 0.7, 0.028, 0.028), middle * CF(0, -high / 2 - foot * 0.62, z), STEEL)
+		end
+	else
+		k.bit(V(wide * 0.5, foot + 0.06, long * 0.83), middle * CF(0, -high / 2 - (foot + 0.06) / 2, -0.05))
+	end
 	k.bit(V(wide * 0.75, 0.03, long * 0.67), middle * CF(0, -high / 2 - foot + 0.015, -0.05))
 	for _, z in { -0.1, -0.03 } do
 		k.bit(V(0.02, 0.026, 0.026), middle * CF(wide / 2 + thin + 0.008, -high / 2 - 0.0225, z))
@@ -164,17 +180,25 @@ function make.Holo(k, f)
 	k.bit(V(0.17, 0.06, 0.09), CF(f.At + V(0, -0.075, 0.09)), POLYMER) -- the batteries
 end
 function make.Irons(k, f)
-	local rear, top = f.At + V(0, 0, 0.1), f.At.Y
-	local tall = top - f.Rail
+	local rear = V(0, if f.Post then f.Post.Y else f.At.Y, f.At.Z + 0.1)
+	local tall = rear.Y - f.Rail
 	k.bit(V(0.12, 0.03, 0.1), CF(0, f.Rail + 0.015, rear.Z))
 	for _, x in { -1, 1 } do
 		k.bit(V(0.03, tall, 0.03), CF(x * 0.036, f.Rail + tall / 2, rear.Z), STEEL) -- the notch
-		k.bit(V(0.012, tall + 0.01, 0.05), CF(x * 0.05, f.Rail + tall / 2, f.Front), STEEL) -- ears that keep the post from getting knocked
 	end
-	k.bit(V(0.05, tall - 0.045, 0.028), CF(0, f.Rail + (tall - 0.045) / 2, rear.Z), STEEL)
-	k.bit(V(0.11, 0.05, 0.09), CF(0, f.Rail, f.Front), DARK)
-	k.bit(V(0.014, tall, 0.014), CF(0, f.Rail + tall / 2, f.Front), STEEL) -- its tip is where the round goes
+	if tall > 0.05 then
+		k.bit(V(0.05, tall - 0.045, 0.028), CF(0, f.Rail + (tall - 0.045) / 2, rear.Z), STEEL)
+	end
 	k.mark("Sight", CF(rear))
+	if f.Front then
+		local foot = f.Step or f.Rail
+		tall = rear.Y - foot
+		for _, x in { -1, 1 } do -- ears that keep the post from getting knocked
+			k.bit(V(0.012, tall + 0.01, 0.05), CF(x * 0.05, foot + tall / 2, f.Front), STEEL)
+		end
+		k.bit(V(0.11, 0.05, 0.09), CF(0, foot, f.Front), DARK)
+		k.bit(V(0.014, tall, 0.014), CF(0, foot + tall / 2, f.Front), STEEL) -- its tip is where the round goes
+	end
 end
 function make.Prism(k, f)
 	local z = f.At.Z
@@ -198,8 +222,8 @@ function make.FlashHider(k, _, bore)
 end
 function make.Compensator(k, _, bore, _, id)
 	local small = Config.Weapons[id].Class == "Sidearm"
-	local s = if small then V(1, 1, 0.6) else V(1, 1, 1)
-	k.take("Compact", { "Compensator" }, V(0, 0.31, -1.34), bore, s)
+	local s = if small then V(1, 0.75, 0.6) else V(1, 1, 1) -- on a pistol it may not stand higher than the slide
+	k.take("Compact", { "Compensator" }, V(0, 0.31, -1.34), if small then bore - V(0, 0.02, 0) else bore, s)
 	k.mark("Muzzle", CF(bore - V(0, 0, 0.29 * s.Z)))
 end
 function make.Brake(k, _, bore)
@@ -212,8 +236,9 @@ end
 function make.Suppressor(k, _, bore, _, id)
 	local class = Config.Weapons[id].Class
 	if class == "Sidearm" then
-		k.rod(0.105, bore, 0.52, DARK, M.Metal)
-		k.rod(0.115, bore, 0.06, STEEL, M.Metal)
+		local low = bore - V(0, 0.035, 0) -- off-centre, as the real ones for pistols are, so that the sights clear it
+		k.rod(0.105, low, 0.52, DARK, M.Metal)
+		k.rod(0.115, low, 0.06, STEEL, M.Metal)
 		k.mark("Muzzle", CF(bore - V(0, 0, 0.52)))
 		return
 	end
@@ -242,12 +267,12 @@ function make.Angled(k, f, _, hand)
 	end
 	local y, z = hand.Low, f.Grip
 	k.bit(V(0.1, 0.03, 0.52), CF(0, y - 0.005, z), POLYMER, M.SmoothPlastic)
-	ramp(V(0.09, 0.17, 0.36), CF(0, y - 0.1, z - 0.06) * A(math.pi, 0, 0)) -- slopes up toward the muzzle
-	ramp(V(0.09, 0.17, 0.12), CF(0, y - 0.1, z + 0.18) * A(math.pi, math.pi, 0))
+	ramp(V(0.09, 0.17, 0.36), CF(0, y - 0.1, z - 0.06) * A(0, 0, math.pi)) -- slopes up toward the muzzle
+	ramp(V(0.09, 0.17, 0.12), CF(0, y - 0.1, z + 0.18) * A(math.pi, 0, 0))
 	k.mark("Foregrip", CF(0, y - 0.08, z))
 end
 function make.Bipod(k, _, _, hand)
-	k.take("Precision", PRECISION_BIPOD, V(0, 0.23, -1.45), V(0, hand.Low + 0.01, hand.Front + 0.14))
+	k.take("Precision", PRECISION_BIPOD, V(0, 0.23, -1.45), V(0, hand.Low + 0.01, hand.Front + 0.14), V(1.25, 1.25, 1))
 end
 
 function make.Skeleton(k, f, bore)
@@ -274,7 +299,7 @@ end
 
 -- A pistol has room for both under its barrel; on a long gun they sit on either side of the handguard.
 function make.Laser(k, f, _, hand, id)
-	local at = if Config.Weapons[id].Class == "Sidearm" then V(0, hand.Low - 0.045, f.Hand.Back - 0.09) else V(hand.X + 0.045, (hand.Low + hand.High) / 2 + 0.03, hand.Front + 0.26)
+	local at = if Config.Weapons[id].Class == "Sidearm" then V(0, hand.Low - 0.045, f.Hand.Back - 0.09) else V(hand.X + 0.03, (hand.Low + hand.High) / 2 + 0.03, hand.Front + 0.26)
 	k.bit(V(0.075, 0.075, 0.19), CF(at), POLYMER, M.SmoothPlastic)
 	k.bit(V(0.05, 0.02, 0.14), CF(at + V(0, 0.045, 0.01)), STEEL)
 	k.rod(0.045, at + V(0, 0, -0.095), 0.02, STEEL)
@@ -330,8 +355,11 @@ function Guns.fit(gun: Model, id: string, parts: { [string]: string })
 			a.Parent = root
 		end
 	end
-	local k = kitOf(gun, root)
+	local k = kitOf(gun, root, id)
 	local muzzle = root:FindFirstChild("Muzzle") :: Attachment
+	if f.Bore then
+		muzzle.CFrame += V(0, f.Bore - muzzle.CFrame.Y, 0)
+	end
 	local bore = V(muzzle.CFrame.X, muzzle.CFrame.Y, f.Barrel)
 	local hand: { [string]: number } = table.clone(f.Hand) :: any
 	local function strip(names: { string }?)
@@ -345,7 +373,7 @@ function Guns.fit(gun: Model, id: string, parts: { [string]: string })
 	for slot, list in Config.Fit[id] do
 		if slot == "Optic" then
 			strip(if parts.Optic ~= list[1] or not f.Keeps then f.Off else nil)
-		elseif parts[slot] ~= list[1] then
+		elseif parts[slot] ~= list[1] and parts[slot] ~= "Pad" and parts[slot] ~= "Covers" then -- those two go onto what is there
 			strip(f.Own[slot])
 		end
 	end
@@ -365,7 +393,7 @@ function Guns.fit(gun: Model, id: string, parts: { [string]: string })
 	elseif parts.Mag == "Short" then
 		mag(gun, root, 0.68, 1)
 	end
-	if id == "HeavyDmr" and parts.Stock ~= "" and parts.Stock ~= "Pad" then -- its own stock is also what you hold
+	if id == "HeavyDmr" and (parts.Stock == "Skeleton" or parts.Stock == "Marksman") then -- its own stock is also what you hold
 		k.take("Compact", { "Pistol Grip" }, Vector3.zero, V(0, -0.02, 0.02))
 	end
 end

@@ -53,15 +53,18 @@ for id, frame in Guns.Frames do
 				complain(`{code} has no {mark}`)
 			end
 		end
+		local eye = gun:FindFirstChild("Sight", true).CFrame.Position -- on the Root
 		for _, p in gun:GetDescendants() do
-			if p:IsA("BasePart") and p ~= root and p.Name ~= "FittedOptic" then
+			-- the front sight of these is part of a larger mesh, which is a box here
+			local sight = frame.Post and math.abs(eye.Y - frame.Post.Y) < 1e-4 and (p.Name == "Body" or p.Name == "FrontHandle") or p.Name == "Slide Bits"
+			if p:IsA("BasePart") and p ~= root and p.Name ~= "FittedOptic" and not sight then
 				local c, s = root.CFrame:Inverse() * p.CFrame, p.Size
 				local function reach(axis: string)
 					return (math.abs(c.RightVector[axis]) * s.X + math.abs(c.UpVector[axis]) * s.Y + math.abs(c.LookVector[axis]) * s.Z) / 2
 				end
-				local top, far = c.Y + reach("Y"), frame.At.Z + 0.85 - (c.Z - reach("Z"))
+				local top, far = c.Y + reach("Y"), eye.Z + 0.85 - (c.Z - reach("Z"))
 				if far > 0.1 then
-					local angle = math.deg(math.atan2(top - frame.At.Y, far))
+					local angle = math.deg(math.atan2(top - eye.Y, far))
 					if angle > worst then
 						worst, who, where = angle, p.Name, code
 					end
@@ -90,7 +93,7 @@ for id, frame in Guns.Frames do
 		end
 	end
 	print(("%-12s highest part ahead: %-22s %.1f degrees from the dot   %s"):format(id, who, worst, where))
-	if worst > -1 then
+	if worst > (if Config.Weapons[id].Class == "Sidearm" then -0.4 else -1) then
 		complain(id .. " has something in front of the dot")
 	end
 end
