@@ -26,9 +26,12 @@ end
 function Sky.hour(): number
 	return Rules.hour(Config.Day, workspace:GetServerTimeNow() - ((battle:GetAttribute("Began") :: number?) or workspace:GetServerTimeNow()))
 end
-function Sky.text(): string -- "0840  RAIN"
+function Sky.clock(): string -- "0840"
 	local h = Sky.hour()
-	return ("%02d%02d  %s"):format(h // 1, h % 1 * 60, weather():upper())
+	return ("%02d%02d"):format(h // 1, h % 1 * 60 // 1)
+end
+function Sky.text(): string -- "0840  RAIN"
+	return Sky.clock() .. "  " .. weather():upper()
 end
 
 ----------------------------------------------------------------------------------------------------

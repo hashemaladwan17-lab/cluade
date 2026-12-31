@@ -10,6 +10,7 @@ export type Data = {
 	V: number,
 	Coins: number,
 	Xp: number,
+	Army: string, -- "Red", "Blue", or "" before the choice
 	Primary: string, -- the fighter
 	Setups: { [string]: any }, -- by fighter, see Rules.setup
 	Skin: string,
@@ -42,6 +43,7 @@ local function fresh(): Data
 		V = 1,
 		Coins = 0,
 		Xp = 0,
+		Army = "",
 		Primary = "Rifle",
 		Setups = {},
 		Skin = "Standard",

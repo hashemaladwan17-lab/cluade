@@ -1,11 +1,12 @@
 --!strict
 -- The edge of every sector being fought over: a ring of faint, see-through walls in its owner's colour,
--- so you always know whether you are standing in it.
+-- so you always know whether you are standing in it. And which prompt a command post shows you.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Ui = require(script.Parent.Ui)
+local World = require(script.Parent.World)
 
 local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
 local SIDES, HIGH = 24, 26
@@ -49,6 +50,17 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		(r.Decal.Parent :: SurfaceGui).Enabled = battle:GetAttribute("Live" .. i) == true
 		r.Decal.BackgroundColor3 = Ui.team(battle:GetAttribute("Owner" .. i))
+	end
+	local map = workspace:FindFirstChild("Map")
+	for i in Config.Sectors do
+		local post = map and map:FindFirstChild("Post" .. i)
+		local radio = post and post:FindFirstChild("Radio")
+		local owner, up = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Post" .. i) == true
+		for _, p in if radio then radio:GetChildren() else {} do
+			if p:IsA("ProximityPrompt") then -- blow up theirs, repair your own
+				p.Enabled = if p.Name == "Blow" then up and owner ~= "" and owner ~= World.side() else not up and owner == World.side()
+			end
+		end
 	end
 end)
 

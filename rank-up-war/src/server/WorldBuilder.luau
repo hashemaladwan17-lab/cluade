@@ -218,7 +218,7 @@ local MAIN_ROAD = table.move(Config.Road, 1, (#Config.Road + 1) // 2, 1, {}) -- 
 local TRACK_N = { { -540, -30 }, { -470, -170 }, { -330, -240 }, { -170, -210 }, { -77, -120 }, { -72, -46 }, { -76, 10 } }
 local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 24, 318 }, { 96, 312 }, { 170, 210 } }
 
-local DEPOT = { -632, 34 }
+local DEPOT = { Config.Base.Depot.X, Config.Base.Depot.Z }
 local TRACK_D = { { -632, -34 }, { -632, 14 } } -- into the depot
 -- Something still burning: x, z, height over the ground, size, flames
 local BURNING: { { any } } = { { -142, 56, 5, 1.1, true }, { -52, 88, 9, 0.9, false }, { -24, 9, 2.5, 0.7, true }, { -228, 142, 12, 1.4, false }, { 24, -160, 38, 1.5, false } }
@@ -687,6 +687,19 @@ local function sandbags(x: number, z: number, yaw: number, length: number)
 	model.Parent = root
 end
 
+-- Three steel beams welded into a cross that no vehicle gets over, with a coil of wire beside it.
+local function hedgehog(cf: CFrame)
+	local m = Instance.new("Model")
+	m.Name = "Hedgehog"
+	for _, a in { CFrame.Angles(0.62, 0, 0.62), CFrame.Angles(-0.62, 0.9, -0.62), CFrame.Angles(0.1, 0.5, 1.35) } do
+		for _, s in { -1, 1 } do -- an H of three plates each
+			part(m, V(0.9, 6.4, 0.16), cf * CF(0, 2, 0) * a * CF(0, 0, s * 0.36), rgb(98, 70, 54), M.CorrodedMetal)
+		end
+		part(m, V(0.16, 6.4, 0.7), cf * CF(0, 2, 0) * a, rgb(92, 66, 50), M.CorrodedMetal)
+	end
+	m.Parent = root
+end
+
 -- Shell-stripped tree
 local function deadTree(x: number, z: number, scale: number)
 	local model = Instance.new("Model")
@@ -1087,10 +1100,10 @@ local function loop(name: string, at: Vector3)
 end
 
 -- Something still burning: a column of smoke the wind leans on, and flames where `hot`.
-local function burning(at: Vector3, size: number, hot: boolean)
+local function burning(at: Vector3, size: number, hot: boolean, unlit: Model?)
 	local spot = Instance.new("Attachment")
 	spot.Name = if hot then "Fire" else "Smoke"
-	local anchor = part(root, V(0.4, 0.4, 0.4), CF(at), rgb(0, 0, 0), M.SmoothPlastic, true)
+	local anchor = part(unlit or root, V(0.4, 0.4, 0.4), CF(at), rgb(0, 0, 0), M.SmoothPlastic, true)
 	anchor.Name, anchor.Transparency = "Burning", 1
 	spot.Parent = anchor
 	local smoke: any = Instance.new("ParticleEmitter")
@@ -1101,7 +1114,7 @@ local function burning(at: Vector3, size: number, hot: boolean)
 	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(0.12, 0.35), NumberSequenceKeypoint.new(1, 1) })
 	smoke.SpreadAngle, smoke.Rotation, smoke.RotSpeed = Vector2.new(6, 6), NumberRange.new(0, 360), NumberRange.new(-9, 9)
 	smoke.Drag, smoke.WindAffectsDrag, smoke.LightInfluence = 0.12, true, 1
-	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.EmissionDirection, smoke.Enabled = Enum.NormalId.Top, not unlit
 	smoke.Parent = spot
 	if hot then
 		local fire: any = Instance.new("ParticleEmitter")
@@ -1112,13 +1125,65 @@ local function burning(at: Vector3, size: number, hot: boolean)
 		fire.Transparency = NumberSequence.new(0.25, 1)
 		fire.LightEmission, fire.LightInfluence = 0.8, 0
 		fire.SpreadAngle, fire.Rotation, fire.RotSpeed = Vector2.new(12, 12), NumberRange.new(0, 360), NumberRange.new(-60, 60)
-		fire.EmissionDirection = Enum.NormalId.Top
+		fire.EmissionDirection, fire.Enabled = Enum.NormalId.Top, not unlit
 		fire.Parent = spot
 		local light = Instance.new("PointLight")
 		light.Color, light.Range, light.Brightness, light.Shadows = rgb(255, 160, 84), 26 * size, 1.4, false
-		light.Parent = spot
-		loop("Fire", at)
+		light.Enabled, light.Parent = not unlit, spot
+		if not unlit then
+			loop("Fire", at)
+		end
 	end
+end
+
+-- A sector's command post: a radio under a camouflage net, a mast, a generator and the owner's flag. The server puts
+-- the prompts on it and lights the fire when it is blown up (Posts). The open side is -z.
+local function post(cf: CFrame, i: number)
+	local m = model("Post" .. i)
+	local wood, steel, green = rgb(104, 84, 62), rgb(92, 92, 88), rgb(78, 82, 58)
+	-- the table, and the set on it
+	part(m, V(7, 0.3, 2.6), cf * CF(0, 2.9, 1.6), wood, M.WoodPlanks)
+	for _, s in { -1, 1 } do
+		part(m, V(0.3, 3.2, 2.2), cf * CF(s * 3.1, 1.3, 1.6), wood, M.Wood)
+	end
+	local radio = part(m, V(2.6, 1.7, 1.4), cf * CF(-0.6, 3.9, 1.9), green, M.Metal)
+	radio.Name = "Radio"
+	part(m, V(2.2, 1.2, 0.1), cf * CF(-0.6, 3.95, 1.17), rgb(38, 40, 38), M.SmoothPlastic, true)
+	for k = 0, 3 do
+		local knob = part(m, V(0.12, 0.26, 0.26), cf * CF(-1.4 + k * 0.5, 3.6, 1.1) * CFrame.Angles(0, math.pi / 2, 0), rgb(196, 190, 170), M.SmoothPlastic, true)
+		knob.Shape = Enum.PartType.Cylinder
+	end
+	part(m, V(0.8, 0.5, 0.05), cf * CF(-1.1, 4.25, 1.1), rgb(214, 170, 90), M.SmoothPlastic, true) -- dial
+	part(m, V(1.3, 0.35, 0.5), cf * CF(1.7, 3.2, 1.3) * CFrame.Angles(0, 0.3, 0), rgb(30, 31, 30), M.SmoothPlastic, true) -- handset
+	part(m, V(2, 0.04, 1.5), cf * CF(2.2, 3.07, 2) * CFrame.Angles(0, -0.12, 0), rgb(206, 200, 178), M.SmoothPlastic, true) -- map sheet
+	part(m, V(3, 1.8, 2), cf * CF(-5.6, 0.8, -1.4), green, M.WoodPlanks)
+	part(m, V(3, 1.8, 2), cf * CF(-5.4, 2.6, -1.3) * CFrame.Angles(0, 0.2, 0), green, M.WoodPlanks)
+	-- generator
+	part(m, V(2.4, 2.2, 4), cf * CF(6.6, 1, 1.4), rgb(122, 104, 58), M.Metal)
+	tube(m, cf * CF(6.6, 2, 2.6), 1.4, 0.3, rgb(50, 48, 46), M.CorrodedMetal, true)
+	-- net and mast: what comes down when the charge goes off
+	local shelter = Instance.new("Model")
+	shelter.Name = "Shelter"
+	shelter.Parent = m
+	for _, x in { -5.2, 5.2 } do
+		for _, z in { -3.6, 4.6 } do
+			tube(shelter, cf * CF(x, -0.6, z), if z < 0 then 8.2 else 6.8, 0.3, wood, M.Wood)
+		end
+	end
+	local tilt = cf * CF(0, 6.95, 0.5) * CFrame.Angles(0.17, 0, 0)
+	for k = -2, 2 do -- strips of different greens, as nets are
+		part(shelter, V(2.5, 0.12, 10.4), tilt * CF(k * 2.45, rnd(-0.06, 0.06), rnd(-0.3, 0.3)), shade(rgb(88, 92, 62), rnd(0.75, 1.1)), M.Fabric)
+	end
+	tube(shelter, cf * CF(-7.6, -1, 4), 25, 0.35, steel, M.Metal)
+	for k = 0, 2 do
+		part(shelter, V(3.4 - k * 0.8, 0.1, 0.1), cf * CF(-7.6, 21 + k * 1.2, 4), steel, M.Metal, true)
+	end
+	-- flag
+	tube(m, cf * CF(8.6, -1, -3), 17, 0.28, rgb(176, 174, 166), M.Metal)
+	for k = 0, 3 do
+		part(m, V(1.35, 3.4, 0.08), cf * CF(9.4 + k * 1.25, 14 - k * 0.15, -3 + math.sin(k * 1.4) * 0.25) * CFrame.Angles(0, math.cos(k * 1.4) * 0.3, 0), rgb(176, 172, 160), M.Fabric, true).Name = "Cloth"
+	end
+	burning((cf * CF(1, 2, 1)).Position, 0.9, true, m)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1215,7 +1280,7 @@ local function furnish()
 		end
 	end)
 	props("Wire", { { -150, -60, pi / 2 }, { -150, -110, pi / 2 }, { -152, 96, pi / 2 }, { -152, 140, pi / 2 }, { -416, 70, pi / 2 }, { -416, 150, pi / 2 } })
-	props("Rubble", { { -28, 58, 0 }, { -54, -59, 1 }, { -80, 66, 2 }, { 13, -45, 3 } }, function(x, z, yaw)
+	props("Rubble", { { -28, 58, 0 }, { -54, -59, 1 }, { -80, 66, 2 } }, function(x, z, yaw)
 		rubble(root, onGround(x, z, yaw), 8, 24)
 	end)
 	props("Tower", { { -502, 44, 0 }, { -664, -74, 0 } })
@@ -1285,6 +1350,79 @@ local function furnish()
 		both(b[1], b[2], 0, function(x, z)
 			burning(V(x, WorldBuilder.height(x, z) + b[3], z), b[4], b[5])
 		end)
+	end
+	reserve(Config.Base.X, Config.Base.Z, Config.Base.Radius + 4) -- where soldiers deploy
+	for _, w in { { -628, 4 }, { -612, -10 }, { -594, -22 }, { -574, -28 } } do -- and the way out for vehicles
+		reserve(w[1], w[2], 16)
+	end
+	-- command posts, and the defences an army puts up around a sector it holds; the server takes those away again
+	local function room(x: number, z: number, r: number): boolean
+		for dx = -r, r, 4 do
+			for dz = -r, r, 4 do
+				if dx * dx + dz * dz <= r * r and not isFree(x + dx, z + dz) then
+					return false
+				end
+			end
+		end
+		return math.abs(WorldBuilder.height(x + r, z) - WorldBuilder.height(x - r, z)) + math.abs(WorldBuilder.height(x, z + r) - WorldBuilder.height(x, z - r)) < r * 0.35
+	end
+	local function near(i: number, from: number, r: number, low: number, high: number): (number?, number) -- free ground out from a sector, in that direction
+		local s = Config.Sectors[i]
+		for turn = 0, 0.8, 0.1 do
+			for _, side in { -1, 1 } do
+				for out = low, high, 3 do
+					local a = from + turn * side
+					local x, z = s.X + math.cos(a) * out, s.Z + math.sin(a) * out
+					if room(x, z, r) then
+						return x, z
+					end
+				end
+			end
+		end
+		return nil, 0
+	end
+	for i = 1, 3 do
+		local x, z = 20, -34 -- in the village: the only open ground beside the bridge
+		for k = 0, if i < 3 then 7 else -1 do -- elsewhere: toward the rear first, then all round
+			local px, pz = near(i, pi + (if k % 2 == 0 then 1 else -1) * (k + 1) // 2 * pi / 4, 10, 14, 38)
+			if px then
+				x, z = px, pz
+				break
+			end
+		end
+		reserve(x, z, 12)
+		post(onGround(x, z, pi / 2), i)
+		if i < 3 then
+			post(onGround(-x, -z, -pi / 2), 6 - i)
+		end
+	end
+	local map = root
+	for i = 1, 3 do
+		for _, dir in { 0, pi } do
+			local mine, twin = Instance.new("Model"), Instance.new("Model")
+			mine.Name, twin.Name = "Works" .. i .. (if dir == 0 then "Red" else "Blue"), "Works" .. 6 - i .. (if dir == 0 then "Blue" else "Red")
+			mine.Parent, twin.Parent = map, map
+			for k = -2, 2 do
+				local x, z = near(i, dir + k * 0.42, 5, if i == 3 then 98 else 44, if i == 3 then 140 else 72) -- outside the village's streets
+				if x then
+					reserve(x, z, 7)
+					local yaw = math.atan2(-(z - Config.Sectors[i].Z), x - Config.Sectors[i].X) + pi / 2
+					for _, side in if i < 3 then { { mine, 1 }, { twin, -1 } } else { { mine, 1 } } do
+						root = side[1] :: any
+						local turned = if side[2] == 1 then yaw else yaw + pi
+						if k % 2 == 0 then
+							sandbags(x * side[2] :: number, z * side[2] :: number, turned, 12)
+						else
+							hedgehog(onGround(x * side[2] :: number, z * side[2] :: number, turned))
+						end
+					end
+				end
+			end
+			root = map
+			if i == 3 then
+				twin:Destroy() -- the village is its own twin
+			end
+		end
 	end
 	for n = 1, #STREAM - 2 do
 		local a, b = STREAM[n], STREAM[n + 1]

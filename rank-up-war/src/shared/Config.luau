@@ -39,39 +39,49 @@ local Config = {}
 Config.Title = "BLACK RIDGE" -- working title
 
 Config.Match = {
-	Length = 1200,
-	Intermission = 15,
 	TeamSize = 12, -- bots fill each side up to this
-	-- CaptureTime (one soldier alone; more are faster, up to 3x) and Regroup (seconds before the next
-	-- sector can start to change hands) are per mode, below
 	CaptureRadius = 46,
 	RespawnTime = 6,
 	SpawnProtection = 7, -- ends with your first shot
 	Safe = 55, -- no enemy may be this close to where you deploy
 }
 
--- Battles take turns through these.
-Config.ModeOrder = { "Points", "Frontline", "Points", "Random" }
-Config.Modes = {
-	Frontline = { Name = "FRONTLINE", Goal = 0, CaptureTime = 90, Regroup = 30, Text = "One sector is fought over at a time. Take it and the front moves toward the enemy headquarters. Take the last one and the battle is won." },
-	Points = { Name = "CAPTURE THE POINTS", Goal = 0, Tickets = 800, CaptureTime = 45, Regroup = 0, Text = "Capture and hold the points. Every point your army holds drains the enemy's tickets, and so does every enemy you put down. The army that runs out loses." },
-	Random = { Name = "RANDOM POINT", Goal = 4, CaptureTime = 45, Regroup = 15, Text = "One sector at a time, and nobody knows which is next. The first army to secure four wins." },
-} :: { [string]: { Name: string, Goal: number, Tickets: number?, CaptureTime: number, Regroup: number, Text: string } }
+-- One war, without rounds or a clock. The front runs through the five sectors, and a new server takes it up
+-- where the last one left it.
+Config.War = {
+	CaptureTime = 90, -- for one soldier alone; more are faster, up to 3x
+	Regroup = 20, -- seconds after a sector falls before the next one can start to change hands
+	-- the further an army is from home, the slower it is: this keeps the front moving both ways
+	Stretch = 3, -- seconds longer to come back for every sector held beyond the middle
+	Rally = 0.25, -- faster capture for every sector short of two, with your back to the wall
+	-- supplies: what sectors bring in, and what vehicles and artillery use up
+	Start = 140, Most = 400, Low = 40,
+	Reserve = 10, -- a minute, from home, whatever an army holds
+	Cost = { Tank = 60, Truck = 25, Artillery = 15 } :: { [string]: number },
+	DugIn = 180, -- seconds an army holds a sector before its defences stand
+	Switch = 600, -- seconds before you can change armies again
+	PayEvery = 300, Pay = 25, PaySector = 10, -- seconds; and pay for your service, more for every sector your army holds
+	SaveEvery = 120,
+}
+-- Every sector has a command post. While it works its owner can deploy there and gets its supplies.
+Config.Post = { Reach = 10, Blow = 5, Fuse = 6, Repair = 6, Mend = 240, Burns = 25, Radius = 18, Damage = 160, Far = 220 } -- Mend: seconds until the engineers have done it for you. Burns: supplies lost. Far: from where a bot will go to one
 
 Config.Teams = {
-	Red = { Name = "FEDERATION", Color = rgb(214, 70, 56), Cloth = rgb(74, 80, 60), Gear = "B" },
-	Blue = { Name = "COALITION", Color = rgb(64, 140, 230), Cloth = rgb(214, 216, 214), Gear = "A" },
-} :: { [string]: { Name: string, Color: Color3, Cloth: Color3, Gear: string } }
+	Red = { Name = "FEDERATION", Color = rgb(214, 70, 56), Cloth = rgb(74, 80, 60), Gear = "B", Text = "Holds the west of the valley. Field green. Headquarters stand on the west road, behind the sawmill." },
+	Blue = { Name = "COALITION", Color = rgb(64, 140, 230), Cloth = rgb(214, 216, 214), Gear = "A", Text = "Holds the east of the valley. Winter white. Headquarters stand on the east road, behind the rail yard." },
+} :: { [string]: { Name: string, Color: Color3, Cloth: Color3, Gear: string, Text: string } }
 
 -- Battlefield: half-lengths in studs. 1440 x 960 is about 400 m x 270 m.
 Config.World = { HalfX = 720, HalfZ = 480, Pixel = 3 } -- Pixel: studs to a pixel on the map
-Config.Sectors = {
-	{ Name = "FEDERATION HQ", X = -540, Z = -70 },
-	{ Name = "SAWMILL", X = -270, Z = 110 },
-	{ Name = "VARNA VILLAGE", X = 0, Z = 0 },
-	{ Name = "RAIL YARD", X = 270, Z = -110 },
-	{ Name = "COALITION HQ", X = 540, Z = 70 },
+Config.Sectors = { -- Supply: what its command post brings in, a minute
+	{ Name = "FEDERATION HQ", X = -540, Z = -70, Supply = 8 },
+	{ Name = "SAWMILL", X = -270, Z = 110, Supply = 8 },
+	{ Name = "VARNA VILLAGE", X = 0, Z = 0, Supply = 5 },
+	{ Name = "RAIL YARD", X = 270, Z = -110, Supply = 8 },
+	{ Name = "COALITION HQ", X = 540, Z = 70, Supply = 8 },
 }
+-- Where an army comes from: tents, and the depot its vehicles leave from. The east is the same, turned half round.
+Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Tank = { -11, 18 }, Truck = { 11, 18 } } }
 
 -- The main road, west to centre. The east half is the same road turned half round.
 Config.Road = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
@@ -213,8 +223,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Truck = 50, Win = 150, Loss = 75 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Truck = 150, Hold = 30, Win = 500, Loss = 250 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Truck = 50, Post = 40, Win = 250, Loss = 100 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Truck = 150, Post = 150, Service = 100, Win = 750, Loss = 300 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {
@@ -242,8 +252,8 @@ Config.Quests = {
 	{ Id = "Kills", Text = "Eliminate %d enemies", Goal = 20, Coins = 200 },
 	{ Id = "Captures", Text = "Secure %d sectors", Goal = 3, Coins = 200 },
 	{ Id = "Headshots", Text = "Eliminate %d enemies with headshots", Goal = 5, Coins = 250 },
-	{ Id = "Battles", Text = "Finish %d battles", Goal = 2, Coins = 200 },
-	{ Id = "Wins", Text = "Win %d battle", Goal = 1, Coins = 250 },
+	{ Id = "Minutes", Text = "Serve %d minutes at the front", Goal = 30, Coins = 200 },
+	{ Id = "Posts", Text = "Blow up or repair %d command posts", Goal = 2, Coins = 250 },
 	{ Id = "Frags", Text = "Eliminate %d enemies with grenades", Goal = 3, Coins = 250 },
 	{ Id = "LongShots", Text = "Eliminate %d enemies beyond 100 metres", Goal = 4, Coins = 250 },
 }

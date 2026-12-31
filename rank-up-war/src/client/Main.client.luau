@@ -72,12 +72,12 @@ function events.Pay(info)
 	Hud.pay(info.Text, info.Coins)
 end
 function events.Sector(info)
-	local what = Config.Teams[info.Team].Name .. " HAVE SECURED " .. Ui.letter(info.Index) .. ", " .. Config.Sectors[info.Index].Name
+	local what = Config.Teams[info.Team].Name .. (if info.Held then " HAS HELD " else " HAS TAKEN ") .. Ui.letter(info.Index) .. ", " .. Config.Sectors[info.Index].Name
 	local more = ("Federation holds %d, Coalition holds %d"):format(info.Red, info.Blue)
 	Hud.headline(what, if info.Next then more .. ".  Next: " .. info.Next else more, 5, info.Team)
 end
-function events.Result(info)
-	Hud.headline(if info.Draw then "CEASEFIRE" elseif info.Won then "BATTLE WON" else "BATTLE LOST", Ui.comma(info.Coins) .. " pay for the battle", 10, if info.Won then World.side() else nil)
+function events.Operation(info)
+	Hud.headline(Config.Teams[info.By].Name .. " HAS TAKEN THE WHOLE VALLEY", (if info.Won then "Operation won. Hold it: they are coming back with reinforcements" else "Operation lost. Reinforcements are at headquarters. Take the valley back") .. "   +" .. Ui.comma(info.Coins) .. " pay", 10, info.By)
 end
 function events.LevelUp(info)
 	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Weapons[info.Gun].Class .. " fighter unlocked" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)

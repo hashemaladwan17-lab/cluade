@@ -82,7 +82,7 @@ eq(Rules.pickTeam(1, 1, 50, 10), "Blue", "losing side")
 
 -- front line
 local p = 0
-for _ = 1, 4 * Config.Modes.Frontline.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.Modes.Frontline.CaptureTime) end
+for _ = 1, 4 * Config.War.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.War.CaptureTime) end
 eq(p, 1, "one soldier takes a neutral sector within CaptureTime")
 eq(Rules.capture(0.5, 3, 3, 1, 25), 0.5, "even numbers hold")
 eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 3, 1, 25), "crowds cap at three")
@@ -91,8 +91,26 @@ eq((Rules.advance(3, "Blue", 5)), 2, "Blue pushes west")
 local nxt, winner = Rules.advance(5, "Red", 5)
 ok(nxt == nil and winner == "Red", "last sector wins")
 
-local red, blue = Rules.drain({ "Red", "Red", "", "Red", "Blue" }, 4)
-ok(red == 1 and blue == 3, "each point held costs the other army a ticket every four seconds")
+-- the war is saved as two values; the rest follows from them
+local function line(active, holder) local o, i = Rules.front(active, holder, 5) return table.concat(o, "|") .. " " .. i end
+eq(line(nil, nil), "Red|Red||Blue|Blue 3", "a new war starts in the middle")
+eq(line(4, "Blue"), "Red|Red|Red|Blue|Blue 4", "Red has the village and stands before the rail yard")
+eq(line(5, "Red"), "Red|Red|Red|Red|Red 5", "Red has everything")
+eq(line(1, ""), "|Blue|Blue|Blue|Blue 1", "the first sector is nobody's")
+for _, bad in { 0, 6, 2.5, "4", -1, 0 / 0 } do eq(line(bad, "Red"), "Red|Red||Blue|Blue 3", "a broken save starts in the middle") end
+eq(line(2, "Green"), "Red||Blue|Blue|Blue 2", "an unknown owner is nobody")
+
+local up, west = { true, true, true, true, true }, { "Red", "Red", "", "Blue", "Blue" }
+eq(Rules.supplies(west, up, Config.Sectors, "Red", 10, 60), Rules.supplies(west, up, Config.Sectors, "Blue", 10, 60), "both sides are supplied alike")
+local full = Rules.supplies(west, up, Config.Sectors, "Red", 10, 60)
+up[2] = false
+eq(Rules.supplies(west, up, Config.Sectors, "Red", 10, 60), full - Config.Sectors[2].Supply, "a wrecked command post brings in nothing")
+ok(full > Config.War.Cost.Truck and full * 4 > Config.War.Cost.Tank, "two sectors pay for a truck a minute and a tank every four")
+eq(Rules.respawn(6, 3, 2) .. " " .. Rules.respawn(6, 3, 3) .. " " .. Rules.respawn(6, 3, 5), "6 6 12", "far from home it takes longer to come back")
+eq(Rules.rally(0.25, 0) .. " " .. Rules.rally(0.25, 1) .. " " .. Rules.rally(0.25, 2) .. " " .. Rules.rally(0.25, 5), "1.5 1.25 1 1", "an army with its back to the wall is faster")
+ok(Rules.mayJoin(0, 0, 12) and Rules.mayJoin(3, 0, 12) and not Rules.mayJoin(4, 0, 12), "four friends may play together")
+ok(Rules.mayJoin(5, 4, 12) and not Rules.mayJoin(6, 4, 12), "with more players the armies stay even")
+ok(not Rules.mayJoin(12, 12, 12), "an army can be full")
 
 local bend = { { 0, 0 }, { 100, 0 }, { 100, 100 } }
 local rx, rz = Rules.byRoad(bend, 90, 5, 100, 80, 30)
@@ -153,9 +171,6 @@ for _, target in { v3(100, 5, -200), v3(-150, 2, 80), v3(0, 10, 300) } do
 end
 ok(Config.Tank.Hurt.Rocket * 2 < Config.Tank.Health and Config.Tank.Hurt.Rocket * 3 >= Config.Tank.Health, "a tank takes three rockets from the front")
 
-for _, id in Config.ModeOrder do
-	ok(Config.Modes[id].CaptureTime > 0 and Config.Modes[id].Text, id .. " is a complete mode")
-end
 for id, f in Config.Fighters do
 	ok(Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
 	ok(f.Guns[1] == id, id .. " starts with his own gun")
@@ -244,6 +259,57 @@ for i, s in Config.Sectors do
 		ok(open >= 8, `{s.Name}: only {open} of 40 arrival points are open on side {dir}`)
 	end
 end
+local function crushed(q)
+	local thing = if q.Parent == map then q else q.Parent
+	return thing.Name:match("^Sandbag") or thing.Name:match("^Barrier") or thing.Name:match("^Fence")
+end
+-- command posts: one in every sector, inside the ring; defences for both armies in every sector
+for i, s in Config.Sectors do
+	local post = map:FindFirstChild("Post" .. i)
+	ok(post and post:FindFirstChild("Radio") and post:FindFirstChild("Shelter"), s.Name .. " has no command post")
+	local at = post.Radio.CFrame.Position
+	local far = math.sqrt((at.X - s.X) ^ 2 + (at.Z - s.Z) ^ 2)
+	ok(far < Config.Match.CaptureRadius, `the command post of {s.Name} is {far} away`)
+	for _, team in { "Red", "Blue" } do
+		local works = map:FindFirstChild("Works" .. i .. team)
+		ok(works and #works:GetChildren() >= 2, `{s.Name}: too few defences for {team}`)
+	end
+end
+-- a vehicle gets from the depot to the road without hitting anything, and so does everybody who deploys beside it
+for _, side in { 1, -1 } do
+	local d = Config.Base.Depot
+	for kind, half in { Tank = 7, Truck = 5 } do
+		local x, z = (d.X + d[kind][1]) * side, d[kind][2] * side
+		for _ = 1, 200 do
+			local rx, rz = Rules.byRoad(Config.Road, x, z, 0, 0, 32)
+			local to = v3(rx - x, 0, rz - z)
+			if to.Magnitude < 33 and math.abs(z) > 0 and select(2, Rules.byRoad(Config.Road, x, z, x, z, 0)) - z < 2 and math.abs(select(2, Rules.byRoad(Config.Road, x, z, x, z, 0)) - z) < 2 then break end
+			local y = World.height(x, z)
+			for _, w in walls do
+				local p = w.At
+				if math.abs(p.X - x) < 70 and math.abs(p.Z - z) < 70 and not crushed(w.Part) then
+					local near, size = w.Part.CFrame:PointToObjectSpace(v3(x, y + 3, z)), w.Part.Size / 2
+					local gap = v3(math.max(0, math.abs(near.X) - size.X), math.max(0, math.abs(near.Y) - size.Y - 2), math.max(0, math.abs(near.Z) - size.Z))
+					if gap.Magnitude < half then
+						ok(false, `{kind} from the depot runs into {w.Part:GetFullName()} at {x // 1}, {z // 1}`)
+					end
+				end
+			end
+			x, z = x + to.Unit.X * 3, z + to.Unit.Z * 3
+		end
+		ok(math.abs(x) < 640, kind .. " leaves the depot")
+	end
+	local b, open = Config.Base, 0
+	for k = 0, 15 do
+		local x, z = (b.X + math.cos(k) * b.Radius * (k % 4 + 1) / 4) * side, (b.Z + math.sin(k) * b.Radius * (k % 4 + 1) / 4) * side
+		local clear = true
+		for _, q in solid do
+			if (q[1].X - x) ^ 2 + (q[1].Z - z) ^ 2 < math.min(q[2] + 1.5, 6) ^ 2 then clear = false break end
+		end
+		open += if clear then 1 else 0
+	end
+	ok(open >= 10, `only {open} of 16 places at headquarters are open`)
+end
 -- a bot tank keeps to the main road: it must pass every sector and have nothing in its way
 for _, s in Config.Sectors do
 	local x, z = Rules.byRoad(Config.Road, s.X, s.Z, s.X, s.Z, 0)
@@ -269,10 +335,6 @@ for _, run in { { -450, -340, -40 }, { -340, -450, -40 }, { -440, -350, 100 }, {
 		end
 	end
 	ok(least > -0.6, `the tank digs {least} into the ground crossing at z {z}, way {way}`)
-end
-local function crushed(q)
-	local thing = if q.Parent == map then q else q.Parent
-	return thing.Name:match("^Sandbag") or thing.Name:match("^Barrier") or thing.Name:match("^Fence")
 end
 local blocked = {}
 for i = 2, #Config.Road do

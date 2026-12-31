@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Combat = require(script.Parent.Combat)
+local Posts = require(script.Parent.Posts)
 local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
@@ -111,6 +112,7 @@ function Bots.run(unit: Unit)
 	local moved = false -- the front has moved on: keep walking until there is a new route
 	local target: Unit?, noticed = nil, 0
 	local saving: Unit?, kneeling = nil, 0 -- a fallen player this bot is going to pick up
+	local post: number?, place, done = nil, CFrame.identity, 0 -- a command post it is going to blow up or repair, and when the work is done
 	local rocketAt = os.clock() + 5
 	local skill = 0.7 + math.random() * 0.7 -- aim error multiplier
 	local rest, pinned = "Stand", false -- how it waits, and whether fire has it on the ground
@@ -142,9 +144,20 @@ function Bots.run(unit: Unit)
 				task.wait(0.12)
 				continue
 			end
+			local job = post
+			if job and done > 0 and os.clock() > done then
+				if not target then
+					task.spawn(Posts.use, job, unit)
+				end
+				post, done, holdUntil = nil, 0, 0
+			end
 			if (moved or not goal) and os.clock() > math.max(holdUntil, nextRoute) then
 				nextRoute, moved = os.clock() + 0.1, false
-				local spot = if body then body.Position else pickSpot(unit)
+				post, done = nil, 0
+				if not body and not order(unit) then
+					post, place = Posts.job(unit)
+				end
+				local spot = if body then body.Position elseif post then place.Position else pickSpot(unit)
 				if spot then
 					local ok = pcall(path.ComputeAsync, path, pos, spot)
 					if ok and path.Status == Enum.PathStatus.Success then
@@ -167,6 +180,14 @@ function Bots.run(unit: Unit)
 						goal, holdUntil = nil, os.clock() + 3 + math.random() * 8
 						unit.Humanoid:Move(Vector3.zero)
 						rest = if math.random() < 0.6 then "Crouch" else "Stand"
+						local work = if job then Posts.work(job, unit) else nil
+						if work then
+							done = os.clock() + work
+							holdUntil, rest = done, "Crouch"
+							face(-place.LookVector)
+						else
+							post = nil
+						end
 					end
 				else
 					rest = "Stand"
@@ -187,7 +208,7 @@ function Bots.run(unit: Unit)
 				end
 			end
 			local going = goal
-			if going and not saving then
+			if going and not saving and not post then
 				local told = order(unit)
 				local far = if told then (going - told).Magnitude else math.huge
 				for _, g in if told then {} else Bots.goals do

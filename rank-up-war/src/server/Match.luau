@@ -1,13 +1,15 @@
 --!strict
--- The battle itself, in one of three modes: Frontline (one sector at a time, and the front moves),
--- Points (every sector at once, held to drain the enemy's tickets) and Random (one sector at a time, anywhere).
+-- The war: which army every player is in, where soldiers deploy, and the front, which moves from sector to
+-- sector for as long as the server runs. Campaign holds what is saved of it, Posts the command posts.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Bots = require(script.Parent.Bots)
+local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
+local Posts = require(script.Parent.Posts)
 local Profile = require(script.Parent.Profile)
 local Progress = require(script.Parent.Progress)
 local Sky = require(script.Parent.Sky)
@@ -22,15 +24,11 @@ type Unit = Soldiers.Unit
 local Match = {}
 local battle = Net.Battle
 local COUNT = #Config.Sectors
-local mode = "Frontline"
-local active = 3 -- the sector being fought over; in Points, the middle one
-local live: { number } = { 3 }
-local progress: { number } = { 0, 0, 0, 0, 0 }
-local score: { [string]: number } = { Red = 0, Blue = 0 }
-local owner: { string } = {}
+local progress = 0 -- in the sector being fought over: -1 Red has it, 1 Blue has it
 local hot: { boolean } = {} -- enemies of the owner are standing on it
 local photo: buffer? = nil
-local teams: { [Player]: string } = {}
+local teams: { [Player]: string } = {} -- nobody is in an army before choosing one
+local switchAt: { [Player]: number } = {}
 local readyAt: { [Player]: number } = {}
 local botSeats: { [string]: { [number]: Unit | number } } = { Red = {}, Blue = {} } -- a body, or when to send the next
 local lastLife: { [string]: { [number]: Unit } } = { Red = {}, Blue = {} } -- who had that seat last
@@ -48,19 +46,18 @@ focus.CanCollide, focus.CanQuery, focus.CanTouch = false, false, false
 focus.Parent = workspace
 
 local function publish()
-	Bots.goals = {}
-	for _, i in live do
-		table.insert(Bots.goals, { At = sectorPos(i), Owner = owner[i], Hot = hot[i] == true })
-	end
-	Tanks.objective = sectorPos(active)
+	local active = Campaign.Active
+	Bots.goals = { { At = sectorPos(active), Owner = Campaign.Owner[active], Hot = hot[active] == true } }
+	Tanks.objective = Bots.goals[1].At
 	focus.Position = Tanks.objective + Vector3.new(0, 45, 0)
 	battle:SetAttribute("Active", active)
-	battle:SetAttribute("ScoreRed", math.floor(score.Red))
-	battle:SetAttribute("ScoreBlue", math.floor(score.Blue))
-	for i = 1, COUNT do
-		battle:SetAttribute("Live" .. i, table.find(live, i) ~= nil)
-		battle:SetAttribute("Progress" .. i, progress[i])
-		battle:SetAttribute("Owner" .. i, owner[i])
+	for team, won in Campaign.Won do
+		battle:SetAttribute("Won" .. team, won)
+	end
+	for i, team in Campaign.Owner do
+		battle:SetAttribute("Live" .. i, i == active)
+		battle:SetAttribute("Progress" .. i, if i == active then progress elseif team == "Red" then -1 else 1)
+		battle:SetAttribute("Owner" .. i, team)
 		battle:SetAttribute("Hot" .. i, hot[i] == true)
 	end
 end
@@ -74,9 +71,9 @@ local function clear(at: Vector3, team: string, reach: number): boolean
 	return true
 end
 
--- A sector you hold with no enemy on it can be deployed to.
-local function canDeploy(team: string, i: number): boolean
-	return owner[i] == team and not hot[i]
+-- Why nobody can deploy to a sector now; nil when they can.
+local function closed(team: string, i: number): string?
+	return if Campaign.Owner[i] ~= team then "is not yours" elseif hot[i] then "is under attack" elseif not Posts.Up[i] then "has no working command post" else nil
 end
 
 local function atSector(team: string, i: number): CFrame?
@@ -92,9 +89,23 @@ local function atSector(team: string, i: number): CFrame?
 	return nil
 end
 
+-- Headquarters: the tents beside the depot. nil when the enemy is standing in them.
+local function atBase(team: string): CFrame?
+	local b, sign = Config.Base, if team == "Red" then 1 else -1
+	for _ = 1, 30 do
+		local r, a = math.sqrt(math.random()) * b.Radius, math.random() * math.pi * 2
+		local hit = Combat.land(Vector3.new((b.X + math.cos(a) * r) * sign, 220, (b.Z + math.sin(a) * r) * sign), 400)
+		if hit and hit.Instance == workspace.Terrain and clear(hit.Position, team, Config.Match.Safe) then
+			local at = hit.Position + Vector3.new(0, 4, 0)
+			return CFrame.lookAt(at, Vector3.new(b.Depot.X * sign, at.Y, b.Depot.Z * sign)) -- facing the vehicles
+		end
+	end
+	return nil
+end
+
 -- Reinforcements arrive on foot from their own side, well behind the fighting and off the roofs.
 local function spawnPoint(team: string): CFrame
-	local at = if mode ~= "Points" then active elseif team == "Red" then 1 else COUNT
+	local at = Campaign.Active
 	local here = Config.Sectors[at]
 	local back = at + (if team == "Red" then -1 else 1)
 	local home = Config.Sectors[back] or { X = here.X + (if team == "Red" then -160 else 160), Z = here.Z }
@@ -116,26 +127,21 @@ local function spawnPoint(team: string): CFrame
 	return CFrame.lookAt(best, Vector3.new(here.X, best.Y, here.Z))
 end
 
--- The road behind the lines, where there is room for a tank: across country it could start in a trench.
-local solid = OverlapParams.new()
-solid.FilterDescendantsInstances = { workspace.Terrain }
-local function roadPoint(team: string): CFrame
-	local near, goal = spawnPoint(team).Position, Tanks.objective
-	local x, z = Rules.byRoad(Config.Road, near.X, near.Z, near.X, near.Z, 0)
-	local toX, toZ = Rules.byRoad(Config.Road, x, z, goal.X, goal.Z, 20)
+-- Vehicles stand in front of the depot, facing the gate, and cost supplies.
+Tanks.place = function(team: string, kind: string): CFrame
+	local d, sign = Config.Base.Depot, if team == "Red" then 1 else -1
+	local spot = (d :: any)[kind]
+	local x, z = (d.X + spot[1]) * sign, spot[2] * sign
 	local hit = workspace:Raycast(Vector3.new(x, 220, z), Vector3.new(0, -400, 0), Combat.Cover)
-	local at = Vector3.new(x, if hit then hit.Position.Y else near.Y - 4, z)
-	return CFrame.lookAt(at, Vector3.new(toX, at.Y, toZ))
+	return CFrame.lookAlong(Vector3.new(x, if hit then hit.Position.Y else 20, z), Vector3.new(0, 0, -sign))
 end
-Tanks.place = function(team: string): CFrame
-	local at = roadPoint(team)
-	for _ = 1, 30 do
-		if #workspace:GetPartBoundsInBox(at + Vector3.new(0, 5.5, 0), Vector3.new(16, 8, 28), solid) == 0 then
-			break
-		end
-		at = roadPoint(team)
+Tanks.buy = function(team: string, kind: string): boolean
+	local cost = Config.War.Cost[kind]
+	if Campaign.Stock[team] < cost then
+		return false
 	end
-	return at
+	Campaign.Stock[team] -= cost
+	return true
 end
 
 local function squadOf(player: Player): number
@@ -169,16 +175,17 @@ local function deploy(player: Player, where: unknown)
 		return
 	end
 	local at: CFrame? = nil
-	if where == -1 then
-		at = atSquad(player, team)
-		if not at then
-			Net.Fx:FireClient(player, "Toast", { Text = "Nobody in your squad is in a safe place. You came in from the rear" })
-		end
+	local why = nil
+	if where == -2 then
+		at, why = atBase(team), "The enemy is at headquarters"
+	elseif where == -1 then
+		at, why = atSquad(player, team), "Nobody in your squad is in a safe place"
 	elseif type(where) == "number" and Config.Sectors[where] then
-		at = if canDeploy(team, where) then atSector(team, where) else nil
-		if not at then
-			Net.Fx:FireClient(player, "Toast", { Text = Config.Sectors[where].Name .. " is under attack. You came in from the rear" })
-		end
+		local no = closed(team, where)
+		at, why = if no then nil else atSector(team, where), Config.Sectors[where].Name .. " " .. (no or "is under attack")
+	end
+	if why and not at then
+		Net.Fx:FireClient(player, "Toast", { Text = why .. ". You came in from the rear" })
 	end
 	local spot = at or spawnPoint(team)
 	pcall(function()
@@ -192,7 +199,7 @@ local function deploy(player: Player, where: unknown)
 		end
 		local saved = Profile.get(player)
 		Soldiers.spawn(player.Name, team, player, if saved then saved.Primary else "Rifle", spot, squadOf(player), if saved then Progress.setup(saved) else nil)
-		Progress.funnel(player, 2, "Deployed")
+		Progress.funnel(player, 3, "Deployed")
 	end
 end
 
@@ -234,23 +241,6 @@ local function joinSquad(player: Player, squad: unknown)
 	player:SetAttribute("Squad", squad)
 end
 
-Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: unknown)
-	local unit = Soldiers.forPlayer(player)
-	if name == "Squad" then
-		joinSquad(player, where)
-	elseif name == "Mark" and unit and unit.Alive and Combat.Live then
-		mark(player, unit, where)
-	end
-	if name == "Deploy" then
-		deploy(player, where)
-	elseif unit and not unit.Alive and name == "Medic" then
-		Support.call(unit)
-	elseif unit and not unit.Alive and name == "GiveUp" then
-		Support.tooLate(unit)
-		player.ReplicationFocus = focus
-	end
-end)
-
 local function stat(player: Player, name: string)
 	local stats = player:FindFirstChild("leaderstats")
 	local v = stats and stats:FindFirstChild(name)
@@ -264,10 +254,7 @@ Combat.onDeath = function(unit: Unit, by: Unit?)
 		stat(by.Player, "Kills")
 	end
 	Support.fell(unit)
-	if mode == "Points" then
-		score[unit.Team] -= 1
-	end
-	local p = unit.Player
+	local p, wait = unit.Player, Rules.respawn(Config.Match.RespawnTime, Config.War.Stretch, Rules.held(Campaign.Owner, unit.Team))
 	if p then
 		stat(p, "Deaths")
 		task.delay(Config.Revive.Window, function()
@@ -275,8 +262,8 @@ Combat.onDeath = function(unit: Unit, by: Unit?)
 				p.ReplicationFocus = focus
 			end
 		end)
-		readyAt[p] = os.clock() + Config.Match.RespawnTime
-		Net.Fx:FireClient(p, "Down", { By = if by then by.Name else nil, Team = if by then by.Team else nil, Wait = Config.Match.RespawnTime, Window = Config.Revive.Window, Killer = if by and by ~= unit then by.Model else nil })
+		readyAt[p] = os.clock() + wait
+		Net.Fx:FireClient(p, "Down", { By = if by then by.Name else nil, Team = if by then by.Team else nil, Wait = wait, Window = Config.Revive.Window, Killer = if by and by ~= unit then by.Model else nil })
 	end
 end
 
@@ -303,13 +290,7 @@ local function back(unit: Unit, at: CFrame): Unit?
 	return nil
 end
 
-Support.back = function(unit: Unit, at: CFrame): Unit?
-	local fresh = back(unit, at)
-	if fresh and mode == "Points" then
-		score[unit.Team] += 1 -- a life saved is a ticket saved
-	end
-	return fresh
-end
+Support.back = back
 
 local function humans(team: string): number
 	local n = 0
@@ -333,12 +314,6 @@ local function fighting(team: string): number
 	return n
 end
 
--- With every point open, bots deploy forward too, or they would spend the battle walking.
-local function botPoint(team: string): CFrame
-	local i = math.random(0, COUNT)
-	return if mode == "Points" and i > 0 and canDeploy(team, i) then atSector(team, i) or spawnPoint(team) else spawnPoint(team)
-end
-
 local turn = math.random(0, 1)
 local function fillBots()
 	local now = os.clock()
@@ -349,7 +324,7 @@ local function fillBots()
 		for i = 1, Config.Match.TeamSize do
 			local seat = seats[i]
 			if type(seat) == "table" and not seat.Alive then
-				seat = now + Config.Match.RespawnTime + math.random() * 5
+				seat = now + Rules.respawn(Config.Match.RespawnTime, Config.War.Stretch, Rules.held(Campaign.Owner, team)) + math.random() * 5
 				seats[i] = seat
 			end
 			if i > want then
@@ -359,7 +334,7 @@ local function fillBots()
 				seats[i] = nil
 			elseif seat == nil or (type(seat) == "number" and now >= seat) then
 				local last = lastLife[team][i] -- the same fighter every life, so that the body can be used again
-				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, if last then last.Fighter else Bots.weapon(), botPoint(team), (i - 1) % #Config.Squads + 1, nil, last)
+				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, if last then last.Fighter else Bots.weapon(), spawnPoint(team), (i - 1) % #Config.Squads + 1, nil, last)
 				seats[i], lastLife[team][i] = unit, unit
 				task.spawn(Bots.run, unit)
 				return
@@ -387,139 +362,232 @@ local function onSector(i: number): (number, number, { Unit })
 	return red, blue, there
 end
 
-local function reward(units: { Unit }, team: string)
+local function reward(units: { Unit }, team: string, text: string)
 	for _, u in units do
 		local p = u.Player
 		if u.Team == team and p and p.Parent then
 			Progress.count(p, "Captures")
 			local paid = Progress.pay(p, Config.Coins.Capture)
 			Progress.addXp(p, Config.Xp.Capture)
-			Net.Fx:FireClient(p, "Pay", { Text = "SECTOR SECURED", Coins = paid })
+			Net.Fx:FireClient(p, "Pay", { Text = text, Coins = paid })
 		end
 	end
 end
 
--- Random mode: any of the three middle sectors but the one just taken.
-local function anywhere(): number
-	local list = { 2, 3, 4 }
-	local last = table.find(list, active)
-	if last then
-		table.remove(list, last)
+-- An operation is won when an army has every sector. It counts once: the front has to come back to the middle
+-- before the next one. The beaten army still has its base, gets reinforcements and comes at it again.
+local begun = true
+local function operation(by: string)
+	Campaign.win(by)
+	begun = false
+	local other = if by == "Red" then "Blue" else "Red"
+	Campaign.Stock[other] = math.max(Campaign.Stock[other], Config.War.Start)
+	for player, team in teams do
+		local won = team == by
+		Progress.count(player, "Operations")
+		if won then
+			Progress.count(player, "Wins")
+		end
+		local paid = Progress.pay(player, if won then Config.Coins.Win else Config.Coins.Loss)
+		Progress.addXp(player, if won then Config.Xp.Win else Config.Xp.Loss)
+		Net.Fx:FireClient(player, "Operation", { By = by, Won = won, Coins = paid })
 	end
-	return list[math.random(#list)]
+	task.spawn(Campaign.save)
 end
 
--- Sector i has just been taken. Returns the winner if that ends the battle.
-local function taken(i: number, by: string, there: { Unit }): string?
-	owner[i] = by
-	reward(there, by)
-	local nxt = nil
-	if mode == "Frontline" then
-		local winner
-		nxt, winner = Rules.advance(i, by, COUNT)
-		if not nxt then
-			return winner
-		end
-	elseif mode == "Random" then
-		score[by] += 1
-		if score[by] >= Config.Modes.Random.Goal then
-			return by
-		end
-		nxt = anywhere()
+-- The sector being fought over has fallen, and the front moves on.
+local function taken(by: string, there: { Unit })
+	local i = Campaign.Active
+	local held = Campaign.Owner[i] == by -- driven off, and the front goes back the other way
+	reward(there, by, if held then "SECTOR HELD" else "SECTOR SECURED")
+	if not held then
+		Campaign.Owner[i] = by
+		Posts.taken(i)
 	end
+	local nxt, winner = Rules.advance(i, by, COUNT)
 	if nxt then
-		active, live = nxt, { nxt }
-		progress[nxt] = 0 -- even: a head start for the defenders made the front flip straight back
+		Campaign.Active, progress = nxt, 0 -- even: a head start for the defenders made the front flip straight back
+		begun = begun or nxt == (COUNT + 1) // 2
+	else
+		progress = if by == "Red" then -1 else 1
 	end
-	local red, blue = 0, 0
-	for _, team in owner do
-		red += if team == "Red" then 1 else 0
-		blue += if team == "Blue" then 1 else 0
+	Net.Fx:FireAllClients("Sector", { Index = i, Team = by, Held = held, Red = Rules.held(Campaign.Owner, "Red"), Blue = Rules.held(Campaign.Owner, "Blue"), Next = if nxt then Config.Sectors[nxt].Name else nil })
+	if winner and begun then
+		operation(winner)
 	end
-	Net.Fx:FireAllClients("Sector", { Index = i, Team = by, Red = red, Blue = blue, Next = if nxt then Config.Sectors[nxt].Name else nil })
-	return nil
 end
 
-local function fight(): string?
-	local rules = Config.Modes[mode]
-	local tickets = rules.Tickets or 0
-	active, score, hot = 3, { Red = tickets, Blue = tickets }, {}
-	live = if mode == "Points" then { 1, 2, 3, 4, 5 } else { active }
-	progress = if mode == "Points" then { -1, 0, 0, 0, 1 } else { 0, 0, 0, 0, 0 }
-	owner = if mode == "Frontline" then { "Red", "Red", "", "Blue", "Blue" } else { "Red", "", "", "", "Blue" }
-	battle:SetAttribute("Mode", mode)
-	battle:SetAttribute("EndsAt", workspace:GetServerTimeNow() + Config.Match.Length)
-	battle:SetAttribute("Opens", workspace:GetServerTimeNow() + rules.Regroup)
-	battle:SetAttribute("Phase", "Live")
+local alarm: { [number]: number } = {} -- when a sector's owner may be warned again
+local function watch() -- who stands where, in every sector
+	for i, team in Campaign.Owner do
+		local red, blue = onSector(i)
+		local now = (team == "Red" and blue > 0) or (team == "Blue" and red > 0)
+		battle:SetAttribute("Push" .. i, math.clamp(blue - red, -3, 3))
+		if now ~= (hot[i] == true) then
+			hot[i] = now
+			publish()
+			if now and os.clock() > (alarm[i] or 0) then
+				Posts.tell(team, "The enemy is at " .. Config.Sectors[i].Name, false)
+			end
+			alarm[i] = os.clock() + 60 -- one warning for each attack
+		end
+	end
+end
+
+local short: { [string]: boolean } = {}
+local function supply(dt: number)
+	for team, had in Campaign.Stock do
+		local now = math.min(Config.War.Most, had + Rules.supplies(Campaign.Owner, Posts.Up, Config.Sectors, team, Config.War.Reserve, dt))
+		Campaign.Stock[team] = now
+		battle:SetAttribute("Stock" .. team, now // 1)
+		if (now < Config.War.Low) ~= (short[team] == true) and (now < Config.War.Low or now > Config.War.Low * 1.5) then
+			short[team] = now < Config.War.Low
+			if short[team] then
+				Posts.tell(team, "Supplies are low. Hold more sectors and keep their command posts working, or there will be no vehicles", false)
+			end
+		end
+	end
+end
+
+-- Pay for time at the front, for everyone who did something there since the last time.
+local seen: { [Player]: { Xp: number, Next: number } } = setmetatable({}, { __mode = "k" }) :: any
+local function service()
+	for player, team in teams do
+		local saved = Profile.get(player)
+		if saved then
+			local s = seen[player] or { Xp = saved.Xp, Next = os.clock() + Config.War.PayEvery }
+			seen[player] = s
+			if os.clock() >= s.Next then
+				if saved.Xp > s.Xp then
+					local held = Rules.held(Campaign.Owner, team)
+					Progress.count(player, "Minutes", Config.War.PayEvery // 60)
+					Net.Fx:FireClient(player, "Pay", { Text = ("SERVICE PAY, %d SECTORS HELD"):format(held), Coins = Progress.pay(player, Config.War.Pay + Config.War.PaySector * held) })
+					Progress.addXp(player, Config.Xp.Service)
+				end
+				s.Xp, s.Next = saved.Xp, os.clock() + Config.War.PayEvery
+			end
+		end
+	end
+end
+
+local function war()
+	local w = Config.War
+	battle:SetAttribute("Opens", workspace:GetServerTimeNow() + w.Regroup)
+	begun = math.max(Rules.held(Campaign.Owner, "Red"), Rules.held(Campaign.Owner, "Blue")) < COUNT -- not when the last server saved a finished operation
 	publish()
 	Combat.Live = true
+	battle:SetAttribute("Phase", "Live")
 	task.spawn(Tanks.run)
-	local ends = os.clock() + Config.Match.Length
-	local opens = os.clock() + rules.Regroup
-	while os.clock() < ends do
+	local opens, second = os.clock() + w.Regroup, 0
+	while true do
 		local dt = task.wait(0.25)
 		fillBots()
-		for i, team in owner do
-			local red, blue = onSector(i)
-			local now = (team == "Red" and blue > 0) or (team == "Blue" and red > 0)
-			battle:SetAttribute("Push" .. i, math.clamp(blue - red, -3, 3))
-			if now ~= (hot[i] == true) then
-				hot[i] = now
-				publish()
-			end
+		watch()
+		second += dt
+		if second >= 1 then
+			supply(second)
+			Posts.step()
+			service()
+			second = 0
 		end
 		if os.clock() < opens then
 			continue
 		end
-		for _, i in table.clone(live) do
-			local red, blue, there = onSector(i)
-			local before = progress[i]
-			progress[i] = Rules.capture(before, red, blue, dt, rules.CaptureTime)
-			if progress[i] ~= before then
-				battle:SetAttribute("Progress" .. i, progress[i])
-			end
-			if mode == "Points" and (owner[i] == "Red" and progress[i] > 0 or owner[i] == "Blue" and progress[i] < 0) then
-				owner[i] = "" -- halfway: it belongs to nobody
-				publish()
-			end
-			local by = if progress[i] <= -1 then "Red" elseif progress[i] >= 1 then "Blue" else nil
-			if by and owner[i] ~= by or by and mode ~= "Points" then
-				local winner = taken(i, by, there)
-				publish()
-				if winner then
-					return winner
-				end
-				opens = os.clock() + rules.Regroup
-				battle:SetAttribute("Opens", workspace:GetServerTimeNow() + rules.Regroup)
-			end
+		local i = Campaign.Active
+		local red, blue, there = onSector(i)
+		local pace = Rules.rally(w.Rally, Rules.held(Campaign.Owner, if red > blue then "Red" else "Blue"))
+		local before = progress
+		progress = Rules.capture(before, red, blue, dt, w.CaptureTime / pace)
+		if progress ~= before then
+			battle:SetAttribute("Progress" .. i, progress)
 		end
-		if mode == "Points" then
-			local red, blue = Rules.drain(owner, dt)
-			score.Red, score.Blue = math.max(0, score.Red - red), math.max(0, score.Blue - blue)
-			for _, team in { "Red", "Blue" } do
-				battle:SetAttribute("Score" .. team, math.floor(score[team]))
-			end
-			if math.min(score.Red, score.Blue) <= 0 then
-				break
-			end
+		local by = if progress <= -1 then "Red" elseif progress >= 1 then "Blue" else nil
+		if by and (Campaign.Owner[i] ~= by or Rules.advance(i, by, COUNT)) then -- not again and again where the map ends
+			taken(by, there)
+			publish()
+			opens = os.clock() + w.Regroup
+			battle:SetAttribute("Opens", workspace:GetServerTimeNow() + w.Regroup)
 		end
 	end
-	local red, blue = score.Red, score.Blue
-	if mode == "Frontline" then
-		for _, t in owner do
-			red += if t == "Red" then 1 else 0
-			blue += if t == "Blue" then 1 else 0
-		end
-	end
-	return if red > blue then "Red" elseif blue > red then "Blue" else nil
 end
 
-function Match.join(player: Player)
-	local red, blue = humans("Red"), humans("Blue")
-	local lead = if mode == "Frontline" then active - 3 else score.Red - score.Blue -- positive: Red is winning
-	teams[player] = Rules.pickTeam(red, blue, lead, -lead)
-	player:SetAttribute("Side", teams[player])
+----------------------------------------------------------------------------------------------------
+-- Armies
+----------------------------------------------------------------------------------------------------
+local function counted()
+	for _, team in { "Red", "Blue" } do
+		battle:SetAttribute("Players" .. team, humans(team))
+	end
+end
+
+local function enlist(player: Player, team: string)
+	teams[player] = team
+	switchAt[player] = os.clock() + Config.War.Switch
 	readyAt[player] = 0
+	player:SetAttribute("Side", team)
+	counted()
+end
+
+-- From the choice of an army in the menu.
+local function choose(player: Player, team: unknown)
+	local unit, saved = Soldiers.forPlayer(player), Profile.get(player)
+	if type(team) ~= "string" or not Config.Teams[team] or teams[player] == team or (unit and unit.Alive) or not saved then
+		return
+	end
+	local wait = if teams[player] then (switchAt[player] or 0) - os.clock() else 0
+	if wait > 0 then
+		Net.Fx:FireClient(player, "Toast", { Text = ("You can change armies in %d minutes"):format(math.ceil(wait / 60)) })
+		return
+	end
+	local other = if team == "Red" then "Blue" else "Red"
+	if not Rules.mayJoin(humans(team), humans(other) - (if teams[player] then 1 else 0), Config.Match.TeamSize) then
+		Net.Fx:FireClient(player, "Toast", { Text = "The " .. Config.Teams[team].Name .. " has enough soldiers here. The " .. Config.Teams[other].Name .. " needs you" })
+		return
+	end
+	if unit then
+		Support.tooLate(unit)
+	end
+	saved.Army = team
+	enlist(player, team)
+	Progress.push(player)
+	Progress.funnel(player, 2, "Enlisted")
+end
+
+Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: unknown)
+	local unit = Soldiers.forPlayer(player)
+	if name == "Squad" then
+		joinSquad(player, where)
+	elseif name == "Enlist" then
+		choose(player, where)
+	elseif name == "Mark" and unit and unit.Alive and Combat.Live then
+		mark(player, unit, where)
+	end
+	if name == "Deploy" then
+		deploy(player, where)
+	elseif unit and not unit.Alive and name == "Medic" then
+		Support.call(unit)
+	elseif unit and not unit.Alive and name == "GiveUp" then
+		Support.tooLate(unit)
+		player.ReplicationFocus = focus
+	end
+end)
+
+-- Back in the army he chose before, or the other one for now if that one has too many here.
+function Match.join(player: Player)
+	local saved = Profile.get(player)
+	local mine = if saved then saved.Army else ""
+	if Config.Teams[mine] then
+		local other = if mine == "Red" then "Blue" else "Red"
+		if Rules.mayJoin(humans(mine), humans(other), Config.Match.TeamSize) then
+			enlist(player, mine)
+		else
+			enlist(player, other)
+			switchAt[player] = 0
+			Net.Fx:FireClient(player, "Toast", { Text = "The " .. Config.Teams[mine].Name .. " has enough soldiers here. On this front you fight for the " .. Config.Teams[other].Name })
+		end
+	else
+		player:SetAttribute("Side", "") -- the menu asks
+	end
 	player.ReplicationFocus = focus
 	if photo then
 		Net.Fx:FireClient(player, "Photo", photo)
@@ -531,7 +599,8 @@ function Match.leave(player: Player)
 	if unit then
 		Soldiers.remove(unit)
 	end
-	teams[player], readyAt[player] = nil, nil
+	teams[player], readyAt[player], switchAt[player] = nil, nil, nil
+	counted()
 end
 
 function Match.run()
@@ -539,6 +608,8 @@ function Match.run()
 		WorldBuilder.build(workspace, workspace.Terrain, ReplicatedStorage:FindFirstChild("Assets"))
 	end
 	Support.supplies()
+	Campaign.load()
+	Posts.start(workspace:WaitForChild("Map"))
 	task.spawn(Sky.run)
 	for i = 1, COUNT do
 		battle:SetAttribute("Y" .. i, sectorPos(i).Y)
@@ -571,34 +642,7 @@ function Match.run()
 			end
 		end
 	end)
-	local round = 0
-	while true do
-		mode = Config.ModeOrder[round % #Config.ModeOrder + 1]
-		round += 1
-		local winner = fight()
-		Combat.Live = false
-		battle:SetAttribute("Winner", winner or "")
-		battle:SetAttribute("EndsAt", workspace:GetServerTimeNow() + Config.Match.Intermission)
-		battle:SetAttribute("Phase", "End")
-		for player, team in teams do
-			local won = team == winner
-			Progress.count(player, "Battles")
-			if won then
-				Progress.count(player, "Wins")
-			end
-			local paid = Progress.pay(player, if won then Config.Coins.Win else Config.Coins.Loss)
-			Progress.addXp(player, if won then Config.Xp.Win else Config.Xp.Loss)
-			Net.Fx:FireClient(player, "Result", { Won = won, Draw = winner == nil, Coins = paid })
-		end
-		task.wait(Config.Match.Intermission)
-		Tanks.clear()
-		for _, unit in table.clone(Soldiers.Units) :: any do
-			Soldiers.remove(unit)
-		end
-		botSeats, lastLife = { Red = {}, Blue = {} }, { Red = {}, Blue = {} }
-		table.clear(Bots.orders)
-		table.clear(readyAt)
-	end
+	war()
 end
 
 return Match

@@ -13,7 +13,7 @@ local Profile = require(script.Parent.Profile)
 
 local Progress = {}
 
-type Session = { Passes: { [string]: boolean }, Friends: { [Player]: boolean }, Queued: boolean, Saved: boolean, Funnel: { [number]: boolean } }
+type Session = { Passes: { [string]: boolean }, Friends: { [Player]: boolean }, Queued: boolean, Saved: boolean, New: boolean, Funnel: { [number]: boolean } }
 local sessions: { [Player]: Session } = {}
 
 local function today(): number
@@ -69,7 +69,7 @@ end
 -- Onboarding funnel (Creator Dashboard > Analytics): shows where new players quit.
 function Progress.funnel(player: Player, step: number, name: string)
 	local s, d = sessions[player], Profile.get(player)
-	if s and d and not s.Funnel[step] and (d.Stats.Battles or 0) == 0 then
+	if s and d and not s.Funnel[step] and s.New then
 		s.Funnel[step] = true
 		pcall(function()
 			AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
@@ -345,13 +345,14 @@ end
 
 ----------------------------------------------------------------------------------------------------
 function Progress.join(player: Player)
-	local s: Session = { Passes = {}, Friends = {}, Queued = false, Saved = false, Funnel = {} }
+	local s: Session = { Passes = {}, Friends = {}, Queued = false, Saved = false, New = false, Funnel = {} }
 	sessions[player] = s
 	s.Saved = Profile.load(player)
 	local d = Profile.get(player)
 	if not d then
 		return
 	end
+	s.New = d.Xp == 0
 	rollDay(d)
 	Progress.push(player)
 	Progress.funnel(player, 1, "Joined")

@@ -1,6 +1,7 @@
 --!strict
 -- Maps: the small one in the corner, the field map (M) and the one you deploy from. All three show the
--- server's photograph of the ground with the sectors, your army and you drawn over it. North is up.
+-- server's photograph of the ground with the front, the sectors and their command posts, your army, its vehicles
+-- and you drawn over it. North is up.
 local AssetService = game:GetService("AssetService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,7 +17,7 @@ local C, V2 = Ui.C, Vector2.new
 local HX, HZ = Config.World.HalfX, Config.World.HalfZ
 
 local Chart = {}
-export type Map = { Frame: Frame, Sheet: ImageLabel, Scale: number, Small: boolean, Signs: { { Sign: Ui.Sign, Note: TextLabel } }, Dots: { Frame }, Me: Frame, Mark: Frame }
+export type Map = { Frame: Frame, Sheet: ImageLabel, Scale: number, Small: boolean, Signs: { { Sign: Ui.Sign, Note: TextLabel, Post: TextLabel, Land: Frame, Edge: Frame } }, Vehicles: { Frame }, Dots: { Frame }, Me: Frame, Mark: Frame }
 
 local photo: Content? = nil
 local sheets: { ImageLabel } = {}
@@ -44,6 +45,7 @@ function Chart.photo(data: buffer)
 	end
 end
 
+local vehicles = workspace:WaitForChild("Vehicles") :: Instance
 local mates: { Vector3 } = {} -- x, z, squad
 local marked: Vector3? = nil
 local markedUntil = 0
@@ -65,14 +67,25 @@ function Chart.new(parent: Instance, size: Vector2, scale: number, small: boolea
 		sheet.ImageContent = photo
 	end
 	table.insert(sheets, sheet)
-	local map: Map = { Frame = frame, Sheet = sheet, Scale = scale, Small = small, Signs = {}, Dots = {}, Me = nil :: any, Mark = nil :: any }
+	local map: Map = { Frame = frame, Sheet = sheet, Scale = scale, Small = small, Signs = {}, Vehicles = {}, Dots = {}, Me = nil :: any, Mark = nil :: any }
 	map.Mark = Ui.new("Frame", { Size = UDim2.fromOffset(12, 12), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 5, Parent = frame }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Good, 2) })
-	for i in Config.Sectors do
+	for _, side in { -1, 1 } do -- headquarters
+		local hq = Ui.text(sheet, "HQ", if small then 11 else 14, { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(if small then 18 else 24, if small then 13 else 16), Position = UDim2.fromOffset((-side * Config.Base.X + HX) * scale, (-side * Config.Base.Z + HZ) * scale), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head, BackgroundTransparency = 0.15, BackgroundColor3 = C.Ink, ZIndex = 3 })
+		Ui.stroke(Ui.team(if side == -1 then "Red" else "Blue")).Parent = hq
+	end
+	for i, s in Config.Sectors do
+		-- the land that goes with it, up to halfway to the next, and the edge of it where the front runs
+		local west = if i == 1 then -HX else (s.X + Config.Sectors[i - 1].X) / 2
+		local east = if i == #Config.Sectors then HX else (s.X + Config.Sectors[i + 1].X) / 2
+		local land = Ui.new("Frame", { Size = UDim2.new(0, (east - west) * scale, 1, 0), Position = UDim2.fromOffset((west + HX) * scale, 0), BackgroundTransparency = 0.86, Parent = sheet })
+		local edge = Ui.new("Frame", { Size = UDim2.new(0, if small then 2 else 3, 1, 0), AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(1, 0), BackgroundColor3 = C.Text, BackgroundTransparency = 0.35, Parent = land })
 		-- the ground that counts
 		Ui.new("Frame", { Name = "Zone" .. i, AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(2 * Config.Match.CaptureRadius * scale, 2 * Config.Match.CaptureRadius * scale), Position = UDim2.fromOffset((Config.Sectors[i].X + HX) * scale, (Config.Sectors[i].Z + HZ) * scale), BackgroundTransparency = 0.75, Parent = sheet }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Text, 1) })
 		local sign = Ui.sign(frame, Ui.letter(i), if small then 17 else 24)
 		sign.Frame.ZIndex = 4
-		map.Signs[i] = { Sign = sign, Note = Ui.text(sign.Frame, "", if small then 10 else 13, { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(140, 14), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.3 }) }
+		local post = Ui.text(sheet, "", if small then 10 else 12, { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(if small then 10 else 13, if small then 10 else 13), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head, BackgroundTransparency = 0, Visible = false, ZIndex = 2 })
+		Ui.stroke(C.Ink, 1).Parent = post
+		map.Signs[i] = { Post = post, Land = land, Edge = edge, Sign = sign, Note = Ui.text(sign.Frame, "", if small then 10 else 13, { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(140, 14), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.3 }) }
 	end
 	map.Me = Ui.new("Frame", { Size = UDim2.fromOffset(9, 9), AnchorPoint = V2(0.5, 0.5), BackgroundColor3 = C.Text, ZIndex = 5, Parent = frame }, {
 		Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
@@ -109,11 +122,40 @@ function Chart.update(map: Map)
 		end
 		mark.Sign.Back.BackgroundTransparency = if live or not map.Small then 0 else 0.5
 		Ui.paint(mark.Sign, owner, battle:GetAttribute("Hot" .. i) == true)
+		mark.Land.BackgroundColor3, mark.Land.Visible = Ui.team(owner), owner ~= nil and owner ~= ""
+		mark.Edge.Visible = i < #Config.Sectors and owner ~= battle:GetAttribute("Owner" .. i + 1)
+		local up, stands = battle:GetAttribute("Post" .. i) ~= false, battle:GetAttribute("PostAt" .. i) :: Vector3?
+		mark.Post.Visible = stands ~= nil
+		if stands then
+			mark.Post.Position = UDim2.fromOffset((stands.X + HX) * scale, (stands.Z + HZ) * scale)
+			mark.Post.Text = if up then "P" else "X"
+			mark.Post.TextColor3 = if up then C.Text else C.Bad
+			mark.Post.BackgroundColor3 = if up then Ui.team(owner):Lerp(C.Ink, 0.35) else C.Ink
+		end
 		if map.Small then
 			mark.Note.Text = if edge ~= p then math.floor(V2(s.X - at.X, s.Z - at.Z).Magnitude * 0.28) .. " M" else ""
 		else
-			mark.Note.Text = s.Name
+			mark.Note.Text = s.Name .. (if up then "" else ", POST DOWN")
 		end
+	end
+	local n = 0
+	for _, v in vehicles:GetChildren() do -- your army's vehicles
+		if v:IsA("Model") and v:GetAttribute("Side") == World.side() then
+			n += 1
+			local icon = map.Vehicles[n]
+			if not icon then
+				icon = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), ZIndex = 3, Parent = map.Frame }, { Ui.stroke(C.Ink, 1) })
+				map.Vehicles[n] = icon
+			end
+			local pivot = v:GetPivot()
+			local p = on(pivot.Position.X, pivot.Position.Z)
+			icon.Position, icon.Rotation = UDim2.fromOffset(p.X, p.Y), math.deg(math.atan2(pivot.LookVector.X, -pivot.LookVector.Z))
+			icon.Size = if v:GetAttribute("Kind") == "Tank" then UDim2.fromOffset(8, 13) else UDim2.fromOffset(5, 11)
+			icon.BackgroundColor3 = C.Accent
+		end
+	end
+	for i, icon in map.Vehicles do
+		icon.Visible = i <= n
 	end
 	for i = 1, math.max(#mates, #map.Dots) do
 		local spot = mates[i]

@@ -26,7 +26,8 @@ fx.Name = "Fx"
 fx.Parent = workspace
 
 function World.side(): string
-	return (me:GetAttribute("Side") :: string?) or "Blue"
+	local side = me:GetAttribute("Side")
+	return if side == "Red" then "Red" else "Blue" -- "" or nothing before the choice
 end
 function World.eye(): Vector3
 	local cam = workspace.CurrentCamera

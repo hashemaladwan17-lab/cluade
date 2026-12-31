@@ -1,5 +1,5 @@
 -- `lune run tests/saves`: the saves, with two servers, a store that fails and a clock that runs as fast as it can.
-local fs, luau = require("@lune/fs"), require("@lune/luau")
+local fs, luau, shapes = require("@lune/fs"), require("@lune/luau"), table.clone(require("@lune/roblox") :: any)
 
 local now = 1000 -- seconds
 local waiting: { { At: number, Thread: thread } } = {}
@@ -45,6 +45,14 @@ function store:UpdateAsync(key, fn)
 	end
 	local out = fn(copy(kept[key]))
 	if out ~= nil then kept[key] = copy(out) end
+end
+
+function store:GetAsync(key)
+	if broken > 0 then
+		broken -= 1
+		error("the store is down")
+	end
+	return copy(kept[key])
 end
 
 local function server(job: string)
@@ -148,4 +156,56 @@ task.spawn(b.Closing)
 run(30)
 eq(kept.p_2.Coins .. " " .. kept.p_3.Coins, "21 31", "everyone is saved at shutdown")
 eq(kept.p_2.Lock, nil, "and free to join elsewhere")
+
+-- the war itself: one front, saved by every server
+local Config = luau.load(fs.readFile("src/shared/Config.luau"), { debugName = "Config", environment = shapes })()
+local Rules = luau.load(fs.readFile("src/shared/Rules.luau"), { debugName = "Rules", environment = shapes })()
+local function front()
+	local closing: () -> ()
+	local shared = { War = { Config = Config, Rules = Rules } }
+	local game = {
+		GetService = function(_, name) return if name == "ReplicatedStorage" then shared else { GetDataStore = function() return store end } end,
+		BindToClose = function(_, fn) closing = fn end,
+	}
+	local war = luau.load(fs.readFile("src/server/Campaign.luau"), {
+		debugName = "Campaign",
+		environment = { game = game, task = task, warn = function() end, require = function(m) return m end, os = { time = function() return math.floor(now) end } },
+	})()
+	task.spawn(war.load)
+	return war, function() task.spawn(closing) end
+end
+local one, close = front()
+eq(table.concat(one.Owner, " ") .. one.Active, "Red Red  Blue Blue3", "a new war starts in the middle")
+one.Owner[3], one.Active, one.Stock.Red = "Red", 4, 77.6
+one.win("Red")
+close()
+local two = front()
+eq(table.concat(two.Owner, " ") .. two.Active, "Red Red Red Blue Blue4", "the next server takes the front up where it stood")
+eq(two.Stock.Red, 77, "with the supplies that were left")
+eq(two.Won.Red, 1, "and the victories")
+one.win("Red")
+two.win("Red")
+two.win("Blue")
+task.spawn(one.save)
+task.spawn(two.save)
+eq(kept.war.Won.Red .. " " .. kept.war.Won.Blue, "3 1", "victories on two servers add up")
+task.spawn(two.save)
+eq(kept.war.Won.Red, 3, "and count once")
+broken = 1
+two.win("Blue")
+task.spawn(two.save)
+eq(kept.war.Won.Blue, 1, "a save that fails")
+task.spawn(two.save)
+eq(kept.war.Won.Blue, 2, "loses no victory")
+broken = 3
+local three = front()
+run(10)
+broken = 0
+three.win("Blue")
+eq(three.save(), false, "a server that could not read the war")
+eq(kept.war.Won.Blue, 2, "never writes over it")
+kept.war = { Active = 99, Holder = "Green", Stock = "much", Won = { Red = 0 / 0, Blue = -4 } }
+local four = front()
+eq(table.concat(four.Owner, " ") .. four.Active, "Red Red  Blue Blue3", "a broken front starts again in the middle")
+eq(four.Won.Red + four.Won.Blue + four.Stock.Red, Config.War.Low, "broken numbers start low")
 print("ok", n, "checks on the saves")

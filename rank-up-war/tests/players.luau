@@ -1,11 +1,10 @@
 --!strict
--- Two real players on one server: do they see each other, fight, save each other, share a truck, and does
--- cheating fail? Not part of the game. Put this file in a TEST COPY of the place twice, as a Script in
+-- Two real players on one server: do they choose an army, take a sector, blow up a command post, see each other,
+-- fight, save each other, share a truck, and does cheating fail? Not part of the game. Put this file in a TEST COPY of the place twice, as a Script in
 -- ServerScriptService and as a LocalScript in StarterPlayerScripts. Then, from a plugin or Studio's MCP server:
 --   print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, {}))
--- This opens THREE more Studio windows (a server and two players; when one leaves, another joins), so never run it
--- while someone is using the PC. It takes about four minutes and prints PLAYERS lines on the server; the last one
--- says how many checks failed.
+-- This opens THREE more Studio windows (a server and two players; when one leaves, another joins), so four in all.
+-- It takes about seven minutes and prints PLAYERS lines on the server; the last one says how many checks failed.
 local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,8 +36,14 @@ if RunService:IsClient() then
 		return ((me.Character :: Model):FindFirstChild("HumanoidRootPart")) :: BasePart
 	end
 	local told: any = {}
-	function told.deploy()
-		combat:FireServer("Deploy", 0)
+	function told.deploy(where: number?)
+		combat:FireServer("Deploy", where or 0)
+	end
+	function told.enlist(team: string)
+		combat:FireServer("Enlist", team)
+	end
+	function told.battle(name: string): any -- what this player's screen knows about the war
+		return ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle"):GetAttribute(name)
 	end
 	function told.pose(kind: string, lean: number)
 		combat:FireServer("Pose", kind, lean)
@@ -114,7 +119,7 @@ if RunService:IsClient() then
 	end
 	function told.junk() -- every request there is, with everything that should not be in it
 		local bad: { any } = { false, 0 / 0, math.huge, -1, 1e9, "Red", V(0 / 0, 0, 0), {}, { Part = workspace, At = 3 }, { 1, 2, "x" }, workspace, CFrame.identity }
-		for _, name in { "Deploy", "Squad", "Mark", "Medic", "GiveUp", "Fire", "Hit", "Reload", "Swap", "Frag", "Bandage", "Pose", "Look", "Gadget", "Detonate", "Recall", "TankAim", "TankFire", "TankShot", "TankHit", "TankLeave", "__index", "" } do
+		for _, name in { "Deploy", "Enlist", "Squad", "Mark", "Medic", "GiveUp", "Fire", "Hit", "Reload", "Swap", "Frag", "Bandage", "Pose", "Look", "Gadget", "Detonate", "Recall", "TankAim", "TankFire", "TankShot", "TankHit", "TankLeave", "__index", "" } do
 			for i = 1, #bad do
 				combat:FireServer(name, bad[i], bad[(i + 3) % #bad + 1], bad[(i + 7) % #bad + 1])
 				task.wait(0.03)
@@ -148,7 +153,12 @@ local War = game:GetService("ServerScriptService"):WaitForChild("War")
 local Combat = require(War:WaitForChild("Combat") :: any) :: any
 local Soldiers = require(War:WaitForChild("Soldiers") :: any) :: any
 local Rules = require((ReplicatedStorage :: any).War:WaitForChild("Rules") :: any) :: any
+local Net = require(War:WaitForChild("Net") :: any) :: any
 Config.Match.TeamSize = 0 -- no bots until the end
+local mayJoin = Rules.mayJoin
+Rules.mayJoin = function(mine: number, theirs: number): boolean -- but room for players
+	return mayJoin(mine, theirs, 12)
+end
 Config.Truck.BotAfter, Config.Tank.BotAfter = 1e9, 1e9
 
 local line = Instance.new("RemoteEvent")
@@ -235,6 +245,7 @@ end
 -- The game puts back whoever covers ground too fast, but not a man in a vehicle, so for a moment he is in one.
 local function move(player: Player, at: CFrame)
 	local u = field(player)
+	player:RequestStreamAroundAsync(at.Position, 5)
 	u.Riding = workspace.Terrain
 	task.wait(1.2)
 	u.Model:PivotTo(at)
@@ -280,7 +291,87 @@ task.spawn(function()
 	end
 	local two = ready()
 	local a, b = two[1], two[2]
-	check("one player in each army", a:GetAttribute("Side") ~= b:GetAttribute("Side"), a:GetAttribute("Side"))
+	local battle, map = Net.Battle, workspace:WaitForChild("Map")
+	local function fall(player: Player, where: number) -- dies, and comes back where they asked to
+		Combat.hurt(field(player), 1000, nil, "Frag", false, 0, V(0, 0, 0))
+		wait(player.Name .. " to come back", 60, function()
+			ask(player, "deploy", where)
+			task.wait(1)
+			return alive(player)
+		end)
+		task.wait(1)
+		alive(player).SafeUntil = 0
+	end
+	local function from(player: Player, i: number): number
+		local s = Config.Sectors[i]
+		return ((alive(player).Root.Position - V(s.X, 0, s.Z)) * V(1, 0, 1)).Magnitude
+	end
+
+	part("choosing an army", function()
+		check("nobody is in one yet", a:GetAttribute("Side") == "" and b:GetAttribute("Side") == "", a:GetAttribute("Side"))
+		ask(a, "deploy")
+		task.wait(1)
+		check("nobody deploys without one", unitOf(a) == nil)
+		ask(a, "enlist", "Red")
+		ask(b, "enlist", "Blue")
+		task.wait(0.5)
+		check("each gets the one they chose", a:GetAttribute("Side") == "Red" and b:GetAttribute("Side") == "Blue", a:GetAttribute("Side"))
+		ask(a, "enlist", "Blue")
+		task.wait(0.5)
+		check("no changing sides straight away", a:GetAttribute("Side") == "Red")
+		check("both are counted", battle:GetAttribute("PlayersRed") == 1 and battle:GetAttribute("PlayersBlue") == 1)
+		ask(a, "deploy", -2)
+		wait("a soldier at headquarters", 20, function()
+			return alive(a)
+		end)
+		local base = Config.Base
+		local off = ((alive(a).Root.Position - V(base.X, 0, base.Z)) * V(1, 0, 1)).Magnitude
+		check("deploying at headquarters", off < base.Radius + 6, off)
+	end)
+
+	part("taking a sector, and its command post", function()
+		local war = Config.War
+		local slow, dug = war.CaptureTime, war.DugIn
+		war.CaptureTime, war.DugIn = 4, 5
+		local s = Config.Sectors[3]
+		move(b, (open(4)))
+		if from(b, 3) < 150 then
+			fall(b, -2)
+		end
+		move(a, CFrame.new(s.X - 14, battle:GetAttribute("Y3") + 8, s.Z + 14))
+		wait("the sector", 60, function()
+			return battle:GetAttribute("Owner3") == "Red"
+		end)
+		war.CaptureTime = slow
+		task.wait(0.5)
+		check("one soldier alone in it takes it, and the front moves on", battle:GetAttribute("Active") == 4, battle:GetAttribute("Active"))
+		check("the other player sees that", ask(b, "battle", "Owner3") == "Red" and ask(b, "battle", "Active") == 4)
+		wait("the defences", 15, function()
+			return map:FindFirstChild("Works3Red")
+		end)
+		check("the army that holds it digs in", map:FindFirstChild("Works3Blue") == nil)
+		war.DugIn = dug
+
+		local radio = (map :: any).Post3.Radio
+		local beside = radio.CFrame + V(-4, 3, 0)
+		move(a, CFrame.new(s.X - 200, battle:GetAttribute("Y3") + 30, s.Z)) -- out of the way
+		move(b, beside)
+		local stock = battle:GetAttribute("StockRed")
+		local how = ask(b, "hold", radio.Blow)
+		move(b, beside + V(90, 10, -60))
+		task.wait(Config.Post.Fuse)
+		check("the enemy blows up the command post", battle:GetAttribute("Post3") == false, how)
+		check("supplies burn with it", battle:GetAttribute("StockRed") < stock, stock - battle:GetAttribute("StockRed"))
+		fall(b, -2)
+		fall(a, 3)
+		check("nobody deploys there now", from(a, 3) > Config.Match.CaptureRadius, from(a, 3))
+		move(a, beside)
+		how = ask(a, "hold", radio.Repair)
+		task.wait(0.5)
+		check("the owner repairs it", battle:GetAttribute("Post3") == true, how)
+		fall(a, 3)
+		check("and deploys there again", from(a, 3) <= Config.Match.CaptureRadius, from(a, 3))
+	end)
 
 	part("seeing each other", function()
 		check(a.Name .. " deploys", field(a) ~= nil)
@@ -380,12 +471,13 @@ task.spawn(function()
 		end)
 		task.wait(1)
 		check("their soldier is gone", (workspace :: any).Soldiers:FindFirstChild(b.Name) == nil)
-		Rules.pickTeam = function()
-			return a:GetAttribute("Side")
-		end
 		StudioTestService:AddPlayers(1)
 		c = wait("someone new", 60, function()
 			return ready(a)[1]
+		end)
+		ask(c, "enlist", a:GetAttribute("Side"))
+		wait("their army", 10, function()
+			return c:GetAttribute("Side") == a:GetAttribute("Side")
 		end)
 		check("they deploy", field(c) ~= nil)
 		task.wait(3)
@@ -455,6 +547,11 @@ task.spawn(function()
 
 	part("two full armies for a minute", function()
 		Config.Match.TeamSize = 12
+		for i in Config.Sectors do
+			battle:GetAttributeChangedSignal("Post" .. i):Connect(function()
+				print("PLAYERS note bots:", if battle:GetAttribute("Post" .. i) then "repaired" else "blew up", "the command post in sector", i)
+			end)
+		end
 		task.wait(30)
 		local frames, worst, began = 0, 0, os.clock()
 		while os.clock() - began < 60 do

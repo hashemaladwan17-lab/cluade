@@ -1,13 +1,14 @@
 --!strict
 -- What keeps a squad in the fight besides its rifles: picking up the fallen, supply crates, FPV drones
 -- and artillery. Crates and bodies use ProximityPrompts, so touch and gamepads work without extra code.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
+local Posts = require(script.Parent.Posts)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 
@@ -21,14 +22,6 @@ local Support = {
 		return nil
 	end) :: (Unit, CFrame) -> Unit?,
 }
-
-local function tell(team: string, text: string)
-	for _, p in Players:GetPlayers() do
-		if p:GetAttribute("Side") == team then
-			Net.Fx:FireClient(p, "Toast", { Text = text, Good = true })
-		end
-	end
-end
 
 local function prompt(parent: Instance, action: string, object: string, hold: number, reach: number): ProximityPrompt
 	local p = Instance.new("ProximityPrompt")
@@ -109,7 +102,7 @@ local saver: { [Unit]: Unit } = setmetatable({}, { __mode = "k" }) :: any -- one
 function Support.call(unit: Unit)
 	if not unit.Alive and os.clock() < unit.DownUntil and not unit.Model:GetAttribute("Calling") then
 		unit.Model:SetAttribute("Calling", true)
-		tell(unit.Team, unit.Name .. " is down and calling for a medic")
+		Posts.tell(unit.Team, unit.Name .. " is down and calling for a medic", true)
 	end
 end
 
@@ -250,10 +243,15 @@ local function strike(unit: Unit, player: Player, dir: Vector3)
 		Net.Fx:FireClient(player, "Toast", { Text = if hit then "Too close to call artillery" else "Look at the ground you want hit" })
 		return
 	end
+	if Campaign.Stock[unit.Team] < Config.War.Cost.Artillery then
+		Net.Fx:FireClient(player, "Toast", { Text = "The guns are out of shells. Your army has no supplies left" })
+		return
+	end
+	Campaign.Stock[unit.Team] -= Config.War.Cost.Artillery
 	gunsReady[unit.Team] = os.clock() + a.Every
 	unit.Gadget -= 1
 	Net.Fx:FireClient(player, "Gadget", unit.Gadget)
-	tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay))
+	Posts.tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay), true)
 	task.wait(a.Delay)
 	for _ = 1, a.Shells do
 		local r, t = a.Scatter * math.sqrt(math.random()), math.random() * math.pi * 2

@@ -88,12 +88,12 @@ local function status(c: Frame, text: string, color: Color3?)
 end
 
 -- The fighter in your army's uniform, seen from the waist up.
-local function portrait(parent: Instance, fighter: string)
-	local source = Models.soldier(World.side(), fighter)
+local function portrait(parent: Instance, fighter: string, team: string?, wide: number?)
+	local source = Models.soldier(team or World.side(), fighter)
 	if not source then
 		return
 	end
-	local vf = Ui.new("ViewportFrame", { Size = UDim2.new(0, 124, 1, -12), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Ambient = Color3.fromRGB(140, 142, 142), LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(0.6, -1, 1), Parent = parent })
+	local vf = Ui.new("ViewportFrame", { Size = UDim2.new(0, wide or 124, 1, -12), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Ambient = Color3.fromRGB(140, 142, 142), LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(0.6, -1, 1), Parent = parent })
 	local model = source:Clone()
 	model:PivotTo(CFrame.identity)
 	model.Parent = vf
@@ -161,7 +161,7 @@ for i = 0, #Config.Sectors do
 		b.Position = UDim2.fromOffset((s.X + Config.World.HalfX) * map.Scale, (s.Z + Config.World.HalfZ) * map.Scale)
 	else
 		Ui.new("Frame", { Name = "Base", Size = UDim2.fromOffset(16, 16), AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = b }, { Ui.stroke(C.Text, 1) })
-		Ui.text(b, "REAR", 12, { Position = UDim2.fromOffset(0, 32), TextXAlignment = X.Center, TextStrokeTransparency = 0.3 })
+		Ui.text(b, "BEHIND THE FRONT", 12, { Position = UDim2.fromOffset(-40, 32), Size = UDim2.fromOffset(124, 16), TextXAlignment = X.Center, TextStrokeTransparency = 0.3 })
 	end
 	b.Activated:Connect(function()
 		if i == 0 or battle:GetAttribute("Owner" .. i) == World.side() then
@@ -171,8 +171,15 @@ for i = 0, #Config.Sectors do
 	end)
 	spots[i] = b
 end
+-- your headquarters, where the vehicles are
+local home = Ui.new("TextButton", { Size = UDim2.fromOffset(30, 26), AnchorPoint = V2(0.5, 0.5), ZIndex = 7, Parent = map.Frame })
+home.Activated:Connect(function()
+	Down.Where = -2
+	World.sound("Click")
+end)
+spots[-2] = home
 local points = Ui.new("Frame", { Size = UDim2.fromOffset(240, 456), Position = UDim2.fromOffset(938, 0), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, Parent = pane }, { Ui.stroke(C.Line) })
-Ui.text(points, "THE POINTS", 15, { Position = UDim2.fromOffset(12, 10), FontFace = Ui.Head })
+Ui.text(points, "THE FRONT", 15, { Position = UDim2.fromOffset(12, 10), FontFace = Ui.Head })
 local holding: { { Sign: Ui.Sign, Text: TextLabel } } = {}
 for i, s in Config.Sectors do
 	local y = 26 + i * 44
@@ -207,13 +214,13 @@ local function updateMap()
 		Down.Where = 0 -- it fell while you were choosing
 	end
 	Chart.update(map)
-	-- the rear: behind the front, or behind your headquarters when every point is open
-	local front = if battle:GetAttribute("Mode") == "Points" then (if side == "Red" then 1 else #Config.Sectors) else (battle:GetAttribute("Active") or 3) :: number
+	local front = (battle:GetAttribute("Active") or 3) :: number
 	local x = math.clamp(Config.Sectors[front].X + (if side == "Red" then -160 else 160), -Config.World.HalfX + 30, Config.World.HalfX - 30)
 	spots[0].Position = UDim2.fromOffset(math.clamp((x + Config.World.HalfX) * map.Scale, 30, 640), (Config.Sectors[front].Z + Config.World.HalfZ) * map.Scale);
 	(spots[0]:FindFirstChild("Base") :: Frame).BackgroundColor3 = Ui.team(side)
-	ring.Visible = Down.Where >= 0
-	if Down.Where >= 0 then
+	home.Position = UDim2.fromOffset((Config.Base.X * (if side == "Red" then 1 else -1) + Config.World.HalfX) * map.Scale, (Config.Base.Z * (if side == "Red" then 1 else -1) + Config.World.HalfZ) * map.Scale)
+	ring.Visible = Down.Where ~= -1
+	if ring.Visible then
 		ring.Position = spots[Down.Where].Position
 	end
 	local function lit(b: TextButton, on: boolean)
@@ -227,10 +234,17 @@ local function updateMap()
 	for i, h in holding do
 		local owner, hot = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Hot" .. i) == true
 		Ui.paint(h.Sign, owner, hot)
-		h.Text.Text = if hot then "UNDER ATTACK" elseif owner == side then "YOURS, YOU CAN DEPLOY HERE" elseif owner and owner ~= "" then "HELD BY THE ENEMY" else "NOBODY HOLDS IT"
-		h.Text.TextColor3 = if hot then C.Bad elseif owner == side then C.Good else C.Sub
+		local up = battle:GetAttribute("Post" .. i) ~= false
+		h.Text.Text = if hot then "UNDER ATTACK" elseif not up then "COMMAND POST DESTROYED" elseif owner == side then "YOURS, YOU CAN DEPLOY HERE" elseif owner and owner ~= "" then "HELD BY THE ENEMY" else "NOBODY HOLDS IT"
+		h.Text.TextColor3 = if hot or not up and owner == side then C.Bad elseif owner == side then C.Good else C.Sub
 	end
-	where.Text = if Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "THE REAR" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
+	local stock, up = (battle:GetAttribute("Stock" .. side) or 0) :: number, {}
+	local owners = {}
+	for i in Config.Sectors do
+		owners[i], up[i] = (battle:GetAttribute("Owner" .. i) or "") :: string, battle:GetAttribute("Post" .. i) ~= false
+	end
+	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. Tank %d, gun truck %d, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), Config.War.Cost.Tank, Config.War.Cost.Truck, Config.War.Cost.Artillery)
+	where.Text = if Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
 
@@ -345,8 +359,6 @@ function pages.LOADOUT()
 end
 
 function pages.DEPLOYMENT()
-	local mode = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string]
-	rulesText.Text = mode.Name .. "\n\n" .. mode.Text
 	for _, child in kitCard:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
@@ -366,7 +378,43 @@ function pages.DEPLOYMENT()
 	end).Position = UDim2.fromOffset(124, 180)
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
 	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  your fighter's gadget    V  mark a spot\nM  map    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
-	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond over their heads, green for your squad. Enemies have nothing.", 13, 12, 366, { Size = UDim2.new(1, -24, 0, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	local change = Ui.button(kitCard, "CHANGE ARMY", UDim2.fromOffset(216, 26), false, function()
+		Menu.go("ENLIST")
+	end)
+	change.Position, change.TextSize = UDim2.fromOffset(12, 422), 13
+end
+
+-- The first page a new player sees, and the way to the other army later.
+local ENLIST = "ENLIST"
+function pages.ENLIST()
+	local mine = me:GetAttribute("Side")
+	section(if mine == "" then "TWO ARMIES FIGHT FOR THE VARNA VALLEY. THE WAR GOES ON WHETHER YOU ARE HERE OR NOT." else "YOU CAN CHANGE ARMIES EVERY TEN MINUTES")
+	local g = grid(574, 400)
+	local function num(name: string): number
+		return (battle:GetAttribute(name) or 0) :: number
+	end
+	local needed = Rules.pickTeam(num("PlayersRed"), num("PlayersBlue"), Hud.held("Red"), Hud.held("Blue"))
+	for _, team in { "Red", "Blue" } do
+		local t = Config.Teams[team]
+		local c = card(g, false)
+		Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = t.Color, Parent = c })
+		portrait(c, "Rifle", team, 230)
+		put(c, t.Name, 30, 250, 20, { FontFace = Ui.Head, TextColor3 = t.Color:Lerp(C.Text, 0.25) })
+		put(c, t.Text, 15, 250, 60, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -266, 0, 80), TextYAlignment = Enum.TextYAlignment.Top })
+		put(c, ("Sectors held now: %d of %d\nPlayers on this front: %d\nOperations won, all servers: %s"):format(Hud.held(team), #Config.Sectors, num("Players" .. team), Ui.comma(num("Won" .. team))), 15, 250, 160, { Size = UDim2.new(1, -266, 0, 70), TextYAlignment = Enum.TextYAlignment.Top })
+		if team == needed and mine ~= team then
+			put(c, "NEEDS SOLDIERS", 15, 250, 250, { TextColor3 = C.Good, FontFace = Ui.Head })
+		end
+		if mine == team then
+			put(c, "YOUR ARMY", 18, 250, 340, { TextColor3 = C.Good, FontFace = Ui.Head })
+		else
+			Ui.button(c, "ENLIST", UDim2.fromOffset(300, 44), true, function()
+				combat:FireServer("Enlist", team)
+				World.sound("Click")
+			end).Position = UDim2.fromOffset(250, 334)
+		end
+	end
 end
 
 function pages.FIGHTERS()
@@ -553,9 +601,14 @@ for i, name in TABS do
 end
 
 render = function()
-	if not state or not gui.Enabled then
+	local side = me:GetAttribute("Side")
+	if not state or not gui.Enabled or side == nil then
 		return
 	end
+	if side == "" then
+		tab = ENLIST
+	end
+	nav.Visible, go.Visible = side ~= "", side ~= ""
 	local scroll = body.CanvasPosition
 	for _, child in body:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -573,7 +626,7 @@ render = function()
 	money.Text = Ui.comma(state.Coins) .. " PAY"
 	rank.Text = ("%s     LV %d     %d / %d"):format(me.DisplayName, level, into, need) .. (if state.Saved then "" else "     NOT SAVING")
 	rankFill.Size = UDim2.fromScale(into / need, 1)
-	title.Text = tab
+	title.Text = if tab == ENLIST then "CHOOSE YOUR ARMY" else tab
 	pane.Visible, body.Visible = tab == "DEPLOYMENT", tab ~= "DEPLOYMENT"
 	where.Visible, whereSub.Visible, whereEdge.Visible = pane.Visible, pane.Visible, pane.Visible
 	pages[tab]()
@@ -586,8 +639,10 @@ end
 	state = view
 	render()
 end)
-battle.AttributeChanged:Connect(function(name)
-	if tab == "DEPLOYMENT" and name == "Mode" then
+me:GetAttributeChangedSignal("Side"):Connect(function()
+	if tab == ENLIST and me:GetAttribute("Side") ~= "" then
+		Menu.go("DEPLOYMENT")
+	else
 		render()
 	end
 end)
@@ -634,10 +689,11 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 	if gui.Enabled and pane.Visible then
 		updateMap()
 	end
-	sub.Text = Config.Modes[(battle:GetAttribute("Mode") or "Points") :: string].Name .. "     " .. Hud.clock() .. "     " .. Sky.text() .. (if battle:GetAttribute("Mode") == "Points" then ("     FEDERATION %d     COALITION %d TICKETS"):format((battle:GetAttribute("ScoreRed") or 0) :: number, (battle:GetAttribute("ScoreBlue") or 0) :: number) else "")
+	local at = Config.Sectors[(battle:GetAttribute("Active") or 3) :: number]
+	sub.Text = ("VARNA VALLEY     %s     FIGHTING FOR %s     OPERATIONS WON:  FEDERATION %s,  COALITION %s"):format(Sky.text(), at.Name, Ui.comma((battle:GetAttribute("WonRed") or 0) :: number), Ui.comma((battle:GetAttribute("WonBlue") or 0) :: number))
 	go.BackgroundColor3, (go:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = Ui.team(World.side()), Ui.team(World.side())
 	local wait = math.ceil(Down.ReadyAt - os.clock())
-	go.Text = if not live then "NEXT BATTLE " .. Hud.clock() elseif wait > 0 then "DEPLOY IN " .. wait else "DEPLOY"
+	go.Text = if not live then "LOADING THE VALLEY" elseif wait > 0 then "DEPLOY IN " .. wait else "DEPLOY"
 end)
 
 return Menu

@@ -1,7 +1,12 @@
 # Black Ridge (working title)
 
-A realistic Roblox war shooter for ages 16+. Two armies of 12 fight over a 1440 x 960 stud valley in
-three modes (Capture the Points with tickets, Frontline, Random Point), with revives, supply crates, FPV drones, artillery, tanks, gun trucks and three squads a side (spawn on your squad, V marks a spot its bots go to); bots fill empty places and are labelled `[BOT]`.
+A realistic Roblox war simulator for ages 16+. Two armies of 12 fight one ongoing war over a 1440 x 960 stud valley:
+no rounds and no clock. Players choose an army and keep it. The front runs through five sectors and moves as they fall;
+a new server takes it up where the last save left it. Every sector has a command post: while it works its owner can
+deploy there and gets supplies, and the enemy can blow it up, also far behind the front. Supplies pay for tanks, trucks
+and artillery. An army that has all five wins the operation, and the war goes on. With revives, supply crates, FPV
+drones, artillery, tanks, gun trucks and three squads a side (spawn on your squad, V marks a spot its bots go to);
+bots fill empty places and are labelled `[BOT]`.
 
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
@@ -27,7 +32,7 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 
 ## Where things are
 - `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client
-- `src/server` `WorldBuilder` map, `Match` front line, `Combat` damage and hit checks, `Support` revives, crates,
+- `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery and rockets, `Tanks`, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
@@ -40,9 +45,9 @@ Gamepads have no lean, inspect or fire mode yet; touch has no lean, inspect, fir
 
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
-`lune run tests/saves`: the save system with two servers, a store that fails and a server that dies
+`lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war
 
-In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: fighting, reviving, sharing a
-truck, cheating, leaving; opens three more windows), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames). Each says at its top how to run it.
+In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: choosing an army, taking a
+sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames). Each says at its top how to run it.
 
 Robux ids in `Config.Passes` and `Config.Products` are 0 until the items exist; players don't see those offers.

@@ -1,13 +1,15 @@
 --!strict
--- In the field: the score and the sectors, a compass, the map, what you carry, and who killed whom.
+-- In the field: the front and its sectors, a compass, the map, what you carry, and who killed whom.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Rules = require(ReplicatedStorage.War.Rules)
 local Chart = require(script.Parent.Chart)
 local Gun = require(script.Parent.Gun)
+local Sky = require(script.Parent.Sky)
 local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.World)
 
@@ -60,7 +62,7 @@ local reticle = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.f
 lit(reticle)
 
 ----------------------------------------------------------------------------------------------------
--- Top: tickets, clock, the sectors, a compass, and what is happening to the ground you stand on
+-- Top: the hour, how much of the valley each army holds, the sectors, a compass, and what is happening to the ground you stand on
 ----------------------------------------------------------------------------------------------------
 local FADE = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0), NumberSequenceKeypoint.new(0.8, 0), NumberSequenceKeypoint.new(1, 1) })
 local function plate(parent: Instance, size: Vector2, y: number, clear: number): Frame -- a dark strip that fades out at both ends
@@ -71,7 +73,7 @@ plate(top, V2(500, 28), 0, 0.35)
 local clock = Ui.text(top, "", 17, { Position = UDim2.fromOffset(0, 3), TextXAlignment = X.Center, FontFace = Ui.Head })
 local tallies: { [string]: { Text: TextLabel, Bar: Frame } } = {}
 for team, left in { Red = true, Blue = false } :: { [string]: boolean } do
-	local text = Ui.text(top, "", 20, { Position = UDim2.fromOffset(if left then 70 else 350, 1), Size = UDim2.fromOffset(100, 25), TextXAlignment = if left then X.Right else X.Left, TextColor3 = Ui.team(team), FontFace = Ui.Head })
+	local text = Ui.text(top, Config.Teams[team].Name, 13, { Position = UDim2.fromOffset(if left then 70 else 350, 1), Size = UDim2.fromOffset(100, 25), TextXAlignment = if left then X.Right else X.Left, TextColor3 = Ui.team(team), FontFace = Ui.Head })
 	local line = Ui.new("Frame", { Size = UDim2.fromOffset(48, 2), AnchorPoint = V2(if left then 1 else 0, 0.5), Position = UDim2.fromOffset(if left then 228 else 292, 14), BackgroundColor3 = C.Line, Parent = top })
 	tallies[team] = { Text = text, Bar = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), AnchorPoint = V2(if left then 1 else 0, 0), Position = UDim2.fromScale(if left then 1 else 0, 0), BackgroundColor3 = Ui.team(team), Parent = line }) }
 end
@@ -137,6 +139,7 @@ local small = Chart.new(corner, V2(176, 176), 0.42, true)
 local facing = Ui.text(small.Frame, "", 11, { Position = UDim2.new(0, 6, 1, -17), ZIndex = 6, TextStrokeTransparency = 0.3 })
 local sheetGui = Ui.new("ScreenGui", { Name = "WarMap", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = playerGui })
 local large = Chart.new(Ui.cluster(sheetGui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.52), V2(930, 620)), V2(930, 620), 0.645, false)
+local supplies = Ui.text(large.Frame, "", 15, { Position = UDim2.fromOffset(12, 8), FontFace = Ui.Head, ZIndex = 6, TextStrokeTransparency = 0.3 })
 UserInputService.InputBegan:Connect(function(input, taken)
 	if not taken and (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) then
 		sheetGui.Enabled = Gun.Alive and not sheetGui.Enabled
@@ -218,7 +221,7 @@ end
 function Hud.kill(k: any)
 	n += 1
 	local w = Config.Weapons[k.Weapon]
-	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Tank" or k.Weapon == "Truck" then "Run over" elseif k.Weapon == "Bullet" then "Truck shot up" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
+	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif k.Weapon == "Cannon" then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Charge" then "Demolition charge" elseif k.Weapon == "Tank" or k.Weapon == "Truck" then "Run over" elseif k.Weapon == "Bullet" then "Truck shot up" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
 	local who = ('<font color="%s">%s</font>'):format(hex(teamColor(k.Team)), clean(k.Who))
 	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>%s  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Accent), how, if k.Head then ('  <font color="%s">HEADSHOT</font>'):format(hex(C.Bad)) else "", who) else who .. " was killed in action"
 	local label = Ui.text(feed, text, 14, { RichText = true, Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = n, BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, FontFace = Ui.Head })
@@ -315,9 +318,13 @@ end
 local function num(name: string): number
 	return (battle:GetAttribute(name) or 0) :: number
 end
-function Hud.clock(): string
-	local left = math.max(0, ((battle:GetAttribute("EndsAt") or 0) :: number) - workspace:GetServerTimeNow())
-	return ("%d:%02d"):format(left // 60, left % 60)
+
+function Hud.held(team: string): number -- sectors
+	local n = 0
+	for i in Config.Sectors do
+		n += if battle:GetAttribute("Owner" .. i) == team then 1 else 0
+	end
+	return n
 end
 
 -- The five things you carry, the gun in your hands drawn large.
@@ -370,16 +377,13 @@ RunService.RenderStepped:Connect(function(dt)
 	scope.Visible, reticle.Visible = Gun.Scoped, Gun.Dot
 	tick.Visible = os.clock() < tickUntil
 
-	-- the score
+	-- the war
 	local side = World.side()
-	local rules = Config.Modes[(battle:GetAttribute("Mode") or "Frontline") :: string]
-	clock.Text = Hud.clock()
+	clock.Text = Sky.clock()
 	for team, t in tallies do
-		local score = num("Score" .. team)
-		t.Text.Text = if rules.Tickets or rules.Goal > 0 then tostring(score) else Config.Teams[team].Name
-		t.Text.TextSize = if rules.Tickets or rules.Goal > 0 then 20 else 13
-		t.Bar.Size = UDim2.fromScale(if rules.Tickets then score / rules.Tickets elseif rules.Goal > 0 then score / rules.Goal else 1, 1)
+		t.Bar.Size = UDim2.fromScale(Hud.held(team) / #Config.Sectors, 1)
 	end
+	supplies.Text = "SUPPLIES " .. num("Stock" .. side)
 
 	-- compass: north is -Z
 	local look = cam.CFrame.LookVector
@@ -450,7 +454,7 @@ RunService.RenderStepped:Connect(function(dt)
 		elseif p >= 1 and push >= 0 then
 			zoneName.Text, zoneText.Text = "HOLDING " .. letter, "THE POINT IS YOURS"
 		elseif push > 0 then
-			zoneName.Text, zoneText.Text = "CAPTURING " .. letter, ("STAY IN THE ZONE  ~%d S"):format(math.ceil((1 - p) * rules.CaptureTime / push))
+			zoneName.Text, zoneText.Text = "CAPTURING " .. letter, ("STAY IN THE ZONE  ~%d S"):format(math.ceil((1 - p) * Config.War.CaptureTime / Rules.rally(Config.War.Rally, Hud.held(side)) / push))
 		elseif push < 0 then
 			zoneName.Text, zoneText.Text = "LOSING " .. letter, "MORE OF THEM THAN OF YOU"
 		else

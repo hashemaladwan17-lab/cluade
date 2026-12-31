@@ -40,9 +40,13 @@ type Tank = {
 
 local V, rgb = Vector3.new, Color3.fromRGB
 local Tanks = {
+	-- set by Match: where a new one stands, and whether the army can pay for it
 	place = (function(): CFrame
 		return CFrame.identity
-	end) :: (string) -> CFrame, -- set by Match
+	end) :: (string, string) -> CFrame,
+	buy = (function(): boolean
+		return true
+	end) :: (string, string) -> boolean,
 	objective = Vector3.zero,
 }
 local tanks: { [string]: Tank } = {} -- by team and kind, "RedTank"
@@ -62,7 +66,7 @@ PhysicsService:RegisterCollisionGroup("Crushable")
 PhysicsService:CollisionGroupSetCollidable("Tank", "Crushable", false)
 ground.CollisionGroup = "Tank"
 local crushable: { [Instance]: PVInstance } = {} -- part -> the thing it belongs to
-local crushed: { [PVInstance]: CFrame } = {} -- where it stood
+local crushed: { [PVInstance]: { At: CFrame, Until: number } } = {} -- where it stood, and when it is put up again
 local inReach = OverlapParams.new()
 inReach.FilterType = Enum.RaycastFilterType.Include
 local function findCrushable()
@@ -90,8 +94,27 @@ local function crush(tank: Tank)
 		if thing and not crushed[thing] then
 			local at = thing:GetPivot()
 			local tall = if thing:IsA("Model") then thing:GetExtentsSize().Y else (thing :: BasePart).Size.Y
-			crushed[thing] = at
+			crushed[thing] = { At = at, Until = os.clock() + 300 }
 			thing:PivotTo(at - V(0, tall * 0.75, 0))
+		end
+	end
+end
+
+-- The war goes on for hours: what was run over is put up again, when nobody is there to see it.
+local function mend()
+	for thing, was in crushed do
+		if os.clock() > was.Until then
+			local seen = false
+			for _, u in Soldiers.Units do
+				seen = seen or (u.Root.Position - was.At.Position).Magnitude < 90
+			end
+			for _, tank in tanks do
+				seen = seen or (tank.Body.Position - was.At.Position).Magnitude < 90
+			end
+			if not seen then
+				thing:PivotTo(was.At)
+				crushed[thing] = nil
+			end
 		end
 	end
 end
@@ -452,7 +475,7 @@ local function empty(tank: Tank)
 end
 
 function Tanks.spawn(team: string, kind: string)
-	local tank = build(team, kind, Tanks.place(team) + V(0, Config.Vehicles[kind].Ride + 1, 0))
+	local tank = build(team, kind, Tanks.place(team, kind) + V(0, Config.Vehicles[kind].Ride + 1, 0))
 	tanks[team .. kind] = tank
 	for role, prompt in tank.Prompts do
 		prompt.Triggered:Connect(function(player: Player)
@@ -766,22 +789,7 @@ crew = function(tank: Tank)
 	settle(tank)
 end
 
-function Tanks.clear()
-	for _, tank in tanks do
-		empty(tank)
-		tank.Crew = nil
-		tank.Health = 0
-		tank.Model:Destroy()
-	end
-	table.clear(tanks)
-	for thing, at in crushed do
-		thing:PivotTo(at)
-	end
-	table.clear(crushed)
-	folder:ClearAllChildren()
-end
-
--- Runs for as long as the battle does.
+-- Runs for as long as the server does.
 function Tanks.run()
 	findCrushable()
 	for _, team in { "Red", "Blue" } do
@@ -789,11 +797,16 @@ function Tanks.run()
 			dueAt[team .. kind] = os.clock() + spec.First
 		end
 	end
+	local mended = os.clock()
 	while Combat.Live do
 		task.wait(0.25)
+		if os.clock() > mended + 10 then
+			mended = os.clock()
+			mend()
+		end
 		for _, team in { "Red", "Blue" } do
 			for kind in Config.Vehicles do
-				if not tanks[team .. kind] and os.clock() > dueAt[team .. kind] then
+				if not tanks[team .. kind] and os.clock() > dueAt[team .. kind] and Tanks.buy(team, kind) then
 					Tanks.spawn(team, kind)
 				end
 			end

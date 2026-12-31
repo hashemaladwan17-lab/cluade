@@ -150,17 +150,45 @@ function Rules.byRoad(road: { { number } }, x: number, z: number, toX: number, t
 	return toX, toZ
 end
 
--- Capture the Points: tickets each army loses to the points the other one holds.
-function Rules.drain(owner: { string }, dt: number): (number, number)
-	local red, blue = 0, 0
-	for _, team in owner do
-		if team == "Blue" then
-			red += dt / 4
-		elseif team == "Red" then
-			blue += dt / 4
-		end
+-- Who holds what, from the two things that are saved: the sector being fought over and who has it. Everything
+-- west of it is Red's, everything east of it Blue's. Anything that makes no sense starts the war in the middle.
+function Rules.front(active: any, holder: any, sectors: number): ({ string }, number)
+	local at = if type(active) == "number" and active % 1 == 0 and active >= 1 and active <= sectors then active else (sectors + 1) // 2
+	local owner = {}
+	for i = 1, sectors do
+		owner[i] = if i < at then "Red" elseif i > at then "Blue" elseif at == active and (holder == "Red" or holder == "Blue") then holder else ""
 	end
-	return red, blue
+	return owner, at
+end
+
+function Rules.held(owner: { string }, team: string): number
+	local n = 0
+	for _, t in owner do
+		n += if t == team then 1 else 0
+	end
+	return n
+end
+
+-- Supplies an army gets in dt seconds: something from home, and from each of its sectors whose command post works.
+function Rules.supplies(owner: { string }, up: { boolean }, sectors: { any }, team: string, reserve: number, dt: number): number
+	local n = reserve
+	for i, t in owner do
+		n += if t == team and up[i] then sectors[i].Supply else 0
+	end
+	return n * dt / 60
+end
+
+-- How long you wait to come back, and how fast you capture, by the sectors your army holds.
+function Rules.respawn(base: number, stretch: number, held: number): number
+	return base + stretch * math.max(0, held - 3)
+end
+function Rules.rally(rally: number, held: number): number
+	return 1 + rally * math.max(0, 2 - held)
+end
+
+-- May one more player join this army? A few friends may always play together; with more players it has to be fair.
+function Rules.mayJoin(mine: number, theirs: number, size: number): boolean
+	return mine < size and mine + 1 <= theirs + (if mine + theirs < 8 then 4 else 2)
 end
 
 -- Front line after a sector falls. active is the contested sector; returns the next one, or nil and
