@@ -41,7 +41,7 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
 R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, V mark, F use, K laser, L light, M map, Tab soldiers.
-Gamepads have no lean, inspect or fire mode yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
+Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
 
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)

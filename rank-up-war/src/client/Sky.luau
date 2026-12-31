@@ -162,7 +162,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		s.Part.CFrame = CFrame.lookAlong(from, down, Vector3.zAxis)
 		s.Drops.Lifetime = NumberRange.new(far / FALL)
-		s.Drops.Rate = (if math.abs(x - cx) < 2 and math.abs(z - cz) < 2 then 90 else 42) * wet -- the near ones are those you see one by one
+		s.Drops.Rate = (if math.abs(x - cx) < 2 and math.abs(z - cz) < 2 then 150 else 50) * wet -- the near ones are those you see one by one
 	end
 	for _ = 1, 2 do
 		local a, r = math.random() * math.pi * 2, 3 + math.random() * 22

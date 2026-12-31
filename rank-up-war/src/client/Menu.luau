@@ -162,7 +162,7 @@ for i = 0, #Config.Sectors do
 		b.Position = UDim2.fromOffset((s.X + Config.World.HalfX) * map.Scale, (s.Z + Config.World.HalfZ) * map.Scale)
 	else
 		Ui.new("Frame", { Name = "Base", Size = UDim2.fromOffset(16, 16), AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = b }, { Ui.stroke(C.Text, 1) })
-		Ui.text(b, "BEHIND THE FRONT", 12, { Position = UDim2.fromOffset(-40, 32), Size = UDim2.fromOffset(124, 16), TextXAlignment = X.Center, TextStrokeTransparency = 0.3 })
+		Ui.text(b, "BEHIND THE FRONT", 12, { Position = UDim2.fromOffset(-40, -4), Size = UDim2.fromOffset(124, 16), TextXAlignment = X.Center, TextStrokeTransparency = 0.3 })
 	end
 	b.Activated:Connect(function()
 		if i == 0 or battle:GetAttribute("Owner" .. i) == World.side() then

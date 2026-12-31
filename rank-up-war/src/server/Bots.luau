@@ -148,7 +148,7 @@ function Bots.run(unit: Unit)
 			end
 			local job = post
 			if job and done > 0 and os.clock() > done then
-				if not target then
+				if Combat.pressed(unit) < 0.6 then -- others cover him; only close fire keeps him from it
 					task.spawn(Posts.use, job, unit)
 				end
 				post, done, holdUntil = nil, 0, 0

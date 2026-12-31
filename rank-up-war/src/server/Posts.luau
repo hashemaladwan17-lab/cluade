@@ -13,7 +13,7 @@ local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 
 type Unit = Soldiers.Unit
-type Post = { Model: Model, Radio: BasePart, Shelter: Model, Stands: CFrame, Smoke: { Instance }, Mend: number, Charged: boolean, Held: number, Bot: number }
+type Post = { Model: Model, Radio: BasePart, Shelter: Model, Stands: CFrame, Smoke: { Instance }, Parts: { [BasePart]: { At: CFrame, Color: Color3 } }, Mend: number, Charged: boolean, Held: number, Bot: number, Worker: Unit? }
 
 local Posts = { Up = {} :: { boolean } }
 local posts: { Post } = {}
@@ -42,6 +42,12 @@ local function show(i: number)
 		(e :: any).Enabled = not up
 	end
 	post.Shelter:PivotTo(if up then post.Stands else post.Stands * CFrame.new(0, -1.3, 0) * CFrame.Angles(0.2, 0.1, 0.27)) -- wrecked: half down
+	for p, was in post.Parts do -- and burnt, with the crates knocked over
+		p.Color = if up then was.Color else was.Color:Lerp(Color3.fromRGB(18, 16, 14), 0.78)
+		if p.Name == "Crate" then
+			p.CFrame = if up then was.At else was.At * CFrame.new(1.2, -0.4, -1.6) * CFrame.Angles(0.5, 0.9, 1.3)
+		end
+	end
 end
 
 local function repaired(i: number, by: Unit?)
@@ -106,13 +112,14 @@ function Posts.job(unit: Unit): (number?, CFrame)
 		if if owner == unit.Team then not Posts.Up[i] else i == Campaign.Active and owner ~= "" and Posts.Up[i] and not post.Charged then
 			local at = post.Radio.CFrame * CFrame.new(0, -3.9, -4.5) -- in front of the table, back to the set
 			local d = (at.Position - unit.Root.Position).Magnitude
-			if d < bestAt and os.clock() > post.Bot then
+			local taken = post.Worker ~= nil and post.Worker.Alive and os.clock() < post.Bot
+			if d < bestAt and not taken then
 				best, bestAt, spot = i, d, at
 			end
 		end
 	end
 	if best then
-		posts[best].Bot = os.clock() + 45
+		posts[best].Worker, posts[best].Bot = unit, os.clock() + 45
 	end
 	return best, spot
 end
@@ -148,13 +155,15 @@ function Posts.start(map: Instance)
 	for i in Config.Sectors do
 		local model = map:WaitForChild("Post" .. i) :: Model
 		local radio, shelter = model:WaitForChild("Radio") :: BasePart, model:WaitForChild("Shelter") :: Model
-		local smoke = {}
+		local smoke, parts = {}, {}
 		for _, d in model:GetDescendants() do
 			if d:IsA("ParticleEmitter") or d:IsA("Light") then
 				table.insert(smoke, d)
+			elseif d:IsA("BasePart") and d.Transparency < 1 and d.Name ~= "Cloth" then
+				parts[d] = { At = d.CFrame, Color = d.Color }
 			end
 		end
-		posts[i] = { Model = model, Radio = radio, Shelter = shelter, Stands = shelter:GetPivot(), Smoke = smoke, Mend = 0, Charged = false, Held = 0, Bot = 0 }
+		posts[i] = { Model = model, Radio = radio, Shelter = shelter, Stands = shelter:GetPivot(), Smoke = smoke, Parts = parts, Mend = 0, Charged = false, Held = 0, Bot = 0 }
 		Posts.Up[i] = true
 		Net.Battle:SetAttribute("PostAt" .. i, radio.Position)
 		prompt(radio, "Blow", "Blow up", Config.Post.Blow, i)

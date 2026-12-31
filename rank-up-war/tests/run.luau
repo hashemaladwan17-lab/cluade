@@ -317,7 +317,7 @@ for i, s in Config.Sectors do
 	ok(far < Config.Match.CaptureRadius, `the command post of {s.Name} is {far} away`)
 	for _, team in { "Red", "Blue" } do
 		local works = map:FindFirstChild("Works" .. i .. team)
-		ok(works and #works:GetChildren() >= 2, `{s.Name}: too few defences for {team}`)
+		ok(works and #works:GetChildren() >= 6, `{s.Name}: too few defences for {team}, {works and #works:GetChildren()}`)
 	end
 end
 -- a vehicle gets from the depot to the road without hitting anything, and so does everybody who deploys beside it

@@ -414,6 +414,9 @@ local function place(group: string, name: string, x: number, z: number, yaw: num
 	end
 	local cf, size = m:GetBoundingBox()
 	local toBottom = m:GetPivot().Position.Y - (cf.Position.Y - size.Y / 2)
+	if name:sub(1, 7) == "Sandbag" and size.Z > size.X then -- some models lie across, some along
+		yaw += math.pi / 2
+	end
 	m:PivotTo(CF(x, WorldBuilder.height(x, z) + toBottom - (sink or 0.3), z) * CFrame.Angles(0, yaw, 0))
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") then
@@ -696,6 +699,46 @@ local function hedgehog(cf: CFrame)
 			part(m, V(0.9, 6.4, 0.16), cf * CF(0, 2, 0) * a * CF(0, 0, s * 0.36), rgb(98, 70, 54), M.CorrodedMetal)
 		end
 		part(m, V(0.16, 6.4, 0.7), cf * CF(0, 2, 0) * a, rgb(92, 66, 50), M.CorrodedMetal)
+	end
+	m.Parent = root
+end
+
+-- Barbed wire: steel pickets with strands between them and an apron pegged down in front (its own +Z). Only where
+-- the ground is free, so a gap stays where a road or a house is.
+local function wire(x: number, z: number, yaw: number, length: number)
+	local m = Instance.new("Model")
+	m.Name = "Wire"
+	local steel, rust = rgb(70, 66, 62), rgb(112, 92, 78)
+	local function strand(a: Vector3, b: Vector3)
+		part(m, V(0.05, 0.05, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), rust, M.CorrodedMetal, true)
+	end
+	local last: { Vector3 }? = nil
+	for k = 0, length // 5.6 do
+		local lx = k * 5.6 - length / 2
+		local function spot(out: number, up: number): Vector3
+			local gx, gz = x + math.cos(yaw) * lx + math.sin(yaw) * out, z - math.sin(yaw) * lx + math.cos(yaw) * out
+			return V(gx, WorldBuilder.height(gx, gz) + up, gz)
+		end
+		local foot, peg = spot(0, 0), spot(3.2, 0.1)
+		if not (isFree(foot.X, foot.Z) and isFree(peg.X, peg.Z)) then
+			last = nil
+			continue
+		end
+		local lean = CFrame.Angles(rnd(-0.08, 0.08), rnd(0, 3), rnd(-0.08, 0.08))
+		part(m, V(0.18, 5, 0.18), CF(foot + V(0, 0.9, 0)) * lean, steel, M.CorrodedMetal, true)
+		part(m, V(0.12, 1.2, 0.12), CF(peg + V(0, 0.1, 0)) * lean, steel, M.CorrodedMetal, true)
+		local now = { foot + V(0, 0.8, 0), foot + V(0, 1.8, 0), foot + V(0, 2.8, 0), peg + V(0, 0.4, 0) }
+		strand(now[3], now[4])
+		if last then
+			for i, p in now do
+				strand(last[i], p)
+			end
+			strand(last[3], now[if k % 2 == 0 then 1 else 4])
+			-- a soldier is stopped by it, a bullet or a look is not
+			local stop = part(m, V(5.6, 2.8, 0.4), CFrame.lookAt((last[2] + now[2]) / 2, now[2]) * CFrame.Angles(0, math.pi / 2, 0), steel, M.Metal, true)
+			stop.Transparency, stop.CanCollide = 1, true
+		end
+		last = now
 	end
 	m.Parent = root
 end
@@ -1156,11 +1199,28 @@ local function post(cf: CFrame, i: number)
 	part(m, V(0.8, 0.5, 0.05), cf * CF(-1.1, 4.25, 1.1), rgb(214, 170, 90), M.SmoothPlastic, true) -- dial
 	part(m, V(1.3, 0.35, 0.5), cf * CF(1.7, 3.2, 1.3) * CFrame.Angles(0, 0.3, 0), rgb(30, 31, 30), M.SmoothPlastic, true) -- handset
 	part(m, V(2, 0.04, 1.5), cf * CF(2.2, 3.07, 2) * CFrame.Angles(0, -0.12, 0), rgb(206, 200, 178), M.SmoothPlastic, true) -- map sheet
-	part(m, V(3, 1.8, 2), cf * CF(-5.6, 0.8, -1.4), green, M.WoodPlanks)
-	part(m, V(3, 1.8, 2), cf * CF(-5.4, 2.6, -1.3) * CFrame.Angles(0, 0.2, 0), green, M.WoodPlanks)
-	-- generator
-	part(m, V(2.4, 2.2, 4), cf * CF(6.6, 1, 1.4), rgb(122, 104, 58), M.Metal)
-	tube(m, cf * CF(6.6, 2, 2.6), 1.4, 0.3, rgb(50, 48, 46), M.CorrodedMetal, true)
+	part(m, V(3, 1.8, 2), cf * CF(-5.6, 0.8, -1.4), green, M.WoodPlanks).Name = "Crate"
+	part(m, V(3, 1.8, 2), cf * CF(-5.4, 2.6, -1.3) * CFrame.Angles(0, 0.2, 0), green, M.WoodPlanks).Name = "Crate"
+	-- generator: a housing on skids with a radiator, a panel, an exhaust and the cable to the set
+	local dark = rgb(46, 47, 44)
+	for _, s in { -1, 1 } do
+		part(m, V(0.3, 0.35, 4.6), cf * CF(6.6 + s * 0.9, 0.15, 1.4), dark, M.Metal)
+	end
+	part(m, V(2.2, 1.5, 3.9), cf * CF(6.6, 1.05, 1.4), rgb(84, 86, 62), M.Metal)
+	part(m, V(1.9, 0.5, 3.4), cf * CF(6.6, 2, 1.4), rgb(76, 78, 57), M.Metal)
+	for k = 0, 5 do -- louvres
+		part(m, V(0.06, 0.1, 1.5), cf * CF(5.48, 0.65 + k * 0.17, 2.1) * CFrame.Angles(0, 0, 0.5), dark, M.Metal, true)
+	end
+	part(m, V(1.7, 1.1, 0.06), cf * CF(6.6, 1.05, -0.57), dark, M.DiamondPlate, true)
+	part(m, V(0.06, 0.7, 0.9), cf * CF(5.48, 1.2, 0.4), rgb(128, 128, 118), M.Metal, true)
+	part(m, V(0.05, 0.2, 0.2), cf * CF(5.44, 1.32, 0.6), rgb(190, 60, 44), M.SmoothPlastic, true)
+	tube(m, cf * CF(7.1, 2.1, 2.7), 1.2, 0.26, rgb(58, 50, 46), M.CorrodedMetal, true)
+	local plug, set = V(5.4, 0.9, 0.2), V(0.6, 3.1, 2.4)
+	local bend = V(3.6, 0.05, 0.9)
+	for _, leg in { { plug, bend }, { bend, V(2.6, 0.05, 1.9) }, { V(2.6, 0.05, 1.9), set } } do
+		local a, b = cf * leg[1], cf * leg[2]
+		part(m, V(0.12, 0.12, (b - a).Magnitude + 0.08), CFrame.lookAt((a + b) / 2, b), dark, M.SmoothPlastic, true)
+	end
 	-- net and mast: what comes down when the charge goes off
 	local shelter = Instance.new("Model")
 	shelter.Name = "Shelter"
@@ -1170,9 +1230,26 @@ local function post(cf: CFrame, i: number)
 			tube(shelter, cf * CF(x, -0.6, z), if z < 0 then 8.2 else 6.8, 0.3, wood, M.Wood)
 		end
 	end
-	local tilt = cf * CF(0, 6.95, 0.5) * CFrame.Angles(0.17, 0, 0)
-	for k = -2, 2 do -- strips of different greens, as nets are
-		part(shelter, V(2.5, 0.12, 10.4), tilt * CF(k * 2.45, rnd(-0.06, 0.06), rnd(-0.3, 0.3)), shade(rgb(88, 92, 62), rnd(0.75, 1.1)), M.Fabric)
+	-- the net hangs between the poles and is covered in scraps of cloth, some of them down over the edge
+	local tilt = cf * CF(0, 7.2, 0.5) * CFrame.Angles(0.17, 0, 0)
+	local function sag(x: number, z: number): Vector3
+		return V(x, -0.9 * (1 - (x / 6.2) ^ 2) - 0.7 * (1 - (z / 5.2) ^ 2), z)
+	end
+	local function scrap(size: Vector3, at: CFrame)
+		part(shelter, size, tilt * at, shade(pick({ rgb(88, 92, 62), rgb(74, 82, 54), rgb(104, 98, 70) }), rnd(0.8, 1.1)), M.LeafyGrass, true).CastShadow = true
+	end
+	for i = -2, 2 do
+		for j = -2, 2 do
+			local x, z = i * 2.45, j * 2.05
+			local right, back = sag(x + 1, z) - sag(x - 1, z), sag(x, z + 1) - sag(x, z - 1)
+			scrap(V(2.75, 0.08, 2.35), CFrame.fromMatrix(sag(x, z) + V(0, rnd(-0.07, 0.07), 0), right.Unit, back.Unit:Cross(right.Unit)) * CFrame.Angles(0, rnd(-0.12, 0.12), 0))
+		end
+	end
+	for k = 1, 26 do
+		local along, side = rnd(-1, 1), k % 4
+		local at = if side < 2 then sag(along * 6, if side == 0 then -5.1 else 5.1) else sag(if side == 2 then -6.1 else 6.1, along * 5)
+		local long = rnd(0.7, 1.9)
+		scrap(V(rnd(0.6, 1.3), long, 0.06), CF(at) * CFrame.Angles(0, if side < 2 then 0 else math.pi / 2, 0) * CFrame.Angles(rnd(-0.35, 0.35), rnd(-0.5, 0.5), rnd(-0.25, 0.25)) * CF(0, -long / 2, 0))
 	end
 	tube(shelter, cf * CF(-7.6, -1, 4), 25, 0.35, steel, M.Metal)
 	for k = 0, 2 do
@@ -1279,7 +1356,9 @@ local function furnish()
 			part(root, V(4, 2, 2.2), onGround(x, z, yaw) * CF(i % 2 * 0.6, 0.9 + i * 2, 0) * CFrame.Angles(0, rnd(-0.2, 0.2), 0), rgb(84, 88, 62), M.WoodPlanks)
 		end
 	end)
-	props("Wire", { { -150, -60, pi / 2 }, { -150, -110, pi / 2 }, { -152, 96, pi / 2 }, { -152, 140, pi / 2 }, { -416, 70, pi / 2 }, { -416, 150, pi / 2 } })
+	props("Wire", { { -150, -60, pi / 2 }, { -150, -110, pi / 2 }, { -152, 96, pi / 2 }, { -152, 140, pi / 2 }, { -416, 70, pi / 2 }, { -416, 150, pi / 2 } }, function(x, z, yaw)
+		wire(x, z, yaw, 28)
+	end)
 	props("Rubble", { { -28, 58, 0 }, { -54, -59, 1 }, { -80, 66, 2 } }, function(x, z, yaw)
 		rubble(root, onGround(x, z, yaw), 8, 24)
 	end)
@@ -1381,6 +1460,26 @@ local function furnish()
 		end
 		return nil, 0
 	end
+	-- Where a line of defences fits best: a nest in the middle, and as much free ground as there is to both sides.
+	local function position(i: number, dir: number, high: number): (number?, number, number)
+		local s, best, bestX, bestZ, bestOut = Config.Sectors[i], 3, nil :: number?, 0, 0
+		for turn = -1.2, 1.2, 0.15 do
+			local a = dir + turn
+			for out = 48, high, 4 do
+				local x, z = s.X + math.cos(a) * out, s.Z + math.sin(a) * out
+				if room(x, z, 7) then
+					local score = 6 - out * 0.04 - math.abs(turn)
+					for along = -28, 28, 7 do
+						score += if isFree(x + math.sin(a) * along + math.cos(a) * 5, z - math.cos(a) * along + math.sin(a) * 5) then 1 else 0
+					end
+					if score > best then
+						best, bestX, bestZ, bestOut = score, x, z, a
+					end
+				end
+			end
+		end
+		return bestX, bestZ, bestOut
+	end
 	for i = 1, 3 do
 		local x, z = 20, -34 -- in the village: the only open ground beside the bridge
 		for k = 0, if i < 3 then 7 else -1 do -- elsewhere: toward the rear first, then all round
@@ -1398,30 +1497,56 @@ local function furnish()
 	end
 	local map = root
 	for i = 1, 3 do
-		for _, dir in { 0, pi } do
+		for _, dir in if i < 3 then { 0, pi } else { 0 } do -- the village is its own twin
 			local mine, twin = Instance.new("Model"), Instance.new("Model")
 			mine.Name, twin.Name = "Works" .. i .. (if dir == 0 then "Red" else "Blue"), "Works" .. 6 - i .. (if dir == 0 then "Blue" else "Red")
 			mine.Parent, twin.Parent = map, map
-			for k = -2, 2 do
-				local x, z = near(i, dir + k * 0.42, 5, if i == 3 then 98 else 44, if i == 3 then 140 else 72) -- outside the village's streets
-				if x then
-					reserve(x, z, 7)
-					local yaw = math.atan2(-(z - Config.Sectors[i].Z), x - Config.Sectors[i].X) + pi / 2
-					for _, side in if i < 3 then { { mine, 1 }, { twin, -1 } } else { { mine, 1 } } do
-						root = side[1] :: any
-						local turned = if side[2] == 1 then yaw else yaw + pi
-						if k % 2 == 0 then
-							sandbags(x * side[2] :: number, z * side[2] :: number, turned, 12)
-						else
-							hedgehog(onGround(x * side[2] :: number, z * side[2] :: number, turned))
+			for line = 1, 2 do
+				local cx, cz, out = position(i, dir, if i == 3 then 140 else 96)
+				if cx then
+					local right, ahead = V(math.sin(out), 0, -math.cos(out)), V(math.cos(out), 0, math.sin(out))
+					local yaw = pi / 2 - out -- its X runs along the line
+					local function put(off: number, forward: number, turn: number, r: number, build: (number, number, number) -> ())
+						local p = V(cx, 0, cz) + right * off + ahead * forward
+						if r > 0 and not room(p.X, p.Z, r) then
+							return
 						end
+						for _, side in { { mine, 1 }, { twin, -1 } } do
+							root = side[1] :: any
+							build(p.X * side[2] :: number, p.Z * side[2] :: number, yaw + turn + (if side[2] == 1 then 0 else pi))
+						end
+					end
+					local function wall(x: number, z: number, y: number)
+						if not place("Props", "Sandbag3", x, z, y) then
+							sandbags(x, z, y, 6.6)
+						end
+					end
+					-- wire first, it goes where the ground is still free; then tank obstacles; then the position itself
+					put(0, 10, pi, 0, function(x, z, y)
+						wire(x, z, y, 56)
+					end)
+					for _, off in { -28, -21, -14, 14, 21, 28 } do
+						put(off, 4.5, rnd(-0.6, 0.6), 3, function(x, z, y)
+							hedgehog(onGround(x, z, y))
+						end)
+					end
+					put(0, 0, 0, 0, wall)
+					for _, s in { -1, 1 } do
+						put(s * 5.8, -1.2, s * -0.42, 0, wall)
+						put(s * 9.6, -5, s * -1.25, 0, wall)
+						if line == 1 then
+							put(s * 20, -3, s * 0.15, 5, function(x, z, y)
+								sandbags(x, z, y, 12)
+							end)
+						end
+					end
+					for off = -30, 30, 6 do
+						local p = V(cx, 0, cz) + right * off + ahead * 3
+						reserve(p.X, p.Z, 9)
 					end
 				end
 			end
 			root = map
-			if i == 3 then
-				twin:Destroy() -- the village is its own twin
-			end
 		end
 	end
 	for n = 1, #STREAM - 2 do

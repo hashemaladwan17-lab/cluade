@@ -768,13 +768,9 @@ RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, upda
 -- Keys for the laser and the light, but only on a gun that has them.
 function Gun.rails()
 	local w, v = Gun.weapon(), view
-	local both = v ~= nil and v.Laser ~= nil and v.Lamp ~= nil
 	for what, keys in { Laser = { K.K }, Light = { K.L } } :: { [string]: { any } } do
 		ContextActionService:UnbindAction("War" .. what)
 		if v and w and Gun.Alive and not Gun.Flying and w.Parts[what] == what then
-			if what == "Light" or not both then
-				table.insert(keys, K.DPadDown)
-			end
 			ContextActionService:BindActionAtPriority("War" .. what, function(_, state)
 				if state == Enum.UserInputState.Begin then
 					rails[what] = not rails[what]
