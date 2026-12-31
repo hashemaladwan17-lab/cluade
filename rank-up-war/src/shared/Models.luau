@@ -30,6 +30,13 @@ function Models.hasWear(team: string, item: Config.Item): boolean
 	return true
 end
 
+-- Vehicles only drive once their model is in the place; the tank and the gun truck have a plain stand-in.
+function Models.hasVehicle(team: string, kind: string): boolean
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local vehicles = assets and assets:FindFirstChild("Vehicles")
+	return kind == "Tank" or kind == "Truck" or (vehicles ~= nil and vehicles:FindFirstChild(kind .. "_" .. Config.Teams[team].Gear) ~= nil)
+end
+
 -- Second guns are only offered once their model is in the place.
 function Models.hasGun(id: string): boolean
 	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")

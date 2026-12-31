@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
 
-export type Door = { Prompt: ProximityPrompt, Role: string? } -- no role: whatever is free
+export type Door = { Prompt: ProximityPrompt, Roles: { string } } -- to the first of these that is free
 export type Rig = { Model: Model, Body: BasePart, Seats: { [string]: Seat }, Doors: { Door }, Repair: ProximityPrompt, Mounts: { [string]: Drive.Mounting } }
 
 local V, rgb = Vector3.new, Color3.fromRGB
@@ -125,9 +125,13 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local mid = (if hull and hull:IsA("Model") then hull:GetBoundingBox() else box).Position -- the barrel must not pull the frame forward
 	local floor = CFrame.new(mid.X, box.Position.Y - size.Y / 2, mid.Z) * (if source then (source :: Model):GetPivot().Rotation else CFrame.identity)
 	local base = floor * CFrame.new(0, t.Ride + CHEST, 0) -- from here on every spot is as seen from the middle of the body
-	local function find(name: string): Vector3?
+	local function place(name: string): CFrame?
 		local a = model:FindFirstChild(name, true)
-		return if a and a:IsA("Attachment") then base:PointToObjectSpace((a.Parent :: BasePart).CFrame * a.CFrame.Position) else nil
+		return if a and a:IsA("Attachment") then base:ToObjectSpace((a.Parent :: BasePart).CFrame * a.CFrame) else nil
+	end
+	local function find(name: string): Vector3?
+		local at = place(name)
+		return at and at.Position
 	end
 	local function above(x: number, y: number, z: number): Vector3 -- a spot given by its height over the ground
 		return V(x, y - t.Ride - CHEST, z)
@@ -199,16 +203,19 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	end
 
 	local seats: { [string]: Seat }, doors: { Door } = {}, {}
-	local function seat(role: string, offset: Vector3, to: BasePart)
+	local function seat(role: string, at: CFrame, to: BasePart)
 		local s = Instance.new("Seat")
 		s.Name = role
 		s.Size, s.Transparency, s.CanCollide, s.CanTouch, s.CanQuery, s.Massless = V(2, 0.4, 2), 1, false, false, false, true
-		s.CFrame = base * CFrame.new(offset)
+		s.CFrame = base * at
 		s.Parent = model
 		local w = Instance.new("Weld") -- not a constraint: the commander's goes up and down
 		w.Name, w.Part0, w.Part1, w.C0 = "Hold", to, s, to.CFrame:ToObjectSpace(s.CFrame)
 		w.Parent = s
 		seats[role] = s
+	end
+	local function eye(role: string, spot: Vector3, to: BasePart) -- his head
+		weld(to, root(role .. "Eye", Vector3.one * 0.2, spot))
 	end
 	local function prompt(spot: Vector3?, text: string, hold: number, reach: number): ProximityPrompt
 		local p = Instance.new("ProximityPrompt")
@@ -226,38 +233,70 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 		end
 		return p
 	end
-	local turret = turns.Turret or body
-	if t.Tracks then
-		seat("Driver", above(0, 0.4, -3), body)
-		seat("Gunner", above(-1.5, 1.5, 0), turret)
-		local hatch = find("Hatch") or find("RoofRing") or above(1.8, 7, 1)
-		model:SetAttribute("Hatch", hatch)
-		seat("Commander", hatch - V(0, Rig.In, 0), turns.Roof or turret)
-		weld(body, root("Eye", Vector3.one * 0.2, above(0, size.Y + 1.2, 1)))
-		doors[1] = { Prompt = prompt(nil, "Climb in", 0.8, 19), Role = nil }
-	else
-		local wheel, stool = find("DriverSeat") or above(-1.5, 2.9, -1.2), find("GunSeat") or above(0, 5.5, 5.8)
-		seat("Driver", wheel, body)
-		seat("Gunner", stool, turret)
-		weld(body, root("DriverEye", Vector3.one * 0.2, wheel + V(0, 3, -0.7)))
-		weld(turret, root("GunnerEye", Vector3.one * 0.2, V(0, (mounts.Turret :: Drive.Mounting).Pivot.Y + 0.95, stool.Z - 0.9)))
-		doors[1] = { Prompt = prompt(V(wheel.X * 2.4, wheel.Y, wheel.Z), Config.Crew.Driver.Verb, 0.4, 9), Role = "Driver" }
-		doors[2] = { Prompt = prompt(V(0, stool.Y, stool.Z + 3), Config.Crew.Gunner.Verb, 0.4, 9), Role = "Gunner" }
-		model:SetAttribute("Open", true)
-		model:SetAttribute("Team", team) -- bullets count, so clients report them
+	local function door(p: ProximityPrompt, roles: { string })
+		table.insert(doors, { Prompt = p, Roles = roles })
 	end
-	local repair = prompt(if t.Tracks then V(0, 0, t.Body.Z / 2 + 1) else V(0, 0, -t.Body.Z / 2 - 1), "Repair", Config.Repair.Outside, 8) -- a tank from behind, a truck under the bonnet
+	local turret, long = turns.Turret or body, t.Body.Z / 2
+	local benches: { string }, crew: { string } = {}, {}
+	for _, role in t.Crew do
+		if Config.Crew[role].Rides then
+			local own = place(role .. "Seat")
+			if own then -- beside the driver
+				seat(role, own, body)
+				eye(role, own * V(0, 3, -0.7), body)
+				door(prompt(V(own.X * 2.4, own.Y, own.Z), Config.Crew[role].Verb, 0.4, 9), { role })
+			else
+				table.insert(benches, role)
+			end
+		else
+			table.insert(crew, role)
+		end
+	end
+	local hold = t.Hold
+	if hold and #benches > 0 then
+		local rows, room = math.ceil(#benches / 2), hold.Size
+		for i, role in benches do -- left, right, left: across from each other
+			local way = if i % 2 == 1 then -1 else 1
+			local spot = above(hold.At.X + way * (room.X / 2 - 1), hold.At.Y + 1.2, hold.At.Z + room.Z * ((i + 1) // 2 - 0.5) / rows - room.Z / 2)
+			seat(role, CFrame.lookAlong(spot, V(-way, 0, 0)), body)
+			eye(role, spot + V(-way * 0.5, 2.8, 0), body)
+		end
+		door(prompt(V(0, 0, long + 1), "Get in the back", 0.4, 9), benches)
+		model:SetAttribute("Hold", above(hold.At.X, hold.At.Y, hold.At.Z)) -- what they see of it: see client Hold
+	end
+	if t.Open then
+		for _, role in crew do
+			local guns = role == "Gunner"
+			local spot = find(if guns then "GunSeat" else role .. "Seat") or (if guns then above(0, 5.5, 5.8) else above(-1.5, 2.9, -1.2))
+			seat(role, C(spot), if guns then turret else body)
+			eye(role, if guns then V(0, (mounts.Turret :: Drive.Mounting).Pivot.Y + 0.95, spot.Z - 0.9) else spot + V(0, 3, -0.7), if guns then turret else body)
+			door(prompt(if guns then V(0, spot.Y, spot.Z + 3) else V(spot.X * 2.4, spot.Y, spot.Z), Config.Crew[role].Verb, 0.4, 9), { role })
+		end
+		model:SetAttribute("Open", true)
+	else
+		seat("Driver", C(find("DriverSeat") or above(0, 0.4, -3)), body)
+		seat("Gunner", C(find("GunSeat") or above(-1.5, 1.5, 0)), turret)
+		if table.find(crew, "Commander") then
+			local hatch = find("Hatch") or find("RoofRing") or above(1.8, 7, 1)
+			model:SetAttribute("Hatch", hatch)
+			seat("Commander", C(hatch - V(0, Rig.In, 0)), turns.Roof or turret)
+		end
+		weld(body, root("Eye", Vector3.one * 0.2, above(0, size.Y + 1.2, 1)))
+		door(prompt(nil, "Climb in", 0.8, 19), crew)
+	end
+	model:SetAttribute("Team", team) -- what hits it counts, so clients report it
+	local repair = prompt(V(0, 0, if t.Open or #benches > 0 then -long - 1 else long + 1), "Repair", Config.Repair.Outside, 8) -- a tank from behind, the others under the bonnet
 	repair.Name, repair.Enabled = "Repair", false
 
-	local hold = Instance.new("Attachment")
-	hold.Parent = body
+	local middle = Instance.new("Attachment")
+	middle.Parent = body
 	local move = Instance.new("LinearVelocity")
 	move.Name = "Move"
-	move.Attachment0, move.MaxForce, move.VectorVelocity = hold, body:GetMass() * 500, Vector3.zero
+	move.Attachment0, move.MaxForce, move.VectorVelocity = middle, body:GetMass() * 500, Vector3.zero
 	move.Parent = body
 	local turn = Instance.new("AlignOrientation")
 	turn.Name = "Turn"
-	turn.Mode, turn.Attachment0 = Enum.OrientationAlignmentMode.OneAttachment, hold
+	turn.Mode, turn.Attachment0 = Enum.OrientationAlignmentMode.OneAttachment, middle
 	turn.MaxTorque, turn.Responsiveness = 1e9, 12
 	turn.Parent = body
 	local engine = Instance.new("Sound")

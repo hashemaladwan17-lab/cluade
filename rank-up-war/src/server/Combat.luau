@@ -18,7 +18,7 @@ local Combat = {
 	onDeath = (function() end) :: (Unit, Unit?) -> (),
 	downDrone = (function() return false end) :: (Instance, Unit) -> boolean, -- set by Support
 	onBlast = (function() end) :: (Vector3, Unit, string) -> (), -- set by Tanks
-	onBullet = (function() end) :: (Instance, Unit, number) -> (), -- set by Tanks
+	onBullet = (function() end) :: (Instance, Unit, number, string, Vector3) -> (), -- set by Tanks
 	requests = {} :: { [string]: (Unit, Player, any, any, any) -> () }, -- what players may ask for
 }
 
@@ -289,7 +289,7 @@ function Combat.botRound(unit: Unit, id: string, origin: Vector3, dir: Vector3)
 				Combat.hurt(target, Rules.damage(w, hit.Distance, soft(target, zone)), unit, id, zone == "Head", hit.Distance, d)
 			end)
 		elseif hit and not target then
-			Combat.onBullet(hit.Instance, unit, Rules.damage(w, hit.Distance, 1))
+			Combat.onBullet(hit.Instance, unit, Rules.damage(w, hit.Distance, 1), id, hit.Position)
 		end
 	end
 	passes(unit, w, origin, dirs[1], reach)
@@ -371,14 +371,14 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 	if distance > w.MaxRange or flew < distance / w.Velocity * 0.7 - 0.12 or flew > distance / w.Velocity + 0.6 then
 		return
 	end
-	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > 13 or not Combat.clear(round.Origin, at, if target then target.Riding else nil) then
+	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > math.max(13, part.Size.Magnitude / 2 + 3) or not Combat.clear(round.Origin, at, if target then target.Riding else nil) then
 		return
 	end
 	if drone or not target then
 		if drone then
 			Combat.downDrone(drone, unit)
 		else
-			Combat.onBullet(part, unit, Rules.damage(w, distance, 1))
+			Combat.onBullet(part, unit, Rules.damage(w, distance, 1), round.Weapon, at)
 		end
 		return
 	end

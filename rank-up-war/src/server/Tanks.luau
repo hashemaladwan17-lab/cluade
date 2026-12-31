@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
+local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
@@ -45,6 +46,8 @@ type Tank = {
 	Order: { At: Vector3, Until: number }?, -- what a player in it marked, for the bots of the crew
 	Crew: Unit?, -- the bot crew, a stand-in that gets the credit for its kills
 	Empty: number, -- since when nobody has been in it
+	Boarded: number, -- when a passenger last got in
+	Home: CFrame, -- where it stood at first
 	Eyes: RaycastParams, -- what the crew can't see through
 }
 
@@ -168,6 +171,19 @@ local function dummy(tank: Tank, role: string): Model
 	return model
 end
 
+local function rides(role: string): boolean -- a passenger's place, which no bot takes
+	return Config.Crew[role].Rides == true
+end
+
+local function free(tank: Tank, door: Rig.Door): string?
+	for _, role in door.Roles do
+		if not tank.Riders[role] then
+			return role
+		end
+	end
+	return nil
+end
+
 -- After anyone gets in or out: who moves it, who fills the empty seats, and what can be entered.
 local function settle(tank: Tank)
 	if tank.Health <= 0 then
@@ -175,7 +191,7 @@ local function settle(tank: Tank)
 	end
 	local manned, full = next(tank.Riders) ~= nil, true
 	for role in tank.Seats do
-		full = full and tank.Riders[role] ~= nil
+		full = full and (rides(role) or tank.Riders[role] ~= nil)
 	end
 	if full then
 		tank.Crew = nil
@@ -183,12 +199,12 @@ local function settle(tank: Tank)
 		task.spawn(crew, tank)
 	end
 	for _, door in tank.Doors do
-		door.Prompt.Enabled = if door.Role then tank.Riders[door.Role] == nil else not full
+		door.Prompt.Enabled = free(tank, door) ~= nil
 	end
 	for role in tank.Seats do
 		local rider, shown = tank.Riders[role], tank.Dummies[role]
-		tank.Model:SetAttribute(role .. "Is", if rider then rider.Name elseif tank.Crew then "Bot" else "")
-		if tank.Crew and not rider and tank.Model:GetAttribute("Open") then
+		tank.Model:SetAttribute(role .. "Is", if rider then rider.Name elseif tank.Crew and not rides(role) then "Bot" else "")
+		if tank.Crew and not rider and not rides(role) and tank.Spec.Open then
 			tank.Dummies[role] = shown or dummy(tank, role)
 		elseif shown then
 			shown:Destroy()
@@ -258,12 +274,9 @@ local function stand(tank: Tank, unit: Unit, role: string)
 	end
 end
 
--- role: nil for whatever is free
-local function enter(tank: Tank, unit: Unit, role: string?)
-	for _, r in if role then {} else tank.Spec.Crew do
-		role = role or (if tank.Riders[r] then nil else r)
-	end
-	if not role or tank.Riders[role] or tank.Health <= 0 or not unit.Alive or unit.Riding or not unit.Player then
+local function enter(tank: Tank, unit: Unit, by: Rig.Door)
+	local role = free(tank, by)
+	if not role or tank.Health <= 0 or not unit.Alive or unit.Riding or not unit.Player then
 		return
 	end
 	Soldiers.pose(unit, "Stand", 0)
@@ -277,7 +290,11 @@ local function enter(tank: Tank, unit: Unit, role: string?)
 		gun:Destroy()
 	end
 	tank.Body.Anchored = true
+	tank.Boarded = if rides(role) then os.clock() else tank.Boarded
 	sit(tank, unit, role)
+	if rides(role) and not tank.Riders.Driver and unit.Player and unit.Riding == tank.Model then
+		Net.Fx:FireClient(unit.Player, "Toast", { Text = ("The driver leaves for the front in %d seconds"):format(Config.Ride.Wait), Good = true })
+	end
 end
 
 local function leave(tank: Tank, role: string)
@@ -293,12 +310,12 @@ local function leave(tank: Tank, role: string)
 	settle(tank)
 	if unit.Alive then
 		Soldiers.holdGun(unit)
-		-- out through the side with room for it, else over the top
-		local half = tank.Body.Size.X / 2
+		-- out through the side with room for it, passengers through the back, else over the top
+		local half = tank.Body.Size / 2
 		local out = tank.Body.CFrame * V(0, 7, 0)
-		for _, x in { -1, 1 } do
-			local side = tank.Body.CFrame * V(x * (half + 3.3), 3, 0)
-			if Combat.clear(tank.Body.CFrame * V(x * (half + 0.6), 3, 0), side) then
+		for _, way in { if rides(role) then V(0, 0, half.Z) else V(-half.X, 0, 0), V(half.X, 0, 0), V(-half.X, 0, 0) } do
+			local side = tank.Body.CFrame * (way + way.Unit * 3.3 + V(0, 3, 0))
+			if Combat.clear(tank.Body.CFrame * (way + way.Unit * 0.6 + V(0, 3, 0)), side) then
 				out = side
 				break
 			end
@@ -473,6 +490,9 @@ local function wound(tank: Tank, power: number, by: Unit, weapon: string, spot: 
 		through, part = Rules.struck(spot, tank.Body.Size / 2, (tank.Model:GetAttribute("TurretYaw") or 0) :: number)
 		power *= through
 	end
+	if power <= 0 then
+		return
+	end
 	tank.Health -= power
 	if by.Player then
 		Net.Fx:FireClient(by.Player, "Struck", { Kill = tank.Health <= 0 })
@@ -513,10 +533,11 @@ Combat.onBlast = function(at: Vector3, by: Unit, weapon: string)
 		end
 	end
 end
-Combat.onBullet = function(part: Instance, by: Unit, damage: number)
+Combat.onBullet = function(part: Instance, by: Unit, damage: number, weapon: string, at: Vector3)
 	for _, tank in tanks do
-		if tank.Team ~= by.Team and tank.Spec.Bullet > 0 and part:IsDescendantOf(tank.Model) then
-			wound(tank, damage * tank.Spec.Bullet, by, "Bullet")
+		if tank.Team ~= by.Team and part:IsDescendantOf(tank.Model) then
+			local bite = tank.Spec.Hurt[weapon] -- the guns of vehicles go through armour that stops a rifle
+			wound(tank, bite or damage * tank.Spec.Bullet, by, if bite then weapon else "Bullet", if bite then tank.Body.CFrame:PointToObjectSpace(at) else nil)
 			return
 		end
 	end
@@ -575,7 +596,7 @@ function Tanks.spawn(team: string, kind: string)
 	local tank: Tank = {
 		Kind = kind, Spec = spec, Team = team, Model = rig.Model, Body = rig.Body, Seats = rig.Seats, Doors = rig.Doors, Repair = rig.Repair, Mounts = mounts,
 		Riders = {}, Dummies = {}, Health = spec.Health, Parts = table.clone(spec.Parts), Shells = table.clone(spec.Shells), Round = "HE", Loaded = 0, Smoke = spec.Smoke,
-		Fixing = false, Held = false, Fed = 0, Order = nil, Crew = nil, Empty = os.clock(), Eyes = eyes,
+		Fixing = false, Held = false, Fed = 0, Order = nil, Crew = nil, Empty = os.clock(), Boarded = 0, Home = rig.Body.CFrame, Eyes = eyes,
 	}
 	rig.Model:SetAttribute("Round", tank.Round)
 	tanks[team .. kind] = tank
@@ -583,7 +604,7 @@ function Tanks.spawn(team: string, kind: string)
 		door.Prompt.Triggered:Connect(function(player: Player)
 			local unit = Soldiers.forPlayer(player)
 			if unit and unit.Team == team then
-				enter(tank, unit, door.Role)
+				enter(tank, unit, door)
 			end
 		end)
 	end
@@ -622,7 +643,7 @@ end
 -- One round of the machine gun, if it is ready.
 local function feedBelt(tank: Tank, m: Mount): boolean
 	local now, w = os.clock(), Config.Weapons[m.Spec.Gun]
-	if tank.Health <= 0 or now < m.Ready - 0.05 then -- a little early, or a late packet costs a round
+	if tank.Health <= 0 or now < m.Ready - 0.05 or (m.Name == "Turret" and not m.Spec.Coax and tank.Parts.Gun == 0) then -- a little early, or a late packet costs a round
 		return false
 	end
 	local wait = 60 / w.Rpm
@@ -734,8 +755,8 @@ function requests.TankHatch(unit, _, out)
 	end
 end
 function requests.TankSmoke(unit)
-	local tank = mine(unit)
-	if tank then
+	local tank, role = mine(unit)
+	if tank and not rides(role) then
 		smoke(tank)
 	end
 end
@@ -783,6 +804,10 @@ local function sees(tank: Tank, spot: Vector3): boolean
 	return (not hit or (hit.Position - spot).Magnitude < 2) and not Combat.smoked(eye, spot)
 end
 
+local function bites(m: Mount, o: Tank): boolean -- is its machine gun any use against that one?
+	return o.Spec.Bullet > 0 or (o.Spec.Hurt[m.Spec.Gun] or 0) >= 7
+end
+
 -- At the gun of the turret: finds somebody, turns it there and fires. Shells for vehicles and for men far off, the
 -- machine gun for those close by. It leaves the gun on a tank's roof alone: that one is worth having a commander for.
 local function gunner(tank: Tank, m: Mount, unit: Unit): (number) -> ()
@@ -796,7 +821,7 @@ local function gunner(tank: Tank, m: Mount, unit: Unit): (number) -> ()
 			thought, target, armour = os.clock() + 0.5, nil, nil
 			local far = spec.BotSight * Sky.Sight
 			for _, o in tanks do
-				if o.Team ~= tank.Team and (armed or o.Spec.Bullet > 0) and (o.Body.Position - body.Position).Magnitude < far and sees(tank, o.Body.Position + V(0, 8, 0)) then
+				if o.Team ~= tank.Team and (armed or bites(m, o)) and (o.Body.Position - body.Position).Magnitude < far and sees(tank, o.Body.Position + V(0, 8, 0)) then
 					armour = o
 				end
 			end
@@ -843,7 +868,7 @@ local function gunner(tank: Tank, m: Mount, unit: Unit): (number) -> ()
 				local err = 0.012 -- about 3 studs off at 250
 				cannon(tank, unit, yaw + (math.random() - 0.5) * 2 * err, pitch + (math.random() - 0.5) * err)
 			end
-		elseif (target or (armour :: Tank).Spec.Bullet > 0) and feedBelt(tank, m) then
+		elseif (target or bites(m, armour :: Tank)) and feedBelt(tank, m) then
 			if m.Belt % 9 == 0 then
 				burst = os.clock() + (if armed then 1.4 else 0.8) + math.random() -- short bursts
 			end
@@ -858,6 +883,7 @@ local function driver(tank: Tank): (number) -> ()
 	local state: Drive.State = { Speed = 0, Yaw = nil }
 	local stuck, backing, thought, swing = 0, 0, 0, 1
 	local waiting = false -- behind another vehicle of ours
+	local told = false -- the passengers, that this is it
 	return function(dt: number)
 		local body, order = tank.Body, tank.Order
 		if tank.Riders.Driver then
@@ -887,12 +913,21 @@ local function driver(tank: Tank): (number) -> ()
 			stuck = 0
 		elseif os.clock() < backing then
 			throttle, steer = -1, swing
+		elseif os.clock() < tank.Boarded + Config.Ride.Wait then
+			stuck, told = 0, false -- there may be more who want to come along
 		elseif away > (if order then 24 else tank.Spec.BotStop) and not waiting then
 			steer = math.clamp(bend * 2, -1, 1)
 			throttle = if math.abs(bend) < 0.7 then 0.75 else 0.15
 			stuck = if (body.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude < 2 then stuck + dt else 0
 			if stuck > 2.5 then
 				stuck, backing, swing = 0, os.clock() + 2.4, if math.random() < 0.5 then 1 else -1
+			end
+		elseif not told and not waiting then
+			told = true
+			for role, unit in tank.Riders do
+				if rides(role) and unit.Player then
+					Net.Fx:FireClient(unit.Player, "Toast", { Text = "This is as far as we go", Good = true })
+				end
 			end
 		end
 		if not body.Anchored then
@@ -909,7 +944,7 @@ crew = function(tank: Tank)
 	local drives, turret = driver(tank), tank.Mounts.Turret
 	local shoots = if turret then gunner(tank, turret, unit) else nil
 	local manned = tank.Riders.Gunner ~= nil
-	while tank.Crew == unit and tank.Health > 0 and Combat.Live do
+	while tank.Crew == unit and tank.Health > 0 and Combat.Live and (next(tank.Riders) or tank.Spec.BotAfter < math.huge) do
 		local dt = RunService.Heartbeat:Wait()
 		if tank.Order and os.clock() > tank.Order.Until then
 			tank.Order = nil
@@ -931,6 +966,19 @@ crew = function(tank: Tank)
 	settle(tank)
 end
 
+-- One that only carries people is no use where they left it: back to the depot with it, when nobody is there to see that.
+local function back(tank: Tank)
+	if tank.Spec.BotAfter < math.huge or next(tank.Riders) or tank.Health <= 0 or os.clock() < tank.Empty + Config.Ride.Back or (tank.Body.Position - tank.Home.Position).Magnitude < 20 then
+		return
+	end
+	for _, u in Soldiers.Units do
+		if u.Player and math.min((u.Root.Position - tank.Body.Position).Magnitude, (u.Root.Position - tank.Home.Position).Magnitude) < Config.Ride.Unseen then
+			return
+		end
+	end
+	tank.Model:PivotTo(tank.Home)
+end
+
 -- Runs for as long as the server does.
 function Tanks.run()
 	findCrushable()
@@ -948,7 +996,7 @@ function Tanks.run()
 		end
 		for _, team in { "Red", "Blue" } do
 			for kind in Config.Vehicles do
-				if not tanks[team .. kind] and os.clock() > dueAt[team .. kind] and Tanks.buy(team, kind) then
+				if not tanks[team .. kind] and os.clock() > dueAt[team .. kind] and Models.hasVehicle(team, kind) and Tanks.buy(team, kind) then
 					Tanks.spawn(team, kind)
 				end
 			end
@@ -963,6 +1011,7 @@ function Tanks.run()
 				task.spawn(crew, tank)
 			end
 			feed(tank)
+			back(tank)
 			if not tank.Held and (tank.Parts.TrackL == 0 or tank.Parts.TrackR == 0) and tank.Body.AssemblyLinearVelocity.Magnitude < 3 then
 				tank.Held = true
 				settle(tank)

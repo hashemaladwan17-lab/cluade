@@ -13,6 +13,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Gun = require(script.Parent.Gun)
+local Hold = require(script.Parent.Hold)
 local Panel = require(script.Parent.Panel)
 local World = require(script.Parent.World)
 
@@ -105,7 +106,8 @@ local VIEWS: { [string]: { Fov: number, Zoom: number? } } = {
 	Roof = { Fov = 74, Zoom = 24 }, -- over the turret
 	Scope = { Fov = 60, Zoom = 12 }, -- the commander's, all the way round
 	Hatch = { Fov = 74, Zoom = 38 }, -- his head out of it
-	Cab = { Fov = 74 },
+	Cab = { Fov = 74, Zoom = 38 }, -- from his own head
+	Hold = { Fov = 74, Zoom = 38 }, -- the same, shut in
 	Gun = { Fov = 74, Zoom = 24 },
 }
 local BINDS = { "Fire", "MG", "Zoom", "Leave", "Round", "View", "Smoke", "Fix", "Mark", "Seat" }
@@ -115,7 +117,9 @@ local swapping = 0 -- until when you may be between two seats
 local function drive(model: Model, h: Humanoid, seat: Instance)
 	local spec, role = Config.Vehicles[(model:GetAttribute("Kind") :: string?) or ""], seat.Name
 	local body, cam = model:WaitForChild("Body", 5) :: BasePart?, workspace.CurrentCamera
-	if not (spec and body and cam and spec.Views[role]) then
+	local rides = Config.Crew[role] ~= nil and Config.Crew[role].Rides
+	local views = spec and (if rides then spec.Views.Rider else spec.Views[role])
+	if not (spec and body and cam and views) then
 		task.wait(0.2)
 		return
 	end
@@ -126,16 +130,17 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			mount, m = if at then name else nil, if at then s else nil
 		end
 	end
-	local steers, main, tank = role == "Driver", mount == "Turret" and next(spec.Shells) ~= nil, spec.Tracks
-	local views, looking = spec.Views[role], 1
+	local steers, main = role == "Driver", mount == "Turret" and next(spec.Shells) ~= nil
+	local looking = 1
 	local belt = if m then Config.Weapons[m.Gun] else nil -- the machine gun
 	local own = if mount then { Model = model :: Instance, Mount = mount, Yaw = (model:GetAttribute(mount .. "Yaw") or 0) :: number, Pitch = (model:GetAttribute(mount .. "Pitch") or 0) :: number } else nil
 	mine = own
 	local jump = h.JumpHeight
 	h.JumpHeight = 0
 	Gun.fly(model:GetAttribute("Kind") :: string)
-	cam.CameraSubject = (model:FindFirstChild(if tank then "Eye" else role .. "Eye") or body) :: any
+	cam.CameraSubject = (model:FindFirstChild(if spec.Open or rides then role .. "Eye" else "Eye") or body) :: any
 
+	local hold = if table.find(views, "Hold") then Hold.new(model, spec) else nil -- what a passenger sees around him
 	local zoom, sentAt, held, nextAt, last = false, 0, false, 0, os.clock()
 	local around = RaycastParams.new()
 	around.CollisionGroup = "Tank" -- what it crushes does not lift it
@@ -229,10 +234,10 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			end
 		end), K.C, K.ButtonB)
 	end
-	bind("Mark", "V  mark a target", UDim2.new(1, -230, 1, -290), press(function()
+	bind("Mark", if rides then "V  tell the driver where to" else "V  mark a target", UDim2.new(1, -230, 1, -290), press(function()
 		combat:FireServer("Mark", cam.CFrame.LookVector.Unit)
 	end), K.V, K.DPadRight, Enum.UserInputType.MouseButton3)
-	if spec.Smoke > 0 then
+	if spec.Smoke > 0 and not rides then
 		bind("Smoke", "G  smoke", UDim2.new(1, -390, 1, -130), press(function()
 			combat:FireServer("TankSmoke")
 		end), K.G, K.ButtonL1)
@@ -242,7 +247,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			combat:FireServer("TankFix")
 		end), K.R, K.DPadUp)
 	end
-	bind("Seat", "1 to " .. #spec.Crew .. "  change places", UDim2.new(1, -150, 1, -290), press(function()
+	bind("Seat", "1 to " .. math.min(9, #spec.Crew) .. "  change places", UDim2.new(1, -150, 1, -290), press(function()
 		local here = table.find(spec.Crew, role) or 1
 		for i = 1, #spec.Crew - 1 do -- the next one that no player has
 			local r = spec.Crew[(here + i - 1) % #spec.Crew + 1]
@@ -293,13 +298,13 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			local wall = workspace:Raycast(over, back, around)
 			eye = over + (if wall then back.Unit * math.max(2, wall.Distance - 1) else back)
 		elseif view == "Slit" then
-			eye = cf * Config.Eyes.Slit
-		elseif view == "Sight" and at and own then
+			eye = cf * (spec.Slit or Vector3.zero)
+		elseif view == "Sight" and at and own and m and m.Eye then
 			local to = cf:VectorToObjectSpace(look.LookVector) -- where the turret will stand when it has caught up with you
-			eye = Drive.gun(cf, at, math.atan2(-to.X, -to.Z), 0, under) * Config.Eyes.Sight
+			eye = Drive.gun(cf, at, math.atan2(-to.X, -to.Z), 0, under) * m.Eye
 		elseif view == "Scope" or view == "Hatch" then
 			local rim, turret = model:GetAttribute("Hatch") :: Vector3, Drive.mounting(model, "Turret")
-			eye = cf * Drive.carried(turret, rim, yawOf(model, "Turret")) + V(0, Config.Eyes[view].Y, 0)
+			eye = cf * Drive.carried(turret, rim, yawOf(model, "Turret")) + V(0, Config.Eyes[view], 0)
 		end
 		if World.Shake > 0.01 then
 			World.Shake *= math.exp(-dt * 4.5)
@@ -307,6 +312,9 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			eye += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * World.Shake * 0.25
 		end
 		cam.CFrame = CFrame.new(eye) * look
+		if hold then
+			hold.Show(view == "Hold", cf)
+		end
 		Panel.glass(view)
 		local fov = VIEWS[view]
 		cam.FieldOfView += ((if zoom and fov.Zoom then fov.Zoom else fov.Fov) - cam.FieldOfView) * math.min(1, dt * 10)
@@ -334,9 +342,10 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 				able = ready >= 1 and num(model:GetAttribute("Round") :: string) > 0 and num("Gun") > 0
 				guns = ("%s  %s      AP %d   HE %d      %s"):format(string.upper(round.Name), if num("Gun") <= 0 then "GUN BROKEN" elseif not able and loading <= 0 then "NONE LEFT" elseif loading > 0 then "LOADING" else "READY", num("AP"), num("HE"), ammo)
 			else
+				local broken = mount == "Turret" and model:GetAttribute("Gun") == 0
 				ready = if wait > 0 then 1 - wait / belt.Reload else 1
-				able = ready >= 1 and (role ~= "Commander" or view == "Hatch")
-				guns = if role ~= "Commander" or view == "Hatch" then ammo else "OPEN THE HATCH FOR THE GUN"
+				able = ready >= 1 and not broken and (role ~= "Commander" or view == "Hatch")
+				guns = if broken then "GUN BROKEN" elseif role == "Commander" and view ~= "Hatch" then "OPEN THE HATCH FOR THE GUN" else ("%s  %s"):format(string.upper(belt.Name), if wait > 0 then "LOADING" else tostring(num(name .. "Belt")))
 			end
 			-- where a round fired now comes down, as far out as whatever you are looking at
 			local gun = Drive.gun(cf, at, own.Yaw, own.Pitch, under)
@@ -352,7 +361,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 		if os.clock() - last > 0.05 then
 			last = os.clock()
-			Panel.show(model, role, speed, if (role ~= "Driver") and hit then far else nil, guns, ready)
+			Panel.show(model, role, speed, if role ~= "Driver" and not rides and hit then far else nil, guns, ready)
 		end
 	end)
 
@@ -362,6 +371,9 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	step:Disconnect()
 	numbers:Disconnect()
 	RunService:UnbindFromRenderStep("WarTank")
+	if hold then
+		hold.Gone()
+	end
 	for _, name in BINDS do
 		ContextActionService:UnbindAction("Tank" .. name)
 	end

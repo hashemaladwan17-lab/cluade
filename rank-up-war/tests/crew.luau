@@ -177,7 +177,8 @@ task.spawn(function()
 		check("and the tank stayed where it was", away(at) < 6, away(at))
 		screen = ask("screen")
 		check("you look through the sight", (screen.Eye - body.Position).Magnitude < 12 and screen.Fov < 60, `{(screen.Eye - body.Position).Magnitude} {screen.Fov}`)
-		local before = is("HE")
+		local supply, before = Config.Repair.Supply, is("HE")
+		Config.Repair.Supply = 0 -- or the depot puts it back at once
 		ask("request", "TankFire", 0, 0.05)
 		ask("request", "TankFire", 0, 0.05)
 		check("one shell out, and no second before it is loaded", is("HE") == before - 1, is("HE"))
@@ -186,6 +187,7 @@ task.spawn(function()
 		ask("request", "TankSeat", "Driver")
 		task.wait(1)
 		check("back to the wheel", seated("Driver"))
+		Config.Repair.Supply = supply
 		task.wait(5)
 		check("standing at the depot it is loaded again", is("HE") == Config.Tank.Shells.HE, is("HE"))
 

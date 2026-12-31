@@ -106,6 +106,7 @@ function Panel.show(model: Model, role: string, speed: number, range: number?, g
 		end
 	end
 	shapes.TrackL.Visible, shapes.TrackR.Visible = spec.Tracks, spec.Tracks
+	ring.Visible = model:GetAttribute("TurretReach") ~= nil
 	ring.Rotation = -math.deg((model:GetAttribute("TurretYaw") or 0) :: number)
 	state.Text = ("%s %d%%    %d KM/H"):format(string.upper(spec.Name), math.ceil(health * 100), speed * 0.28 * 3.6) .. (if range then ("    %d M"):format(range * 0.28) else "")
 	state.TextColor3 = if health <= 0.25 then C.Bad else C.Text
@@ -113,11 +114,21 @@ function Panel.show(model: Model, role: string, speed: number, range: number?, g
 	load.TextColor3 = if ready < 1 then C.Sub else C.Text
 	bar.Visible = guns ~= ""
 	fill.Size = UDim2.fromScale(math.clamp(ready, 0, 1), 1)
-	local who = {}
+	local who, places, taken, first = {}, 0, 0, 0
 	for i, r in spec.Crew do
+		if Config.Crew[r].Rides then -- all passengers in one word
+			local is = model:GetAttribute(r .. "Is")
+			places += 1
+			taken += if is ~= nil and is ~= "" then 1 else 0
+			first = if first == 0 then i else first
+			continue
+		end
 		local name = (model:GetAttribute(r .. "Is") or "") :: string
 		local shown = if r == role then "YOU" elseif name == "" then "free" elseif name == "Bot" then "bot" else (name:gsub("[<>&]", ""))
 		table.insert(who, ('<font color="%s">%d %s  %s</font>'):format(hex(if r == role then C.Good elseif name == "" or name == "Bot" then C.Sub else C.Text), i, string.upper(Config.Crew[r].Name), shown))
+	end
+	if places > 0 then
+		table.insert(who, ('<font color="%s">%d+ PASSENGERS  %d of %d</font>'):format(hex(if Config.Crew[role].Rides then C.Good else C.Sub), first, taken, places))
 	end
 	seats.Text = table.concat(who, "     ")
 	local fixing = model:GetAttribute("Fix")

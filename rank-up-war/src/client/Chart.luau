@@ -150,7 +150,8 @@ function Chart.update(map: Map)
 			local pivot = v:GetPivot()
 			local p = on(pivot.Position.X, pivot.Position.Z)
 			icon.Position, icon.Rotation = UDim2.fromOffset(p.X, p.Y), math.deg(math.atan2(pivot.LookVector.X, -pivot.LookVector.Z))
-			icon.Size = if v:GetAttribute("Kind") == "Tank" then UDim2.fromOffset(8, 13) else UDim2.fromOffset(5, 11)
+			local spec = Config.Vehicles[(v:GetAttribute("Kind") or "") :: string]
+			icon.Size = if spec then UDim2.fromOffset(spec.Body.X * 0.7, spec.Body.Z * 0.6) else icon.Size
 			icon.BackgroundColor3 = C.Accent
 		end
 	end

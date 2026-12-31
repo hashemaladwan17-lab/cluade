@@ -247,7 +247,14 @@ local function updateMap()
 	for i in Config.Sectors do
 		owners[i], up[i] = (battle:GetAttribute("Owner" .. i) or "") :: string, battle:GetAttribute("Post" .. i) ~= false
 	end
-	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. Tank %d, gun truck %d, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), Config.War.Cost.Tank, Config.War.Cost.Truck, Config.War.Cost.Artillery)
+	local costs = {}
+	for kind, spec in Config.Vehicles do
+		if Models.hasVehicle(side, kind) then
+			table.insert(costs, ("%s %d"):format(string.lower(spec.Name), Config.War.Cost[kind]))
+		end
+	end
+	table.sort(costs)
+	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "), Config.War.Cost.Artillery)
 	where.Text = if Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
