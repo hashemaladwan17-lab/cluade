@@ -42,7 +42,7 @@ Gamepads have no lean, inspect or fire mode yet; touch has no lean, inspect, fir
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies
 
-In Studio, in a copy of the place: `tests/players.luau` (three real players on one server: fighting, reviving, sharing a
-truck, cheating, leaving), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames). Each says at its top how to run it.
+In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: fighting, reviving, sharing a
+truck, cheating, leaving; opens three more windows), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames). Each says at its top how to run it.
 
 Robux ids in `Config.Passes` and `Config.Products` are 0 until the items exist; players don't see those offers.

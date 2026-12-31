@@ -1,10 +1,11 @@
 --!strict
--- Several real players on one server: do they see each other, fight, save each other, share a truck, and does
+-- Two real players on one server: do they see each other, fight, save each other, share a truck, and does
 -- cheating fail? Not part of the game. Put this file in a TEST COPY of the place twice, as a Script in
 -- ServerScriptService and as a LocalScript in StarterPlayerScripts. Then, from a plugin or Studio's MCP server:
---   print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, {}))
--- This opens FOUR more Studio windows, so never run it while someone is using the PC.
--- It takes about three minutes and prints PLAYERS lines on the server; the last one says how many checks failed.
+--   print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, {}))
+-- This opens THREE more Studio windows (a server and two players; when one leaves, another joins), so never run it
+-- while someone is using the PC. It takes about four minutes and prints PLAYERS lines on the server; the last one
+-- says how many checks failed.
 local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -126,6 +127,7 @@ end
 local War = game:GetService("ServerScriptService"):WaitForChild("War")
 local Combat = require(War:WaitForChild("Combat") :: any) :: any
 local Soldiers = require(War:WaitForChild("Soldiers") :: any) :: any
+local Rules = require(ReplicatedStorage.War:WaitForChild("Rules") :: any) :: any
 Config.Match.TeamSize = 0 -- no bots until the end
 Config.Truck.BotAfter, Config.Tank.BotAfter = 1e9, 1e9
 
@@ -236,8 +238,17 @@ local function open(apart: number): (CFrame, CFrame)
 end
 
 task.spawn(function()
-	wait("three players", 60, function()
-		return #Players:GetPlayers() >= 3 and here[Players:GetPlayers()[1]] and here[Players:GetPlayers()[2]] and here[Players:GetPlayers()[3]]
+	local function ready(except: Player?): { Player }
+		local list = {}
+		for p in here do
+			if p.Parent and p ~= except and p:GetAttribute("Side") then
+				table.insert(list, p)
+			end
+		end
+		return list
+	end
+	wait("two players", 60, function()
+		return #ready() >= 2
 	end)
 	wait("the battle", 60, function()
 		return Combat.Live
@@ -247,98 +258,141 @@ task.spawn(function()
 			Soldiers.remove(u)
 		end
 	end
-
-	-- one alone, and two of the other army
-	local sides: { [string]: { Player } } = { Red = {}, Blue = {} }
-	for _, p in Players:GetPlayers() do
-		table.insert(sides[wait("an army for " .. p.Name, 20, function()
-			return p:GetAttribute("Side")
-		end)], p)
-	end
-	check("the armies are as even as three players can be", #sides.Red > 0 and #sides.Blue > 0, #sides.Red .. " and " .. #sides.Blue)
-	local pair = if #sides.Red == 2 then sides.Red else sides.Blue
-	local alone = (if #sides.Red == 2 then sides.Blue else sides.Red)[1]
-	local a, b = pair[1], pair[2]
+	local two = ready()
+	local a, b = two[1], two[2]
+	check("one player in each army", a:GetAttribute("Side") ~= b:GetAttribute("Side"), a:GetAttribute("Side"))
 
 	part("seeing each other", function()
-		for _, p in { alone, a, b } do
-			check(p.Name .. " deploys", field(p) ~= nil)
-		end
+		check(a.Name .. " deploys", field(a) ~= nil)
+		check(b.Name .. " deploys", field(b) ~= nil)
 		local p, q = open(24)
-		move(alone, p)
-		move(a, q)
-		move(b, q * CFrame.new(5, 0, 0))
-		ask(a, "pose", "Crouch", 0)
+		move(a, p)
+		move(b, q)
+		ask(b, "pose", "Crouch", 0)
 		task.wait(1)
-		for _, who in { alone, b } do
-			local seen = ask(who, "look", a.Name)
-			check(who.Name .. " sees " .. a.Name .. " where the server has them", seen and (seen.At - unitOf(a).Root.Position).Magnitude < 2, seen and seen.At - unitOf(a).Root.Position)
-			check(who.Name .. " sees them crouch, armed, in the right army", seen and seen.Pose == "Crouch" and seen.Gun and seen.Team == unitOf(a).Team, seen and seen.Pose)
-		end
-		ask(a, "pose", "Stand", 0)
+		local seen = ask(a, "look", b.Name)
+		check("the other stands where the server has them", seen and (seen.At - unitOf(b).Root.Position).Magnitude < 2, seen and seen.At - unitOf(b).Root.Position)
+		check("crouched, armed, in the right army", seen and seen.Pose == "Crouch" and seen.Gun and seen.Team == unitOf(b).Team, seen and seen.Pose)
+		ask(b, "pose", "Stand", 0)
 	end)
 
 	part("shooting", function()
 		local p, q = open(24)
-		move(alone, p)
-		move(a, q)
-		move(b, q * CFrame.new(6, 0, 0))
-		local target = field(a)
+		move(a, p)
+		move(b, q)
+		local target = field(b)
 		local before = target.Humanoid.Health
-		ask(alone, "shoot", a.Name, 1, 0.2, "fair")
+		ask(a, "shoot", b.Name, 1, 0.2, "fair")
 		check("a round that hits hurts", target.Humanoid.Health < before, before - target.Humanoid.Health)
-		check("and the one who shot sees it", math.abs(ask(alone, "look", a.Name).Health - target.Humanoid.Health) < 1)
+		check("and the one who shot sees it", math.abs(ask(a, "look", b.Name).Health - target.Humanoid.Health) < 1)
 
 		before = target.Humanoid.Health
-		ask(alone, "shoot", a.Name, 5, 0.1, "claim")
+		ask(a, "shoot", b.Name, 5, 0.1, "claim")
 		check("a hit without a round does nothing", target.Humanoid.Health == before)
-		ask(b, "shoot", a.Name, 2, 0.2, "fair")
-		check("your own army can't hurt you", target.Humanoid.Health == before)
 
 		local wall = Instance.new("Part")
 		wall.Anchored, wall.Size, wall.CFrame = true, V(12, 14, 1), p:Lerp(q, 0.5) * CFrame.new(0, 2, 0)
 		wall.Parent = workspace
-		ask(alone, "shoot", a.Name, 2, 0.2, "fair")
+		ask(a, "shoot", b.Name, 2, 0.2, "fair")
 		check("nobody shoots through a wall", target.Humanoid.Health == before)
 		wall:Destroy()
 
-		local shooter = field(alone)
+		local shooter = field(a)
 		local slot = shooter.Slots[shooter.Slot]
 		slot.Mag = Config.Weapons[slot.Id].Mag
 		local had = slot.Mag
 		target.SafeUntil = os.clock() + 60 -- this one is about the rate of fire alone
-		ask(alone, "shoot", a.Name, 40, 0, "fair")
+		ask(a, "shoot", b.Name, 40, 0, "fair")
 		check("forty rounds at once: only a handful leave the gun", had - slot.Mag <= 5, had - slot.Mag)
 		target.SafeUntil = 0
+
+		wait("the kill", 30, function()
+			slot.Mag = math.max(slot.Mag, 1)
+			if target.Alive then
+				ask(a, "shoot", b.Name, 1, 0.3, "fair")
+			end
+			return not target.Alive
+		end)
+		check("they fall, and the kill counts", shooter.Stats.Kills >= 1, shooter.Stats.Kills)
+		task.wait(1)
+		check("the shooter sees them down", ask(a, "look", b.Name).Health <= 0)
+	end)
+
+	part("cheating", function()
+		local p = open(24)
+		move(a, p)
+		local r = field(a).Root
+		local at = r.Position
+		ask(a, "jump", V(0, 6, 300))
+		task.wait(5.5)
+		check("jumping 300 studs away: put back", (r.Position - at).Magnitude < 60, (r.Position - at).Magnitude)
+
+		move(a, p)
+		at = r.Position
+		send(a, "glide", V(0, 0, 0), 60, 7)
+		task.wait(1)
+		local lowest = math.huge
+		for _ = 1, 60 do
+			task.wait(0.1)
+			lowest = math.min(lowest, r.Position.Y - at.Y)
+		end
+		check("hanging in the air: put back", lowest < 15, lowest)
+
+		task.wait(3)
+		move(a, p)
+		at = r.Position
+		ask(a, "glide", V(-70, 0, 0), 0, 6)
+		check("running at 70 studs a second for 6 s: put back", (r.Position - at).Magnitude < 260, (r.Position - at).Magnitude)
+
+		field(a)
+		local count, live = #errors, Combat.Live
+		ask(a, "junk")
+		check("nonsense in every request: no error on the server", #errors == count, errors[count + 1])
+		check("and the battle goes on", Combat.Live == live)
+	end)
+
+	-- one leaves, and the next to join gets the same army as the one who stays
+	local c: Player = b
+	part("leaving and joining a battle that is going on", function()
+		send(b, "leave")
+		wait("the first to leave", 30, function()
+			return b.Parent == nil
+		end)
+		task.wait(1)
+		check("their soldier is gone", (workspace :: any).Soldiers:FindFirstChild(b.Name) == nil)
+		Rules.pickTeam = function()
+			return a:GetAttribute("Side")
+		end
+		StudioTestService:AddPlayers(1)
+		c = wait("someone new", 60, function()
+			return ready(a)[1]
+		end)
+		check("they deploy", field(c) ~= nil)
+		task.wait(3)
+		check("they see who was there before", ask(c, "look", a.Name) ~= nil)
+		check("and are seen", ask(a, "look", c.Name) ~= nil)
 	end)
 
 	part("going down and getting up", function()
-		local p, q = open(24)
-		move(alone, p)
-		move(a, q)
-		move(b, q * CFrame.new(4, 0, 0))
-		local old = field(a)
-		wait("the kill", 30, function()
-			local gun = field(alone)
-			gun.Slots[gun.Slot].Mag = math.max(gun.Slots[gun.Slot].Mag, 1)
-			if old.Alive then
-				ask(alone, "shoot", a.Name, 1, 0.3, "fair")
-			end
-			return not old.Alive
-		end)
+		local p = open(24)
+		move(a, p)
+		move(c, p * CFrame.new(0, 0, -4))
+		local old = field(c)
+		local before = old.Humanoid.Health
+		ask(a, "shoot", c.Name, 2, 0.2, "fair")
+		check("your own army can't hurt you", old.Humanoid.Health == before)
+		Combat.hurt(old, 1000, nil, "Frag", false, 0, V(0, 0, 0))
 		check("they fall", not old.Alive)
-		check("the kill counts", unitOf(alone).Stats.Kills >= 1)
 		task.wait(1.5)
 		local torso = old.Model:FindFirstChild("UpperTorso")
 		local prompt = torso and torso:FindFirstChild("Revive")
 		check("a teammate can pick them up", prompt ~= nil)
-		check("the teammate stands close enough", (torso.Position - unitOf(b).Root.Position).Magnitude < Config.Revive.Reach, (torso.Position - unitOf(b).Root.Position).Magnitude)
-		ask(b, "hold", prompt)
+		check("and stands close enough", (torso.Position - unitOf(a).Root.Position).Magnitude < Config.Revive.Reach, (torso.Position - unitOf(a).Root.Position).Magnitude)
+		ask(a, "hold", prompt)
 		task.wait(1)
-		local new = alive(a)
-		check("and they are back on their feet, wounded", new and new ~= old and new.Humanoid.Health <= Config.Revive.Health + 1, new and new.Humanoid.Health)
-		local seen = ask(alone, "look", a.Name)
-		check("the enemy sees that too", seen and seen.Health > 0)
+		local new = alive(c)
+		check("they are back on their feet, wounded", new and new ~= old and new.Humanoid.Health <= Config.Revive.Health + 1, new and new.Humanoid.Health)
+		check("the one who helped sees that too", ask(a, "look", c.Name).Health > 0)
 	end)
 
 	part("one truck, two players", function()
@@ -356,7 +410,7 @@ task.spawn(function()
 				prompts[d.ActionText] = d
 			end
 		end
-		for player, name in { [a] = "Drive", [b] = "Man the gun" } do
+		for player, name in { [c] = "Drive", [a] = "Man the gun" } do
 			local at = prompts[name].Parent :: any
 			local spot = if at:IsA("Attachment") then at.WorldPosition else at.Position
 			local out = (spot - truck:GetPivot().Position) * V(1, 0, 1)
@@ -365,81 +419,24 @@ task.spawn(function()
 			task.wait(1)
 			check(player.Name .. ": " .. name, unitOf(player).Riding == truck and unitOf(player).Humanoid.Sit)
 		end
-		local seen = ask(alone, "look", a.Name)
-		check("the enemy sees the driver in it", seen and (seen.At - truck:GetPivot().Position).Magnitude < 12)
-		check("the driver's machine moves it", (truck.PrimaryPart :: BasePart):GetNetworkOwner() == a)
-		check("nobody else can take a seat that is taken", not prompts.Drive.Enabled and not prompts["Man the gun"].Enabled)
+		local seen = ask(a, "look", c.Name)
+		check("the gunner sees the driver in it", seen and (seen.At - truck:GetPivot().Position).Magnitude < 12)
+		check("the driver's machine moves it", (truck.PrimaryPart :: BasePart):GetNetworkOwner() == c)
+		check("a taken seat can't be taken", not prompts.Drive.Enabled and not prompts["Man the gun"].Enabled)
 
-		send(a, "leave") -- in the middle of the ride
-		wait("the driver gone", 20, function()
-			return a.Parent == nil
+		send(c, "leave") -- in the middle of the ride
+		wait("the driver gone", 30, function()
+			return c.Parent == nil
 		end)
 		task.wait(2)
 		check("the driver leaves the game: their seat is free again", prompts.Drive.Enabled)
-		check("their soldier is gone", (workspace :: any).Soldiers:FindFirstChild(a.Name) == nil)
-		check("and the gunner still sits there", unitOf(b).Riding == truck)
-	end)
-
-	part("someone joins a battle that is going on", function()
-		local before = #Players:GetPlayers()
-		StudioTestService:AddPlayers(1)
-		local fresh: Player = wait("the new player", 60, function()
-			for p in here do
-				if p.Parent and p ~= alone and p ~= a and p ~= b then
-					return p
-				end
-			end
-			return nil
-		end)
-		check("they are in", #Players:GetPlayers() == before + 1)
-		wait("their army", 20, function()
-			return fresh:GetAttribute("Side")
-		end)
-		check("they deploy", field(fresh) ~= nil)
-		task.wait(3)
-		check("they see who was there before", ask(fresh, "look", alone.Name) ~= nil)
-		check("and are seen", ask(alone, "look", fresh.Name) ~= nil)
-	end)
-
-	part("cheating", function()
-		local p = open(24)
-		move(alone, p)
-		local r = field(alone).Root
-		local at = r.Position
-		ask(alone, "jump", V(0, 6, 300))
-		task.wait(5.5)
-		check("jumping 300 studs away: put back", (r.Position - at).Magnitude < 60, (r.Position - at).Magnitude)
-
-		move(alone, p)
-		at = r.Position
-		send(alone, "glide", V(0, 0, 0), 60, 7)
-		task.wait(1)
-		local lowest = math.huge
-		for _ = 1, 60 do
-			task.wait(0.1)
-			lowest = math.min(lowest, r.Position.Y - at.Y)
-		end
-		check("hanging in the air: put back", lowest < 15, lowest)
-
-		task.wait(3)
-		move(alone, p)
-		at = r.Position
-		ask(alone, "glide", V(-70, 0, 0), 0, 6)
-		check("running at 70 studs a second for 6 s: put back", (r.Position - at).Magnitude < 260, (r.Position - at).Magnitude)
-
-		field(alone)
-		local count = #errors
-		local coins = Combat.Live
-		ask(alone, "junk")
-		check("nonsense in every request: no error on the server", #errors == count, errors[count + 1])
-		check("and the battle goes on", Combat.Live == coins)
+		check("and the gunner still sits there", unitOf(a).Riding == truck)
 	end)
 
 	part("two full armies for a minute", function()
 		Config.Match.TeamSize = 12
 		task.wait(30)
-		local frames, began = 0, os.clock()
-		local worst = 0
+		local frames, worst, began = 0, 0, os.clock()
 		while os.clock() - began < 60 do
 			worst = math.max(worst, RunService.Heartbeat:Wait())
 			frames += 1
