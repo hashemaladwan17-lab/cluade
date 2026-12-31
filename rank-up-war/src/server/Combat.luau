@@ -432,6 +432,10 @@ function requests.Pose(unit, _, kind, lean)
 	end
 end
 
+function requests.Lost(unit) -- his own machine takes a body that falls out of the world away before this one sees it there
+	lost(unit)
+end
+
 function requests.Look(unit, _, pitch) -- for other players' view of where this gun points
 	if type(pitch) == "number" and pitch == pitch then
 		unit.Model:SetAttribute("Pitch", math.clamp(pitch, -1.4, 1.4))
@@ -456,25 +460,22 @@ Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, a: any,
 	end
 end)
 
--- Movement is simulated by each player's own machine, so watch for the impossible: too fast, or in the air without
--- coming down. One odd sample means nothing (falls, lag); three in a row puts them back, and holds them there for
+-- Movement is simulated by each player's own machine, so watch for the impossible: too fast, or in the air for longer
+-- than any fall here takes. One odd sample means nothing (falls, lag); three in a row puts them back, and holds them there for
 -- a moment: a machine that cheats would otherwise undo it in the next frame.
 task.spawn(function()
-	local seen: { [Unit]: { P: Vector3, Y: number, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
+	local seen: { [Unit]: { P: Vector3, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
 	while true do
 		task.wait(1)
 		for _, unit in Soldiers.Units do
-			if unit.Alive and not unit.Root:IsDescendantOf(workspace) then
+			if unit.Alive and (not unit.Root:IsDescendantOf(workspace) or unit.Root.Position.Y < workspace.FallenPartsDestroyHeight + 20) then
 				lost(unit)
 			elseif unit.Riding then
 				(seen :: any)[unit] = nil
 			elseif unit.Player and unit.Alive then
 				local p, s = unit.Root.Position, seen[unit]
 				local stand = unit.Humanoid.HipHeight + unit.Root.Size.Y / 2
-				local flies = s ~= nil and p.Y > s.Y - 2 and not workspace:Spherecast(p, 0.9, Vector3.new(0, -stand - 6, 0), cover)
-				if s then
-					s.Y = p.Y
-				end
+				local flies = not workspace:Spherecast(p, 0.9, Vector3.new(0, -stand - 6, 0), cover)
 				if s and (flies or ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6) then
 					s.Bad += 1
 					if s.Bad >= 3 then
@@ -489,7 +490,7 @@ task.spawn(function()
 						end)
 					end
 				else
-					seen[unit] = { P = p, Y = p.Y, Bad = 0 }
+					seen[unit] = { P = p, Bad = 0 }
 				end
 			end
 		end

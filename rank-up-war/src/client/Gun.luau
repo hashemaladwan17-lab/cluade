@@ -863,6 +863,15 @@ local function start(model: Model)
 			stop()
 		end
 	end)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.AncestryChanged:Connect(function()
+			task.wait()
+			if root.Parent == nil and model.Parent and character == model and h.Health > 0 then -- fallen out of the world, not taken away by the server
+				combat:FireServer("Lost")
+			end
+		end)
+	end
 	-- your own head and gun must not block your view
 	RunService:UnbindFromRenderStep("WarHide")
 	local own: { BasePart } = {}
