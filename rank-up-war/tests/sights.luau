@@ -56,7 +56,7 @@ for id, frame in Guns.Frames do
 		local eye = gun:FindFirstChild("Sight", true).CFrame.Position -- on the Root
 		for _, p in gun:GetDescendants() do
 			-- the front sight of these is part of a larger mesh, which is a box here
-			local sight = frame.Post and math.abs(eye.Y - frame.Post.Y) < 1e-4 and (p.Name == "Body" or p.Name == "FrontHandle") or p.Name == "Slide Bits"
+			local sight = frame.Post and math.abs(eye.Y - frame.Post.Y) < 1e-4 and (p.Name == "Body" or p.Name == "FrontHandle") or id == "Pistol" and p.Name:sub(1, 5) == "Slide" -- its own sights are on it
 			if p:IsA("BasePart") and p ~= root and p.Name ~= "FittedOptic" and not sight then
 				local c, s = root.CFrame:Inverse() * p.CFrame, p.Size
 				local function reach(axis: string)
