@@ -46,8 +46,8 @@ local humanoid: Humanoid? = nil
 ----------------------------------------------------------------------------------------------------
 -- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
-type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, More: { BasePart }, L1: number, L2: number, Sign: number }
-type View = { Model: Model, Gun: Model, Grip: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
+type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, Cuff: BasePart, More: { BasePart }, L1: number, L2: number, Sign: number }
+type View = { Model: Model, Gun: Model, Grip: CFrame, Hold: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame }
 local view: View? = nil
 
 local function pointOf(model: Model, name: string): CFrame?
@@ -144,10 +144,17 @@ local function buildView()
 				sleeve.Parent = holder
 				table.insert(more, sleeve)
 			end
+			local cuff = Instance.new("Part") -- of the glove: a bent wrist would open a gap between it and the sleeve
+			cuff.Shape = Enum.PartType.Ball
+			cuff.Size = Vector3.one * math.min(low.Size.X, low.Size.Z) * 0.96
+			cuff.Anchored, cuff.CanCollide, cuff.CanQuery, cuff.CanTouch, cuff.CastShadow = true, false, false, false, false
+			cuff.Color, cuff.Material = parts[3].Color, parts[3].Material
+			cuff.Parent = holder
 			table.insert(arms, {
 				Upper = up,
 				Lower = low,
 				Hand = parts[3],
+				Cuff = cuff,
 				More = more,
 				L1 = (joint(up, side .. "ShoulderRigAttachment", 0.8) - joint(up, side .. "ElbowRigAttachment", -1)).Magnitude,
 				L2 = (joint(low, side .. "ElbowRigAttachment", 1) - joint(low, side .. "WristRigAttachment", -1)).Magnitude,
@@ -162,6 +169,7 @@ local function buildView()
 		Model = holder,
 		Gun = gun,
 		Grip = grip,
+		Hold = if slot.Id == "Shotgun" then grip * CF(0.03, -0.1, 0.02) else grip, -- under the neck of its stock
 		Fore = pointOf(gun, "Foregrip") or grip * CF(-0.1, 0.1, -1),
 		Sight = pointOf(gun, "Sight") or grip * CF(0, 0.6, 0),
 		Optic = gun:FindFirstChild("RedDot") ~= nil,
@@ -173,7 +181,8 @@ local function buildView()
 	holder.Parent = workspace.CurrentCamera
 end
 
-local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame)
+-- clasp: the left hand closes round the right one, as on a pistol, instead of carrying the fore-end from below
+local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame, clasp: boolean)
 	local right = arm.Sign > 0
 	local side = if right then "Right" else "Left"
 	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
@@ -181,10 +190,10 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	-- the right hand gives way toward the forearm, or the back of the glove stands off the wrist
 	local point = if right then (aim.LookVector + (hold - shoulder).Unit * 1.5).Unit else aim:VectorToWorldSpace(V(0.3, 0.3, -1)).Unit
 	-- the palm, not the wrist, belongs on the hold
-	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) else V(0, arm.Hand.Size.Z * 0.35, 0))
+	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) elseif clasp then V(arm.Hand.Size.X * 0.4, 0.1, 0.06) else V(0, arm.Hand.Size.Z * 0.35, 0))
 	local elbow, from = Arms.bend(shoulder, hand, arm.L1, arm.L2, pole)
 	local fore = (hand - elbow).Unit
-	local back = if right then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
+	local back = if right or clasp then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
 	local top, bottom, along = joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), (elbow - from).Unit
 	arm.Upper.CFrame = Arms.lay(top, bottom, from, along, pole)
 	for i, sleeve in arm.More do
@@ -192,6 +201,7 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	end
 	arm.Lower.CFrame = Arms.lay(joint(arm.Lower, side .. "ElbowRigAttachment", 1), joint(arm.Lower, side .. "WristRigAttachment", -1), elbow, fore, back)
 	arm.Hand.CFrame = Arms.lay(wrist, Vector3.zero, hand, point, back)
+	arm.Cuff.CFrame = CF(hand)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -500,6 +510,7 @@ local walls = RaycastParams.new()
 walls.FilterDescendantsInstances = { field, workspace:WaitForChild("Vehicles") }
 walls.IgnoreWater = true
 local climb: { From: Vector3, To: Vector3, At: number }? = nil
+local leapt = 0 -- your last jump; the key repeats while it is down, and the next try would measure the wall from up in the air
 
 -- Where you would stand on the wall in front of you, if it is low enough and there is room.
 local function ledge(h: Humanoid, root: BasePart): Vector3?
@@ -529,7 +540,7 @@ UserInputService.JumpRequest:Connect(function()
 		return
 	elseif stance ~= "Stand" then
 		stand("Stand") -- up first; the next press jumps
-	elseif h.FloorMaterial ~= Enum.Material.Air then
+	elseif h.FloorMaterial ~= Enum.Material.Air and os.clock() - leapt > 0.35 then
 		local to = ledge(h, root)
 		if to then
 			climb = { From = root.Position, To = to, At = os.clock() }
@@ -538,6 +549,8 @@ UserInputService.JumpRequest:Connect(function()
 				busy("Climb", Config.Climb.Time)
 			end
 			World.sound("Gear", nil, 1)
+		else
+			leapt = os.clock()
 		end
 	end
 end)
@@ -726,8 +739,8 @@ local function update(dt: number)
 	for _, arm in v.Arms do
 		local right = arm.Sign > 0
 		local shoulder = look:PointToWorldSpace(if pistol then V(arm.Sign * 0.62, -1.6, 0.3) elseif right then V(0.62, -1.05, 0.45) elseif Gun.Busy and Gun.Busy.Kind == "Reload" then V(-0.75, -1.45, 0.5) else V(-0.62, -1.1, 0.25))
-		local hand = gunCf * (if right then v.Grip else leftTo)
-		bendArm(arm, shoulder, hand.Position, gunCf, look)
+		local hand = gunCf * (if right then v.Hold else leftTo)
+		bendArm(arm, shoulder, hand.Position, gunCf, look, pistol and leftTo == v.Fore)
 	end
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)

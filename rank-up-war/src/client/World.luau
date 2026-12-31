@@ -71,6 +71,9 @@ function World.sound(name: string, at: Vector3?, pitch: number?, volume: number?
 		take = ring(18, function(): Voice -- enough that a gunshot is over before its turn comes again
 			local s = Instance.new("Sound")
 			s.SoundId = def.Id
+			if def.Part then
+				s.PlaybackRegionsEnabled, s.PlaybackRegion = true, def.Part
+			end
 			s.RollOffMode = Enum.RollOffMode.InverseTapered
 			s.RollOffMinDistance, s.RollOffMaxDistance = def.Near or 28, def.Far or 1600
 			if not at then
@@ -183,6 +186,7 @@ function World.flash(at: Vector3, dir: Vector3, near: boolean)
 	blink(f.Light, 0.05)
 end
 
+local WET = Color3.fromRGB(196, 204, 204)
 local holes: { Part } = {}
 local function impact(hit: RaycastResult)
 	local color = if hit.Instance == workspace.Terrain then Color3.fromRGB(104, 90, 70) else hit.Instance.Color:Lerp(Color3.fromRGB(150, 145, 136), 0.5)
@@ -190,7 +194,7 @@ local function impact(hit: RaycastResult)
 		return
 	end
 	local matter = Rules.matter(hit.Material.Name)
-	dust(hit.Position, hit.Normal, if matter == "Water" then Color3.fromRGB(196, 204, 204) else color, if matter == "Soil" then 2.2 else 1.5, matter == "Metal")
+	dust(hit.Position, hit.Normal, if matter == "Water" then WET else color, if matter == "Soil" then 2.2 else 1.5, matter == "Metal")
 	World.sound("Impact" .. matter, hit.Position, 0.9 + math.random() * 0.2)
 	if hit.Instance == workspace.Terrain or not hit.Instance.Anchored or hit.Instance:FindFirstAncestor("Vehicles") then
 		return
@@ -373,7 +377,11 @@ function World.step(at: Vector3, speed: number, quiet: number, own: boolean)
 	if hit then
 		local loud = quiet * math.clamp(0.4 + speed / 35, 0.4, 1) * (if own then 0.5 else 1)
 		local where = if own then nil else hit.Position
-		World.sound("Step" .. Rules.matter(hit.Material.Name), where, 0.92 + math.random() * 0.16, loud)
+		local matter = Rules.matter(hit.Material.Name)
+		World.sound("Step" .. matter, where, 0.92 + math.random() * 0.16, loud)
+		if matter == "Water" and (hit.Position - World.eye()).Magnitude < 160 then
+			dust(hit.Position, V(0, 1, 0), WET, 0.7 + speed * 0.06)
+		end
 		if speed > 15 then
 			World.sound("Gear", where, 0.92 + math.random() * 0.16, loud)
 		end

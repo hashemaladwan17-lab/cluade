@@ -86,8 +86,8 @@ local function square(): Square
 	p.Size = V(STEP, STEP, 0.2)
 	local e: any = Instance.new("ParticleEmitter")
 	e.Texture, e.Orientation = "rbxasset://textures/particles/sparkles_main.dds", Enum.ParticleOrientation.VelocityParallel
-	e.Color, e.Transparency = ColorSequence.new(Color3.fromRGB(196, 206, 216)), NumberSequence.new(0.55)
-	e.Size, e.Squash = NumberSequence.new(0.55), NumberSequence.new(2.4)
+	e.Color, e.Transparency = ColorSequence.new(Color3.fromRGB(196, 206, 216)), NumberSequence.new(0.45)
+	e.Size, e.Squash = NumberSequence.new(0.6), NumberSequence.new(-2.4) -- the long side lies along the way it falls
 	e.Speed, e.SpreadAngle = NumberRange.new(FALL), Vector2.new(1.5, 1.5)
 	e.EmissionDirection, e.LightInfluence, e.LightEmission = Enum.NormalId.Front, 1, 0
 	e.Rate = 0
@@ -162,7 +162,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		s.Part.CFrame = CFrame.lookAlong(from, down, Vector3.zAxis)
 		s.Drops.Lifetime = NumberRange.new(far / FALL)
-		s.Drops.Rate = 28 * wet
+		s.Drops.Rate = (if math.abs(x - cx) < 2 and math.abs(z - cz) < 2 then 90 else 42) * wet -- the near ones are those you see one by one
 	end
 	for _ = 1, 2 do
 		local a, r = math.random() * math.pi * 2, 3 + math.random() * 22
