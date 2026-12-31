@@ -2,7 +2,8 @@
 -- Several real players on one server: do they see each other, fight, save each other, share a truck, and does
 -- cheating fail? Not part of the game. Put this file in a TEST COPY of the place twice, as a Script in
 -- ServerScriptService and as a LocalScript in StarterPlayerScripts. Then, from a plugin or Studio's MCP server:
---   print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, nil))
+--   print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, {}))
+-- This opens FOUR more Studio windows, so never run it while someone is using the PC.
 -- It takes about three minutes and prints PLAYERS lines on the server; the last one says how many checks failed.
 local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
