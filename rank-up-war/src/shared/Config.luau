@@ -711,9 +711,9 @@ Config.Medals = {
 	{ Id = "Spotted", Name = "Reconnaissance medal", Text = "%s marked enemies eliminated by teammates", Goals = { 20, 200, 1500 } },
 	{ Id = "Captures", Name = "Assault medal", Text = "%s sectors secured", Goals = { 10, 100, 800 } },
 	{ Id = "Objectives", Name = "Squad citation", Text = "%s squad objectives completed", Goals = { 10, 100, 700 } },
-	{ Id = "Wins", Name = "Valley cross", Text = "%s operations won", Goals = { 1, 10, 60 } },
-	{ Id = "Special", Name = "Special operations medal", Text = "%s special operations served in", Goals = { 1, 6, 24 } },
-	{ Id = "Campaigns", Name = "Campaign medal", Text = "%s campaigns with every tier reached", Goals = { 1, 3, 8 } },
+	{ Id = "Wins", Name = "Valley cross", Text = "Operations won: %s", Goals = { 1, 10, 60 } },
+	{ Id = "Special", Name = "Special operations medal", Text = "Special operations served in: %s", Goals = { 1, 6, 24 } },
+	{ Id = "Campaigns", Name = "Campaign medal", Text = "Campaigns with every tier reached: %s", Goals = { 1, 3, 8 } },
 	{ Id = "Minutes", Name = "Long service medal", Text = "%s minutes at the front", Goals = { 60, 1200, 9000 } },
 } :: { { Id: string, Name: string, Text: string, Goals: { number } } }
 Config.Grades = { "THIRD CLASS", "SECOND CLASS", "FIRST CLASS" }
