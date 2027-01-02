@@ -190,7 +190,7 @@ function Combat.reload(unit: Unit)
 		return
 	end
 	unit.BusyUntil = os.clock() + w.Reload * 0.94 -- a little early, so lag never eats the first shot
-	unit.Model:SetAttribute("Reloading", os.clock())
+	unit.Model:SetAttribute("Reloading", slot.Mag) -- rounds left: clients show the bolt being worked after the last one
 	local index = unit.Slot
 	task.delay(w.Reload * 0.94, function()
 		if unit.Alive and unit.Slot == index then

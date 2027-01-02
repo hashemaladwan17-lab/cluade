@@ -622,6 +622,25 @@ Config.Fit = {
 	Revolver = { Optic = { "Irons", "RedDot" }, Laser = LASER },
 	Heavy = {}, Coax = {}, Auto = {}, Tripod = {}, Cannon = {}, Flak = {},
 } :: { [string]: { [string]: { string } } }
+-- What moves on a gun when it is fired and loaded, by the names of the parts in its model. Handle: what the bolt is pulled
+-- by, from the grip (Right: with the right hand), and Back how far. Locks: the bolt stays back on an empty magazine.
+-- Tap: one tap on a catch closes it again. Shells: no magazine, Port is where they go in. Axis: how high the bolt lies that is turned by hand.
+Config.Action = {
+	Rifle = { Moves = { "Bolt" }, Handle = Vector3.new(-0.13, 0.3, -0.42), Tap = true, Back = 0.28, Locks = true },
+	Battle = { Moves = { "Bolt" }, Handle = Vector3.new(-0.14, 0.5, -1.15), Back = 0.3, Locks = true },
+	Smg = { Moves = { "Bolt" }, Handle = Vector3.new(-0.1, 0.53, -1.15), Back = 0.28, Locks = true },
+	Compact = { Moves = { "Bolt" }, Handle = Vector3.new(0.16, 0.36, -0.55), Right = true, Back = 0.3 },
+	Shotgun = { Moves = {}, Port = Vector3.new(0, -0.02, -0.62), Back = 0.38, Shells = true },
+	AutoShotgun = { Moves = { "gate_low" }, Handle = Vector3.new(0.17, 0.5, -0.7), Right = true, Back = 0.3 },
+	Dmr = { Moves = { "Bolt" }, Handle = Vector3.new(-0.12, 0.25, -0.34), Tap = true, Back = 0.28, Locks = true },
+	HeavyDmr = { Moves = { "Bolt" }, Handle = Vector3.new(0.15, 0.28, -0.6), Right = true, Back = 0.3, Locks = true },
+	Lmg = { Moves = { "Bolt", "Slide" }, Handle = Vector3.new(0.25, 0.42, -0.45), Right = true, Back = 0.3 },
+	LightLmg = { Moves = { "Bolt" }, Handle = Vector3.new(0.16, 0.4, -0.55), Right = true, Back = 0.3 },
+	Sniper = { Moves = { "Bolter" }, Handle = Vector3.new(0.17, 0.14, -0.28), Right = true, Back = 0.4, Locks = true, Axis = 0.18 },
+	Precision = { Moves = { "Bolt" }, Handle = Vector3.new(-0.12, 0.26, -0.3), Tap = true, Back = 0.28, Locks = true },
+	Pistol = { Moves = { "Slide", "Slide Bits" }, Handle = Vector3.new(0, 0.25, 0), Back = 0.2, Locks = true },
+	Revolver = { Moves = {}, Back = 0 },
+} :: { [string]: { Moves: { string }, Handle: Vector3?, Port: Vector3?, Right: boolean?, Tap: boolean?, Back: number, Locks: boolean?, Shells: boolean?, Axis: number? } }
 Config.Lit = 0.85 -- a laser or a light that is on: bots see its owner this far even at night, 1 as by day
 Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Compact", "Dmr", "Lmg", "Sniper" }
 
@@ -839,7 +858,12 @@ Config.Sounds = {
 	Shotgun = { Id = id(9112910429), Volume = 1 },
 	Lmg = { Id = id(9114701324), Volume = 0.9 },
 	Explosion = { Id = id(9114224354), Volume = 1.6 },
-	Reload = { Id = id(5652257395), Volume = 0.6 },
+	Reload = { Id = id(5652257395), Volume = 0.6 }, -- all of it in one, while the five below have no recording
+	MagOut = { Id = "", Volume = 0.6, Near = 5, Far = 60 },
+	MagIn = { Id = "", Volume = 0.7, Near = 5, Far = 60 },
+	Bolt = { Id = "", Volume = 0.7, Near = 5, Far = 60 },
+	Pump = { Id = "", Volume = 0.8, Near = 5, Far = 80 },
+	ShellIn = { Id = "", Volume = 0.6, Near = 5, Far = 60 },
 	Smg = { Id = id(80438596065725), Volume = 0.8 },
 	Sniper = { Id = id(98063753863205), Volume = 1 },
 	Dmr = { Id = id(133904008738767), Volume = 0.9 },

@@ -11,6 +11,7 @@ local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
 local Gait = require(ReplicatedStorage.War.Gait)
+local Hands = require(ReplicatedStorage.War.Hands)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 
@@ -506,6 +507,7 @@ end
 
 -- Another soldier fired.
 local count = 0
+local worked: { [Model]: number } = {} -- when he last fired a gun whose bolt or pump is worked by hand
 function World.shot(model: Model?, weaponId: string, origin: Vector3, dirs: { Vector3 })
 	if not Config.Weapons[weaponId] then
 		return
@@ -517,6 +519,9 @@ function World.shot(model: Model?, weaponId: string, origin: Vector3, dirs: { Ve
 	local muzzle = gun and gun:FindFirstChild("Muzzle", true)
 	local from = if muzzle and muzzle:IsA("Attachment") then muzzle.WorldPosition else origin + dirs[1] * 3
 	World.report(w, from)
+	if model and w.Works then
+		worked[model] = os.clock()
+	end
 	if (from - World.eye()).Magnitude < 700 then
 		World.flash(from, dirs[1], false, w.Flash)
 	end
@@ -540,6 +545,12 @@ type Body = {
 	Mount: Motor6D?,
 	Right: Vector3, -- where the hands hold the gun
 	Left: Vector3,
+	Gun: Hands.Gun?, -- for his hands at it, in its own space
+	Space: CFrame, -- which is this, seen from the part the gun hangs by
+	Mag: Motor6D?,
+	Rounds: number?, -- left in it when he began to reload, nil while he doesn't
+	Since: number, -- when that was
+	Takes: number, -- and how long it goes on
 	Low: number, -- 0 to 1: how far into a crouch
 	Flat: number, -- into lying down
 	Air: number, -- off the ground
@@ -586,6 +597,12 @@ local function adopt(model: Model)
 		Mount = nil,
 		Right = Vector3.zero,
 		Left = Vector3.zero,
+		Gun = nil,
+		Space = CFrame.identity,
+		Mag = nil,
+		Rounds = nil,
+		Since = 0,
+		Takes = 1,
 		Low = 0,
 		Flat = 0,
 		Air = 0,
@@ -605,7 +622,7 @@ field.ChildAdded:Connect(function(m)
 	end
 end)
 field.ChildRemoved:Connect(function(m)
-	(bodies :: any)[m] = nil
+	(bodies :: any)[m], (worked :: any)[m] = nil, nil
 end)
 for _, m in field:GetChildren() do
 	if m:IsA("Model") then
@@ -789,24 +806,58 @@ local function move(model: Model, body: Body, dt: number, frame: number, near: n
 			local far = fore - grip
 			-- no arm reaches the end of a long pump or rifle stock, so take it where the hand can get to
 			body.Right, body.Left = grip, grip + far * math.min(1, 1.35 / math.max(far.Magnitude, 0.01))
+			local joint = gun:FindFirstChild("MagJoint", true)
+			local space = handle.CFrame:ToObjectSpace((gun :: Model):GetPivot())
+			body.Mag, body.Space = if joint and joint:IsA("Motor6D") then joint else nil, space
+			local action = Config.Action[(model:GetAttribute("Weapon") or "Rifle") :: string]
+			body.Gun = Hands.gun(action, space:PointToObjectSpace(body.Left), if body.Mag then space:PointToObjectSpace(body.Mag.C0.Position) else nil)
 		end
 	end
 	local torso = waist.Part1 :: BasePart
 	local blade, look: CFrame = 0, A(body.Pitch * 0.6 - tilt * 0.85, 0, 0)
 	if mount then
-		local reloading = model:GetAttribute("Reloading") ~= nil
+		local kind = Config.Weapons[(model:GetAttribute("Weapon") or "Rifle") :: string]
+		local rounds = model:GetAttribute("Reloading") :: number?
+		if rounds ~= body.Rounds then
+			body.Rounds = rounds
+			body.Since, body.Takes = os.clock(), Rules.weapon(Config, (model:GetAttribute("Code") or kind.Id) :: string).Reload * 0.94
+			if body.Mag then
+				body.Mag.Transform = CFrame.identity
+			end
+		end
+		local work: Hands.Work? = nil
+		local cycle = (os.clock() - (worked[model] or 0)) * kind.Rpm / 60
+		if body.Gun and rounds then
+			work = Hands.reload(body.Gun, (os.clock() - body.Since) / body.Takes, rounds == 0, kind.Mag - rounds)
+		elseif body.Gun and kind.Works and cycle < 1 then
+			work = Hands.cycle(body.Gun, cycle)
+		end
 		-- stand side-on behind a long gun: torso turned right, gun and head turned back to the front
-		blade = if Config.Weapons[(model:GetAttribute("Weapon") or "Rifle") :: string].Class == "Sidearm" then 0 else 0.42 * (1 - flat)
+		blade = if kind.Class == "Sidearm" then 0 else 0.42 * (1 - flat)
 		body.Port += ((if speed > 13 and flat < 0.5 and vel:Dot(root.CFrame.LookVector) > speed * 0.5 then 1 else 0) - body.Port) * math.min(1, dt * 7)
 		local port = body.Port
 		-- lying down, the gun is held out in front of the face instead of against the chest
-		mount.Transform = CFrame.new(0, 0.74 * flat, 0.26 * flat) * A(0, blade, 0) * A(body.Pitch * (1 - port) - tilt - (if reloading then 0.35 else 0) - 0.18 * port, 0.5 * port, if reloading then 0.4 else 0)
+		mount.Transform = CFrame.new(0, 0.74 * flat, 0.26 * flat) * A(0, blade, 0) * A(body.Pitch * (1 - port) - tilt - 0.18 * port, 0.5 * port, 0) * (if work then work.Turn else CFrame.identity)
 		local sign = model:GetAttribute("Sign") :: string?
 		body.Said, body.Arm = sign or body.Said, body.Arm + ((if sign then 1 else 0) - body.Arm) * math.min(1, dt * 8)
 		body.Ahead = A(0, blade, 0) * A((if body.Said == "Point" then body.Pitch else 0) - tilt, 0, 0)
 		local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
-		holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
-		holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)
+		local right, left = body.Right, body.Left
+		if work then
+			right += body.Space:VectorToWorldSpace(work.Right)
+			left = body.Space * work.Left
+			local shoulder = gunAt:PointToObjectSpace(joints.LeftShoulder.C0.Position)
+			local way = left - shoulder
+			local short = way * math.min(0, 1.4 / math.max(way.Magnitude, 0.01) - 1) -- what his arm is too short by to reach his belt
+			left += short
+			if body.Mag then
+				local out = work.Mag or Vector3.zero
+				local gone = body.Space:VectorToWorldSpace(out) + short * math.min(1, out.Magnitude * 2)
+				body.Mag.Transform = CFrame.new((body.Mag.C0:VectorToObjectSpace(gone)))
+			end
+		end
+		holdWith(body, "Right", gunAt * right, mount.C0.Rotation * mount.Transform.Rotation)
+		holdWith(body, "Left", gunAt * left, mount.C0.Rotation * mount.Transform.Rotation)
 	elseif busy and busy.Does then
 		local does = busy.Does
 		local aim = torso.CFrame:ToObjectSpace(root.CFrame)

@@ -180,7 +180,11 @@ local function ready(code: string, bot: boolean): Model?
 				continue
 			end
 			p.CastShadow = i <= 3
-			if not p:FindFirstChildWhichIsA("JointInstance") and not p:FindFirstChildWhichIsA("WeldConstraint") then
+			if p.Name == "Mag" then -- clients take it out of the gun when he reloads (client World)
+				local joint = Instance.new("Motor6D")
+				joint.Name, joint.Part0, joint.Part1, joint.C0 = "MagJoint", handle, p, handle.CFrame:ToObjectSpace(p.CFrame)
+				joint.Parent = p
+			elseif not p:FindFirstChildWhichIsA("JointInstance") and not p:FindFirstChildWhichIsA("WeldConstraint") then
 				local w = Instance.new("WeldConstraint")
 				w.Part0, w.Part1, w.Parent = handle, p, p
 			end

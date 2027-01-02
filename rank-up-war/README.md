@@ -90,6 +90,7 @@ large one. Every button also turns the view while the thumb slides on it. The vi
 `lune run tests/vehicles <Assets.rbxmx>`: every vehicle put together, its seats, guns and views; says which guns and models are missing  
 `lune run tests/wings`: planes take off, turn, stall and land  
 `lune run tests/gait`: soldiers walk and run over flat ground, slopes and stairs without sliding feet or snapping knees  
+`lune run tests/hands`: reloading, bolt and pump for every gun: no hand jumps, and everything is back in place at the end  
 `lune run tests/command`: air strikes, surveillance, supply drops and smoke over the real ground, who may ask for them, and the radar  
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war  
 `lune run tests/career`: ranks, orders, medals, season, events and contest over many days  

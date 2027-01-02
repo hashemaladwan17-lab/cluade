@@ -11,6 +11,7 @@ local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
 local Gait = require(ReplicatedStorage.War.Gait)
 local Guns = require(ReplicatedStorage.War.Guns)
+local Hands = require(ReplicatedStorage.War.Hands)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Options = require(script.Parent.Options)
@@ -44,7 +45,7 @@ local Gun = {
 	Scoped = false,
 	Dot = false, -- looking through a sight with a lit dot: the Hud draws it
 	Beam = nil :: { From: Vector3, Dir: Vector3 }?, -- of your laser, while it is on
-	Busy = nil :: { Kind: string, From: number, To: number }?,
+	Busy = nil :: { Kind: string, From: number, To: number, Empty: boolean?, Shells: number?, Heard: number? }?,
 }
 local held = { Fire = false, Aim = false, Sprint = false, Left = false, Right = false }
 local moving = math.huge -- when you last moved, once sprinting was switched on by a press; it ends when you stop
@@ -60,7 +61,7 @@ local humanoid: Humanoid? = nil
 -- Viewmodel: the gun plus this soldier's own two arms, placed by hand every frame
 ----------------------------------------------------------------------------------------------------
 type Arm = { Upper: BasePart, Lower: BasePart, Hand: BasePart, Cuff: BasePart, More: { BasePart }, L1: number, L2: number, Sign: number }
-type View = { Model: Model, Gun: Model, Grip: CFrame, Hold: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame, Lamp: Light?, Laser: Attachment? }
+type View = { Model: Model, Gun: Model, Grip: CFrame, Hold: CFrame, Fore: CFrame, Sight: CFrame, Optic: boolean, Muzzle: Attachment?, Arms: { Arm }, Mag: BasePart?, MagAt: CFrame, Works: Hands.Gun, Moves: { { Part: BasePart, At: CFrame } }, Shell: BasePart?, Lamp: Light?, Laser: Attachment? }
 local view: View? = nil
 
 local function pointOf(model: Model, name: string): CFrame?
@@ -178,18 +179,39 @@ local function buildView()
 	local grip = pointOf(gun, "Grip") or CFrame.identity
 	local muzzle = gun:FindFirstChild("Muzzle", true)
 	local mag = gun:FindFirstChild("Mag", true)
+	local magAt = if mag and mag:IsA("BasePart") then gun:GetPivot():ToObjectSpace(mag.CFrame) else CFrame.identity
+	local fore = pointOf(gun, "Foregrip") or grip * CF(-0.1, 0.1, -1)
+	local action = Config.Action[slot.Id]
+	local moves = {}
+	for _, p in gun:GetDescendants() do
+		if p:IsA("BasePart") and table.find(action.Moves, p.Name) then
+			table.insert(moves, { Part = p, At = gun:GetPivot():ToObjectSpace(p.CFrame) })
+		end
+	end
+	local shell: Part? = nil
+	if action.Shells then
+		local s = Instance.new("Part")
+		s.Name, s.Shape, s.Size, s.Color, s.Material = "Shell", Enum.PartType.Cylinder, V(0.24, 0.08, 0.08), Color3.fromRGB(122, 30, 24), Enum.Material.SmoothPlastic
+		s.Anchored, s.CanCollide, s.CanQuery, s.CanTouch, s.CastShadow = true, false, false, false, false
+		s.Transparency = 1
+		s.Parent = holder
+		shell = s
+	end
 	view = {
 		Model = holder,
 		Gun = gun,
 		Grip = grip,
 		Hold = if slot.Id == "Shotgun" then grip * CF(0.03, -0.1, 0.02) else grip, -- under the neck of its stock
-		Fore = pointOf(gun, "Foregrip") or grip * CF(-0.1, 0.1, -1),
+		Fore = fore,
 		Sight = pointOf(gun, "Sight") or grip * CF(0, 0.6, 0),
 		Optic = Gun.weapon().Parts.Optic == "RedDot" or Gun.weapon().Parts.Optic == "Holo",
 		Muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle else nil,
 		Arms = arms,
 		Mag = if mag and mag:IsA("BasePart") then mag else nil,
-		MagAt = if mag and mag:IsA("BasePart") then gun:GetPivot():ToObjectSpace(mag.CFrame) else CFrame.identity,
+		MagAt = magAt,
+		Works = Hands.gun(action, fore.Position, if mag then magAt.Position else nil),
+		Moves = moves,
+		Shell = shell,
 		Lamp = gun:FindFirstChild("Lamp", true) :: Light?,
 		Laser = gun:FindFirstChild("LaserPoint", true) :: Attachment?,
 	}
@@ -201,8 +223,8 @@ end
 local saying, raised = "", 0
 
 -- clasp: how the left hand closes: "Pistol" round the right one, "Grip" round an upright grip; else it carries the
--- fore-end from below
-local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame, clasp: string?)
+-- fore-end from below. over: 0 to 1, how much it lies on top of what it holds, as on a bolt
+local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame, clasp: string?, over: number)
 	local right = arm.Sign > 0
 	local side = if right then "Right" else "Left"
 	local pole = cam:VectorToWorldSpace(V(arm.Sign * 0.75, -1, 0.1))
@@ -212,6 +234,10 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	-- the palm, not the wrist, belongs on the hold
 	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) elseif clasp == "Pistol" then V(arm.Hand.Size.X * 0.4, 0.1, 0.06) elseif clasp then V(0.05, 0.06, 0) else V(0, arm.Hand.Size.Z * 0.35, 0))
 	local back = if right or clasp then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
+	if over > 0.01 then
+		hand += aim:VectorToWorldSpace(if right then V(0.03, 0.05, 0) else V(-0.08, arm.Hand.Size.Z * 0.35, 0)) * over
+		back = back:Lerp(aim:VectorToWorldSpace(if right then V(0.6, -0.5, 0) else V(-0.3, -1, 0)), over).Unit
+	end
 	local sign = Pose.Signs[saying]
 	if sign and sign.Arm == side and raised > 0.01 then -- from the gun to a sign, or back, as World has it for everybody else
 		local at = os.clock() * 7
@@ -286,8 +312,11 @@ local function reload()
 	end
 	busy("Reload", w.Reload)
 	combat:FireServer("Reload")
-	World.sound("Reload", nil, 1)
-	local index, b = Gun.Slot, Gun.Busy
+	if Config.Sounds.MagOut.Id == "" then
+		World.sound("Reload", nil, 1)
+	end
+	local index, b = Gun.Slot, Gun.Busy :: any
+	b.Empty, b.Shells, b.Heard = slot.Mag == 0, math.min(w.Mag - slot.Mag, slot.Spare), 0
 	task.delay(w.Reload, function()
 		if Gun.Alive and Gun.Slot == index and Gun.Busy == b then
 			local take = math.min(w.Mag - slot.Mag, slot.Spare)
@@ -302,7 +331,7 @@ local function swap(index: number)
 	if not Gun.Alive or Gun.Flying or index == Gun.Slot or not Gun.Slots[index] then
 		return
 	end
-	Gun.Slot = index
+	Gun.Slot, lastShot = index, 0
 	busy("Swap", 0.45)
 	combat:FireServer("Swap", index)
 	buildView()
@@ -815,18 +844,30 @@ local function update(dt: number)
 	end
 	pose = CF(0, kick * 0.02 * (1 - aim * 0.6), kick * 0.22) * CFrame.Angles(kick * 0.09 * (1 - aim * 0.7), 0, 0) * pose
 	pose = CF(-0.1 * sprinting, -0.12 * sprinting, 0.1 * sprinting) * CFrame.Angles(-0.35 * sprinting, 0.75 * sprinting, 0.15 * sprinting) * pose
-	local dip, leftTo = 0, v.Fore
-	local magOut = 0
+	local dip = 0
+	local action = Config.Action[w.Id]
+	local round = (os.clock() - lastShot) * w.Rpm / 60 -- 0 at the last shot, 1 when the next can go
+	local works: Hands.Work? = if w.Works and round < 1 and not Gun.Busy then Hands.cycle(v.Works, round) else nil
+	local bolt = if works then works.Bolt elseif w.Works then 0 elseif os.clock() - lastShot < 0.025 then (os.clock() - lastShot) / 0.025 else math.max(0, 1 - (os.clock() - lastShot - 0.025) / 0.065)
+	if action.Locks and Gun.Slots[Gun.Slot].Mag == 0 and (not w.Works or round > 0.52) then
+		bolt = 1
+	end
+	if works then
+		pose = CF(works.Move * (1 - aim * 0.8)) * pose * CFrame.identity:Lerp(works.Turn, 1 - aim * 0.8)
+	end
 	if Gun.Busy then
 		local b = Gun.Busy
 		local t = math.clamp((os.clock() - b.From) / (b.To - b.From), 0, 1)
 		if b.Kind == "Reload" then
-			local tilt = ease(math.clamp(t * 6, 0, 1)) * ease(math.clamp((1 - t) * 6, 0, 1))
-			pose = CF(-0.12 * tilt, 0.2 * tilt, -0.1 * tilt) * CFrame.Angles(0.2 * tilt, 0.12 * tilt, -0.55 * tilt) * pose
-			-- left hand: down to the magazine, away with it, back with a fresh one, then the bolt
-			magOut = if t > 0.2 and t < 0.68 then math.sin((t - 0.2) / 0.48 * math.pi) else 0
-			local at = v.MagAt.Position - V(0, 0.15 + magOut * 1.5, -magOut * 0.5)
-			leftTo = v.Fore:Lerp(CF(at), tilt)
+			local now = Hands.reload(v.Works, t, b.Empty == true, b.Shells or 1)
+			works, bolt = now, if b.Empty and action.Locks or action.Shells then now.Bolt else (if t > 0.72 and b.Empty then now.Bolt * math.clamp((t - 0.72) / 0.07, 0, 1) else 0)
+			pose = CF(now.Move) * pose * now.Turn
+			local heard = Hands.sounds(v.Works, b.Empty == true, b.Shells or 1)
+			local next = heard[(b.Heard or 0) + 1]
+			if next and t >= next[1] then
+				b.Heard = (b.Heard or 0) + 1
+				World.sound(next[2], nil, 0.96 + math.random() * 0.08)
+			end
 		elseif b.Kind == "Swap" then
 			dip = 1 - ease(t)
 		elseif b.Kind ~= "Inspect" then
@@ -845,14 +886,29 @@ local function update(dt: number)
 	-- the laser is zeroed to where the rounds go; with the gun out of the shoulder it points where the gun does
 	astray += ((if sprinting > 0.3 or (Gun.Busy and Gun.Busy.Kind ~= "Stance") then 1 else 0) - astray) * math.min(1, dt * 9)
 	Gun.Beam = if v.Laser and rails.Laser then { From = v.Laser.WorldPosition, Dir = look.LookVector:Lerp(gunCf.LookVector, astray).Unit } else nil
-	if v.Mag then
-		v.Mag.CFrame = gunCf * v.MagAt * CF(0, 0, 0) + gunCf:VectorToWorldSpace(V(0, -magOut * 1.5, magOut * 0.5))
+	if v.Mag and works and works.Mag then
+		v.Mag.CFrame = gunCf * CF(works.Mag) * v.MagAt
+	end
+	if bolt > 0 then
+		local lift = if not action.Axis then CFrame.identity else CF(0, action.Axis, 0) * CFrame.Angles(0, 0, rad(55) * (if works and works.Lift > 0 then works.Lift else 1)) * CF(0, -action.Axis, 0)
+		for _, m in v.Moves do
+			m.Part.CFrame = gunCf * CF(0, 0, action.Back * bolt) * lift * m.At
+		end
+	elseif works and works.Lift > 0 and action.Axis then
+		for _, m in v.Moves do
+			m.Part.CFrame = gunCf * CF(0, action.Axis, 0) * CFrame.Angles(0, 0, rad(55) * works.Lift) * CF(0, -action.Axis, 0) * m.At
+		end
+	end
+	local left, over = if works then CF(works.Left) else v.Fore, if works then works.Over else 0
+	if v.Shell then
+		v.Shell.Transparency = if works and works.Holds then 0 else 1
+		v.Shell.CFrame = gunCf * left * CF(0, 0.1, -0.05) * CFrame.Angles(0, math.pi / 2, 0)
 	end
 	for _, arm in v.Arms do
 		local right = arm.Sign > 0
 		local shoulder = look:PointToWorldSpace(if pistol then V(arm.Sign * 0.62, -1.6, 0.3) elseif right then V(0.62, -1.05, 0.45) elseif Gun.Busy and Gun.Busy.Kind == "Reload" then V(-0.75, -1.45, 0.5) else V(-0.62, -1.1, 0.25))
-		local hand = gunCf * (if right then v.Hold else leftTo)
-		bendArm(arm, shoulder, hand.Position, gunCf, look, if leftTo == v.Fore then grip else nil)
+		local hand = gunCf * (if right then v.Hold + (if works then works.Right else Vector3.zero) else left)
+		bendArm(arm, shoulder, hand.Position, gunCf, look, if works and (works.Left - v.Works.Fore).Magnitude > 0.05 then nil else grip, if right == (action.Right == true) then over else 0)
 	end
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)
