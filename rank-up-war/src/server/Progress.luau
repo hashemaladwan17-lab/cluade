@@ -341,6 +341,9 @@ function actions.Look(_, d, change)
 	end
 	d.Looks[d.Army] = Rules.look(Config, d.Army, "Rifle", want, Rules.level(d.Xp), Models.hasWear)
 end
+function actions.Settings(_, d, all)
+	d.Settings = Rules.settings(Config, all)
+end
 function actions.Daily(player, d)
 	local day = today()
 	if d.Daily.Day >= day then

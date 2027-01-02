@@ -121,6 +121,25 @@ rx, rz = Rules.byRoad(bend, 50, 9, 60, 9, 30)
 ok(rx == 60 and rz == 0, "and stops beside the goal")
 eq(Rules.lookSpeed(74, 74), 1, "full mouse speed from the hip")
 ok(math.abs(Rules.lookSpeed(11, 74) - 0.128) < 0.001, "a 7x scope slows the mouse sevenfold")
+-- what players set for themselves
+local sane = Rules.settings(Config, { Look = 99, Fov = 71.6, AimKey = 1, Shake = 0 / 0, Radio = "loud", Admin = 1, Scope = -math.huge })
+eq(sane.Look, 3, "looking around stays within its limits")
+eq(sane.Fov, 72, "the field of view goes in whole degrees")
+eq(sane.AimKey, 1, "aiming by a press")
+ok(sane.Shake == nil and sane.Radio == nil and sane.Admin == nil, "nonsense isn't kept")
+ok(sane.Scope > 0, "no scope that stands still")
+ok(next(Rules.settings(Config, nil)) == nil and next(Rules.settings(Config, 7)) == nil, "no settings at all")
+for _, s in Config.Settings do
+	ok(s.Start >= s.Low and s.Start <= s.High and math.abs(Rules.settings(Config, { [s.Id] = s.Start })[s.Id] - s.Start) < 1e-6, s.Id .. " starts at a value it can have")
+end
+-- a thumbstick's turn, half as fast, also across the south where the angle jumps
+for _, yaw in { 0, 3.13, -3.13, 1.5 } do
+	local was, is = rbx.CFrame.fromOrientation(0.1, yaw, 0), rbx.CFrame.new(1, 2, 3) * rbx.CFrame.fromOrientation(0.14, yaw + 0.1, 0)
+	local half = Rules.slow(was, is, 0.5)
+	local want = rbx.CFrame.fromOrientation(0.12, yaw + 0.05, 0)
+	ok(half.LookVector:Dot(want.LookVector) > 0.99999 and half.Position == is.Position, "half the turn at " .. yaw)
+end
+ok(Rules.slow(rbx.CFrame.new(), rbx.CFrame.fromOrientation(0, 2, 0), 0.5).LookVector:Dot(rbx.CFrame.fromOrientation(0, 2, 0).LookVector) > 0.9999, "a view put somewhere else stays there")
 eq(Rules.finite(rbx.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
 eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")

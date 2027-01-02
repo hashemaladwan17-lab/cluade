@@ -28,6 +28,8 @@ export type Data = {
 	Due: { Week: number, Red: number, Blue: number }, -- that of an earlier week, until its contest is settled
 	Season: { N: number?, Xp: number, Free: number, Gold: number },
 	Once: { [string]: boolean },
+	Settings: { [string]: number }, -- see Config.Settings
+	Papers: { [string]: boolean }, -- those he has found, see Config.Papers
 	Receipts: { string },
 }
 
@@ -67,6 +69,8 @@ local function fresh(): Data
 		Due = { Week = 0, Red = 0, Blue = 0 },
 		Season = { Xp = 0, Free = 0, Gold = 0 },
 		Once = {},
+		Settings = {},
+		Papers = {},
 		Receipts = {},
 	}
 end

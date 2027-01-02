@@ -21,6 +21,7 @@ local Far = require(script.Parent:WaitForChild("Far"))
 local World = require(script.Parent:WaitForChild("World"))
 local Gun = require(script.Parent:WaitForChild("Gun"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Radio = require(script.Parent:WaitForChild("Radio"))
 local Squad = require(script.Parent:WaitForChild("Squad"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 require(script.Parent:WaitForChild("Menu"))
@@ -61,6 +62,7 @@ function events.Call(info)
 	Squad.call(info)
 	if info.By ~= player.Name then
 		Hud.note(info.By .. ":  " .. Config.Calls[info.Kind].Text)
+		Radio.mate(info.By, Config.Calls[info.Kind].Text .. ".")
 	end
 end
 function events.Blast(info)
@@ -88,10 +90,27 @@ end
 function events.Sector(info)
 	local what = Config.Teams[info.Team].Name .. (if info.Held then " HAS HELD " else " HAS TAKEN ") .. Ui.letter(info.Index) .. ", " .. Config.Sectors[info.Index].Name
 	local more = ("Federation holds %d, Coalition holds %d"):format(info.Red, info.Blue)
-	Hud.headline(what, if info.Next then more .. ".  Next: " .. info.Next else more, 5, info.Team)
+	local nxt = Config.Sectors[info.Next or 0]
+	Hud.headline(what, if nxt then more .. ".  Next: " .. nxt.Name else more, 5, info.Team)
+	local side, here = World.side(), Config.Sectors[info.Index].Say
+	local ours = info.Team == side
+	here = here:sub(1, 1):upper() .. here:sub(2)
+	local news = here .. (if ours then (if info.Held then " is holding." else " is ours. Well done.") else (if info.Held then " is still theirs." else " has fallen."))
+	Radio.base(news .. (if not nxt then "" elseif ours then (" Move on to %s."):format(nxt.Say) else (" Fall back and hold %s."):format(nxt.Say)), 3)
 end
 function events.Operation(info)
 	Hud.headline(Config.Teams[info.By].Name .. " HAS TAKEN THE WHOLE VALLEY", (if info.Won then "Operation won. Hold it: they are coming back with reinforcements" else "Operation lost. Reinforcements are at headquarters. Take the valley back") .. "   +" .. Ui.comma(info.Coins) .. " pay", 10, info.By)
+	Radio.base(if info.Won then "The whole valley is ours. Dig in, they will be back." else "We have lost the valley. Reinforcements are at headquarters. We are taking it back.", 3)
+end
+local checked = -1000 -- when the radio was last tried out
+function events.Deployed()
+	task.spawn(Hud.briefing)
+	local kind, sector = Squad.goal()
+	local goal = Config.Sectors[sector]
+	if kind and goal and os.clock() - checked > 240 then
+		checked = os.clock()
+		Radio.base(("Radio check. You are with %s squad. %s"):format(Config.Squads[Squad.mine()]:lower(), ({ Take = "Take %s.", Hold = "Hold %s.", Mend = "Repair the command post at %s.", Blow = "Blow up the command post at %s." })[kind]:format(goal.Say)), 2)
+	end
 end
 function events.LevelUp(info)
 	local more = (if info.Gun then Config.Fighters[info.Gun].Name .. " unlocked   " else "") .. "+" .. Ui.comma(info.Coins) .. " pay"
@@ -116,6 +135,9 @@ function events.Reward(info)
 end
 function events.Toast(info)
 	Hud.note(info.Text, if info.Good then Ui.C.Accent else Ui.C.Bad)
+	if info.Say then
+		Radio.base(info.Say, info.Rank or 1)
+	end
 end
 
 ;(net:WaitForChild("Fx") :: RemoteEvent).OnClientEvent:Connect(function(name: string, info: any)

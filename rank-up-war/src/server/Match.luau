@@ -231,6 +231,7 @@ local function deploy(player: Player, where: unknown)
 		local fighter = if saved then saved.Primary else "Rifle"
 		local unit = enrol(Soldiers.spawn(player.Name, team, player, fighter, spot, squadOf(player), if saved then Progress.setup(saved) else nil, if saved then Progress.look(saved, team, fighter) else nil), (player:GetAttribute("Fire") or 1) :: number)
 		Progress.funnel(player, 3, "Deployed")
+		Net.Fx:FireClient(player, "Deployed")
 		if board and at then
 			unit.Root.Anchored = true -- in the air over the vehicle, until his own machine is ready for him to sit down
 			task.wait(1)
@@ -416,7 +417,7 @@ local function taken(by: string, there: { Unit })
 	else
 		progress = if by == "Red" then -1 else 1
 	end
-	Net.Fx:FireAllClients("Sector", { Index = i, Team = by, Held = held, Red = Rules.held(Campaign.Owner, "Red"), Blue = Rules.held(Campaign.Owner, "Blue"), Next = if nxt then Config.Sectors[nxt].Name else nil })
+	Net.Fx:FireAllClients("Sector", { Index = i, Team = by, Held = held, Red = Rules.held(Campaign.Owner, "Red"), Blue = Rules.held(Campaign.Owner, "Blue"), Next = nxt })
 	if winner and begun then
 		operation(winner)
 	end
@@ -432,7 +433,7 @@ local function watch() -- who stands where, in every sector
 			hot[i] = now
 			publish()
 			if now and os.clock() > (alarm[i] or 0) then
-				Posts.tell(team, "The enemy is at " .. Config.Sectors[i].Name, false)
+				Posts.tell(team, "The enemy is at " .. Config.Sectors[i].Name, false, ("Enemy at %s. Hold that position."):format(Config.Sectors[i].Say), 3)
 			end
 			alarm[i] = os.clock() + 60 -- one warning for each attack
 		end
@@ -448,7 +449,7 @@ local function supply(dt: number)
 		if (now < Config.War.Low) ~= (short[team] == true) and (now < Config.War.Low or now > Config.War.Low * 1.5) then
 			short[team] = now < Config.War.Low
 			if short[team] then
-				Posts.tell(team, "Supplies are low. Hold more sectors and keep their command posts working, or there will be no vehicles", false)
+				Posts.tell(team, "Supplies are low. Hold more sectors and keep their command posts working, or there will be no vehicles", false, "Supplies are running low. Keep the command posts working.", 2)
 			end
 		end
 	end

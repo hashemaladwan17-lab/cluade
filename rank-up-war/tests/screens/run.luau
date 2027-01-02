@@ -15,7 +15,7 @@ end
 local BASE = { GuiObject = { Frame = 1, TextLabel = 1, TextButton = 1, ImageLabel = 1, ScrollingFrame = 1, ViewportFrame = 1 }, GuiButton = { TextButton = 1 }, Model = { Model = 1 }, BasePart = { Part = 1 } }
 local DEF = { Visible = true, ZIndex = 1, LayoutOrder = 0, Rotation = 0, BackgroundTransparency = 0, Position = rbx.UDim2.new(), Size = rbx.UDim2.new(), AnchorPoint = V2.zero, BackgroundColor3 = rbx.Color3.new(1, 1, 1), Enabled = true, TextTransparency = 0, TextStrokeTransparency = 1, CanvasPosition = V2.zero }
 local SIGNALS = {}
-for _, n in { "Activated", "MouseEnter", "MouseLeave", "ChildAdded", "ChildRemoved", "DescendantAdded", "OnClientEvent", "AttributeChanged", "CharacterAdded", "InputBegan", "InputChanged", "InputEnded", "Destroying", "AncestryChanged" } do SIGNALS[n] = 1 end
+for _, n in { "Activated", "MouseEnter", "MouseLeave", "ChildAdded", "ChildRemoved", "DescendantAdded", "OnClientEvent", "AttributeChanged", "CharacterAdded", "InputBegan", "InputChanged", "InputEnded", "Destroying", "AncestryChanged", "HealthChanged" } do SIGNALS[n] = 1 end
 local methods, mt = {}, {}
 local function new(class)
 	return setmetatable({ _p = { ClassName = class, Name = class }, _c = {}, _a = {}, _s = {} }, mt)
@@ -92,15 +92,17 @@ input.GetLastInputType = nil
 input._p.GetLastInputType = function() return "Mouse" end
 input._p.GetMouseLocation = function() return V2.new(WIDE * 0.62, TALL * 0.4) end
 input._p.MouseEnabled = true
+input._p.GetFocusedTextBox = function() return nil end
 local services = {
 	Players = { LocalPlayer = me, GetPlayers = function() return { me } end }, ReplicatedStorage = RS, UserInputService = input, MarketplaceService = {},
 	RunService = { RenderStepped = step, Heartbeat = signal(), BindToRenderStep = function(_, n, _, f) bound[n] = f end, UnbindFromRenderStep = function() end, IsStudio = function() return true end },
 	ContextActionService = { BindActionAtPriority = function() end, UnbindAction = function() end },
 	TweenService = { Create = function(_, inst, _, goal) return { Play = function() for k, v in goal do inst[k] = v end end } end },
+	SoundService = new("SoundService"),
 	AssetService = { CreateEditableImage = function(_, o) local i = new("EditableImage") i.Size = o.Size return i end },
 }
 local clock, loaded, items = 100, {}, {}
-local Gun = { Alive = true, Slot = 1, Slots = { { Id = "Rifle", Code = "Rifle", Mag = 24, Spare = 150 }, { Id = "Pistol", Code = "Pistol", Mag = 17, Spare = 51 } }, Frags = 2, Bandages = 2, Gadget = 1, Fighter = "Rifle", Kit = "Drone", Stamina = 0.6, Aim = 0, Scoped = false, Quiet = true, patient = function() return nil end, auto = function() return true end }
+local Gun = { Alive = true, Slot = 1, Slots = { { Id = "Rifle", Code = "Rifle", Mag = 24, Spare = 150 }, { Id = "Pistol", Code = "Pistol", Mag = 17, Spare = 51 } }, Frags = 2, Bandages = 2, Gadget = 1, Fighter = "Rifle", Kit = "Drone", Stamina = 0.6, Aim = 0, Scoped = false, Quiet = true, patient = function() return nil end, auto = function() return true end, Reading = false }
 local enums = setmetatable({}, { __index = function(_, k) items[k] = items[k] or setmetatable({}, { __index = function(t, n) local v = { EnumName = k .. "." .. n, Value = 0 } rawset(t, n, v) return v end }) return items[k] end })
 local function mod(path)
 	if loaded[path] then return loaded[path] end
@@ -131,6 +133,7 @@ local function body()
 	end
 	return m
 end
+Gun.read = function(on) Gun.Reading = on end
 loaded["shared/Models"] = { soldier = body, gear = function() return nil end, hasGun = function() return true end, hasWear = function() return true end, hasVehicle = function() return true end }
 loaded["shared/Dress"] = { figure = body }
 loaded["shared/Guns"] = { model = function() return new("Model") end, points = function()
@@ -174,6 +177,8 @@ local function click(root, text)
 end
 
 -- in the field
+Hud.briefing()
+for _, i in me.PlayerGui:GetDescendants() do if i._p.MaxVisibleGraphemes then i.TextTransparency = 0 end end
 Hud.kill({ By = "Hashem", ByTeam = "Red", Who = "[BOT] Hale", Team = "Blue", Weapon = "Rifle", Head = true, Metres = 84 })
 Hud.kill({ By = "[BOT] Orlov", ByTeam = "Blue", Who = "[BOT] Kovac", Team = "Red", Weapon = "Drone", Metres = 20 })
 Hud.headline("PROMOTED: SERGEANT", "Level 11, 250 pay", 5, "Red")
@@ -224,7 +229,7 @@ battle:SetAttribute("Event", event.Id)
 clock += 10
 for _, who in { "old", "new" } do
 	net.State.OnClientEvent:Fire(saved(who == "old"))
-	for _, t in { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "MISSIONS", "CAMPAIGN", "RECORD", "STORE" } do
+	for _, t in { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "MISSIONS", "CAMPAIGN", "RECORD", "STORE", "SETTINGS" } do
 		click(me.PlayerGui.WarMenu, t)
 		shot(who .. "-" .. t:lower())
 	end
@@ -233,6 +238,15 @@ end
 click(me.PlayerGui.WarMenu, "LOADOUT")
 for _, i in me.PlayerGui.WarMenu:GetDescendants() do if i.ClassName == "TextButton" and (i.Text or ""):find("^YOU CARRY THIS") then i.Activated:Fire() break end end
 shot("bench")
+-- over the field, with O
+Gun.Alive = true
+bound.WarMenuCam(0.016)
+input.InputBegan:Fire({ KeyCode = enums.KeyCode.O }, false)
+shot("field-settings")
+input.InputBegan:Fire({ KeyCode = enums.KeyCode.O }, false)
+Gun.Alive = false
+bound.WarMenuCam(0.016)
+clock += 5
 me:SetAttribute("Side", "")
 net.State.OnClientEvent:Fire(saved(false))
 shot("enlist")

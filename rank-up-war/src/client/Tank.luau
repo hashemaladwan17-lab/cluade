@@ -16,6 +16,7 @@ local Rules = require(ReplicatedStorage.War.Rules)
 local Wing = require(ReplicatedStorage.War.Wing)
 local Gun = require(script.Parent.Gun)
 local Hold = require(script.Parent.Hold)
+local Options = require(script.Parent.Options)
 local Panel = require(script.Parent.Panel)
 local Squad = require(script.Parent.Squad)
 local World = require(script.Parent.World)
@@ -234,7 +235,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	local tips = {}
 	local function bind(name: string, tip: string?, touch: UDim2?, fn: (boolean) -> (), ...: any)
 		ContextActionService:BindActionAtPriority("Tank" .. name, function(_, state)
-			fn(state == Enum.UserInputState.Begin and not (Gun.Choosing and name == "Fire"))
+			fn(state == Enum.UserInputState.Begin and not (Gun.Reading or Gun.Choosing and name == "Fire"))
 			return Enum.ContextActionResult.Sink
 		end, touch ~= nil, 2100, ...)
 		if touch then
@@ -367,6 +368,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 		Drive.step(body, state, forward, h.MoveDirection:Dot(right), dt, around)
 	end)
+	local was = cam.CFrame
 	RunService:BindToRenderStep("WarTank", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		local cf, speed = body.CFrame, (body.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude
 		if motor and not spec.Air then
@@ -375,8 +377,10 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		-- where you look from
 		local view = views[looking]
 		local under = yawOf(model, if m then m.On else "Turret")
-		local look = cam.CFrame.Rotation
+		local fov = VIEWS[view]
+		local look = Options.turn(was, cam.CFrame, cam.FieldOfView, if zoom and fov.Zoom then 1 else 0).Rotation
 		local eye = cam.CFrame.Position
+		was = look
 		if view == "Chase" then
 			local over = cf.Position + V(0, if spec.Air then 8 else 5.5, 0)
 			local back = look.LookVector * (if spec.Wing then -spec.Body.Z * 1.25 elseif spec.Air then -52 else -26) + V(0, if spec.Air then 6 else 3, 0)
@@ -393,17 +397,16 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 		if World.Shake > 0.01 then
 			World.Shake *= math.exp(-dt * 4.5)
-			look *= CFrame.Angles(0, 0, math.rad((math.random() - 0.5) * World.Shake * 4))
-			eye += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * World.Shake * 0.25
+			local shake = World.Shake * Options.get("Shake")
+			look *= CFrame.Angles(0, 0, math.rad((math.random() - 0.5) * shake * 4))
+			eye += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shake * 0.25
 		end
 		cam.CFrame = CFrame.new(eye) * look
 		if hold then
 			hold.Show(view == "Hold", cf)
 		end
 		Panel.glass(view)
-		local fov = VIEWS[view]
 		cam.FieldOfView += ((if zoom and fov.Zoom then fov.Zoom else fov.Fov) - cam.FieldOfView) * math.min(1, dt * 10)
-		UserInputService.MouseDeltaSensitivity = Rules.lookSpeed(cam.FieldOfView, Config.Aim.Fov)
 
 		local ray = look.LookVector * 1500
 		local hit = workspace:Raycast(eye, ray, sight)

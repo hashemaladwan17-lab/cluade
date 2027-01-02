@@ -30,6 +30,9 @@ local always = Ui.new("ScreenGui", { Name = "WarNotes", ResetOnSpawn = false, Ig
 local calls = Ui.new("ScreenGui", { Name = "WarCalls", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 3, Parent = playerGui }) -- feed and headlines: never over a menu
 
 local teamColor = Ui.team
+local function num(name: string): number
+	return (battle:GetAttribute(name) or 0) :: number
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Wounds, scope
@@ -197,7 +200,7 @@ local function plan()
 end
 UserInputService.InputBegan:Connect(function(input, taken)
 	if not taken and (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) then
-		sheetGui.Enabled = Gun.Alive and not sheetGui.Enabled
+		sheetGui.Enabled = Gun.Alive and not Gun.Reading and not sheetGui.Enabled
 	end
 end)
 
@@ -345,6 +348,57 @@ function Hud.headline(a: string, b: string, seconds: number, team: string?)
 	end)
 end
 
+-- On deploying: who you are, where and when, and what is to be done, a letter at a time.
+local brief = Ui.cluster(calls, V2(0, 1), UDim2.new(0, 8, 1, -8), V2(720, 142)) -- above the count of rounds, beside the weapons
+local briefLines = { Ui.text(brief, "", 20, { Position = UDim2.fromOffset(136, 0), FontFace = Ui.Head }), Ui.text(brief, "", 15, { Position = UDim2.fromOffset(136, 27) }), Ui.text(brief, "", 15, { Position = UDim2.fromOffset(136, 48), TextColor3 = C.Accent, FontFace = Ui.Head }) }
+local briefed = 0
+function Hud.briefing()
+	briefed += 1
+	local mine, until_ = briefed, os.clock() + 4
+	while not Gun.Alive and os.clock() < until_ do -- the order to appear comes before the body does
+		task.wait(0.1)
+	end
+	local here = if me.Character and me.Character.PrimaryPart then me.Character.PrimaryPart.Position else World.eye()
+	local place, far = "VARNA VALLEY", 190 ^ 2
+	if math.abs(here.X) > Config.World.HalfX then
+		place = "THE AIRFIELD BEHIND THE HILLS"
+	else
+		for _, s in Config.Sectors do
+			local d = (here.X - s.X) ^ 2 + (here.Z - s.Z) ^ 2
+			if d < far then
+				place, far = (if d < Config.Match.CaptureRadius ^ 2 then "" else "NEAR ") .. s.Name, d
+			end
+		end
+	end
+	local board = me:FindFirstChild("leaderstats")
+	local rank = board and board:FindFirstChild("Rank") :: StringValue?
+	local squad, goal = Config.Squads[Squad.mine()], Squad.goalText()
+	local texts = {
+		place .. ", " .. Sky.text(),
+		("%s %s, %s, %s squad"):format(if rank then rank.Value else "", me.DisplayName, string.lower(Config.Fighters[Gun.Fighter].Name), squad:sub(1, 1) .. squad:sub(2):lower()),
+		if goal ~= "" then "ORDERS: " .. goal else "ORDERS: FIGHT FOR " .. Config.Sectors[num("Active")].Name,
+	}
+	for i, l in briefLines do
+		l.Text, l.MaxVisibleGraphemes, l.TextTransparency, l.TextStrokeTransparency = texts[i], 0, 0, 0.75
+	end
+	for _, l in briefLines do
+		for shown = 2, #l.Text + 1, 2 do
+			if briefed ~= mine then
+				return
+			end
+			l.MaxVisibleGraphemes = shown
+			task.wait(0.03)
+		end
+		l.MaxVisibleGraphemes = -1
+	end
+	task.wait(4.5)
+	for _, l in briefLines do
+		if briefed == mine then
+			Ui.tween(l, 0.8, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		end
+	end
+end
+
 ----------------------------------------------------------------------------------------------------
 function Hud.sectorPoint(i: number): Vector3
 	local s = Config.Sectors[i]
@@ -359,10 +413,6 @@ local function standing(at: Vector3): number?
 	end
 	return nil
 end
-local function num(name: string): number
-	return (battle:GetAttribute(name) or 0) :: number
-end
-
 function Hud.held(team: string): number -- sectors
 	local n = 0
 	for i in Config.Sectors do
@@ -403,12 +453,13 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
-	field2d.Visible, calls.Enabled = Gun.Alive and Gun.Flying ~= "Drone", Gun.Alive
+	local open = not Gun.Alive or Gun.Reading
+	field2d.Visible, calls.Enabled = not open and Gun.Flying ~= "Drone", not open
 	ammo.Visible, cond.Visible = not Gun.Flying, not Gun.Flying
-	notes.Position = if Gun.Alive then UDim2.new(0, 28, 0.28, 0) else UDim2.fromScale(0.04, 0.87)
+	notes.AnchorPoint, notes.Position = V2(if open then 0.5 else 0, 0), if open then UDim2.fromScale(0.5, 0.87) else UDim2.new(0, 28, 0.28, 0) -- in the menu between its two lowest buttons
+	sheetGui.Enabled = sheetGui.Enabled and not open
 	corner.Visible = not sheetGui.Enabled
 	if not (Gun.Alive and cam) then
-		sheetGui.Enabled = false
 		pain = 0
 		return
 	end

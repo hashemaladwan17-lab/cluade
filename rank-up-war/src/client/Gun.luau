@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local Guns = require(ReplicatedStorage.War.Guns)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Options = require(script.Parent.Options)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -30,6 +31,7 @@ local Gun = {
 	Fighter = "Rifle",
 	Kit = "Drone", -- the gadget, into Config.Gadgets
 	Choosing = false, -- the wheel of calls is open: the mouse picks there
+	Reading = false, -- a page of the menu is open over the field: no key does anything else
 	mark = nil :: ((boolean) -> ())?, -- what the mark key does, see Squad
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
@@ -39,6 +41,7 @@ local Gun = {
 	Busy = nil :: { Kind: string, From: number, To: number }?,
 }
 local held = { Fire = false, Aim = false, Sprint = false, Left = false, Right = false }
+local moving = math.huge -- when you last moved, once sprinting was switched on by a press; it ends when you stop
 local stance, stanceAt, leaning = "Stand", 0, 0 -- into Pose.Kinds, since when, and -1 left .. 1 right
 local told = "" -- the last posture the server heard of
 local rails: { [string]: boolean } = { Laser = true, Light = false } -- what is on, where the gun has one
@@ -362,11 +365,20 @@ local controls: { [string]: (boolean, InputObject?) -> () } = {
 			tryFire()
 		end
 	end,
-	Aim = function(down)
-		held.Aim = down
+	Aim = function(down, input)
+		if not Options.presses("AimKey", input) then
+			held.Aim = down
+		elseif down then
+			held.Aim = not held.Aim
+		end
 	end,
-	Sprint = function(down)
-		held.Sprint = down
+	Sprint = function(down, input)
+		if not Options.presses("RunKey", input) then
+			held.Sprint, moving = down, math.huge
+		elseif down then
+			held.Sprint, moving = not held.Sprint, os.clock()
+			held.Aim = held.Aim and not held.Sprint
+		end
 	end,
 	Crouch = function(down, input)
 		if down and Gun.Alive then
@@ -486,11 +498,11 @@ local function bind(on: boolean)
 					if Gun.Busy and Gun.Busy.Kind == "Inspect" then
 						Gun.Busy = nil -- never in the way of anything that matters
 					end
-					if not (Gun.Choosing and (name == "Fire" or name == "Aim")) then
+					if not (Gun.Reading or Gun.Choosing and (name == "Fire" or name == "Aim")) then
 						controls[name](true, input)
 					end
 				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-					controls[name](false)
+					controls[name](false, input)
 				end
 				return if name == "Aim" or name == "Fire" then Enum.ContextActionResult.Pass else Enum.ContextActionResult.Sink
 			end, touch ~= nil, 2000, table.unpack(keys))
@@ -505,7 +517,7 @@ local function bind(on: boolean)
 end
 UserInputService.InputBegan:Connect(function(input, taken)
 	local n = input.KeyCode.Value - K.One.Value + 1
-	if taken or not Gun.Alive or Gun.Flying then
+	if taken or not Gun.Alive or Gun.Flying or Gun.Reading then
 		return
 	elseif n >= 1 and n <= 5 and Gun.Busy and Gun.Busy.Kind == "Inspect" then
 		Gun.Busy = nil
@@ -612,6 +624,10 @@ local function update(dt: number)
 	local wants = held.Sprint and h.MoveDirection:Dot(cam.CFrame.LookVector * V(1, 0, 1)) > 0.3 and not held.Fire and not held.Aim and Gun.Stamina > 0.02
 	if wants and stance ~= "Stand" then
 		stand("Stand")
+	elseif speed > 1 then
+		moving = math.max(moving, os.clock())
+	elseif os.clock() - moving > 0.8 then
+		held.Sprint, moving = false, math.huge
 	end
 	local wades = World.wet(root.Position)
 	if wades and stance == "Prone" then
@@ -667,11 +683,11 @@ local function update(dt: number)
 	local aim = ease(Gun.Aim)
 	Gun.Scoped = w.AimFov < 30 and aim > 0.92
 	Gun.Dot = view ~= nil and view.Optic and aim > 0.9
-	local wide = Config.Aim.Fov
+	local wide = Options.get("Fov")
 	local fov = (wide + (w.AimFov - wide) * aim) * (1 - (1 - Config.Aim.Focus) * focus * aim)
 	local zoom = Rules.lookSpeed(fov, wide)
 	cam.FieldOfView = fov + sprinting * 3
-	UserInputService.MouseDeltaSensitivity = zoom
+	cam.CFrame = Options.turn(lastLook, cam.CFrame, fov, aim)
 
 	-- recoil turns the camera itself, then you settle most of the way back
 	local step = push * math.min(1, dt * 20)
@@ -688,8 +704,9 @@ local function update(dt: number)
 	local look = cam.CFrame * CFrame.Angles(rad(turn.Y), rad(-turn.X), 0) * CFrame.Angles(rad(drift.Y), rad(drift.X), 0)
 	if World.Shake > 0.01 then
 		World.Shake *= math.exp(-dt * 4.5)
-		look *= CFrame.Angles(0, 0, rad((math.random() - 0.5) * World.Shake * 5))
-		look += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * World.Shake * 0.3
+		local shake = World.Shake * Options.get("Shake")
+		look *= CFrame.Angles(0, 0, rad((math.random() - 0.5) * shake * 5))
+		look += V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shake * 0.3
 	end
 	look *= CFrame.Angles(0, 0, -Pose.Roll * leaning * (1 - 0.4 * aim)) -- Roblox levels the camera again every frame
 	cam.CFrame = look
@@ -798,6 +815,9 @@ function Gun.rails()
 end
 
 -- Into the drone or tank and back out again.
+function Gun.read(on: boolean)
+	Gun.Reading, held.Fire, held.Aim, held.Sprint, held.Left, held.Right = on, false, false, false, false, false
+end
 function Gun.fly(what: string?)
 	Gun.Flying = what
 	held.Fire, held.Aim, held.Sprint, held.Left, held.Right = false, false, false, false, false
@@ -805,7 +825,7 @@ function Gun.fly(what: string?)
 		stance, told = "Stand", "Stand0"
 	end
 	Gun.Aim, Gun.Scoped, Gun.Dot = 0, false, false
-	UserInputService.MouseDeltaSensitivity = 1
+	Options.free()
 	if Gun.Alive then
 		bind(what == nil)
 		Gun.rails()
@@ -827,7 +847,7 @@ local function stop()
 	Gun.Alive, held.Fire, held.Aim, held.Sprint, held.Left, held.Right = false, false, false, false, false, false
 	stance, told, leaning, climb = "Stand", "Stand0", 0, nil
 	Gun.Aim, Gun.Scoped, Gun.Dot, Gun.Busy = 0, false, false, nil
-	UserInputService.MouseDeltaSensitivity = 1
+	Options.free()
 	bind(false)
 	dropView()
 	Gun.rails()

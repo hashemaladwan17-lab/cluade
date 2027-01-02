@@ -13,6 +13,8 @@ local Drive = require(ReplicatedStorage.War.Drive)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 
+local Options = require(script.Parent.Options)
+
 local me = Players.LocalPlayer
 local field = workspace:WaitForChild("Soldiers")
 local World = {
@@ -783,6 +785,7 @@ end)
 for _, name in { "Wind", "Battle" } do
 	local s = Instance.new("Sound")
 	s.SoundId, s.Volume, s.Looped = Config.Sounds[name].Id, Config.Sounds[name].Volume, true
+	s.SoundGroup = Options.Valley
 	s.Parent = fx
 	s:Play()
 end

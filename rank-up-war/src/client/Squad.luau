@@ -164,7 +164,7 @@ local function open()
 end
 local pressed = 0 -- since when the key is down, 0 while it is up
 function Squad.key(down: boolean)
-	if down and Gun.Alive then
+	if down and Gun.Alive and not Gun.Reading then
 		if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
 			open()
 		else
@@ -179,7 +179,7 @@ Gun.mark = Squad.key
 
 RunService.RenderStepped:Connect(function()
 	local cam = workspace.CurrentCamera
-	gui.Enabled = Gun.Alive and cam ~= nil
+	gui.Enabled = Gun.Alive and not Gun.Reading and cam ~= nil
 	if not (Gun.Alive and cam) then
 		if wheel.Visible then
 			close()

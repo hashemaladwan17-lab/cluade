@@ -7,6 +7,7 @@ local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Options = require(script.Parent.Options)
 local World = require(script.Parent.World)
 
 local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
@@ -126,7 +127,7 @@ local loop: Sound? = nil
 local muffle: EqualizerSoundEffect? = nil
 if Config.Sounds.Rain.Id ~= "" then
 	local s, eq = Instance.new("Sound"), Instance.new("EqualizerSoundEffect")
-	s.SoundId, s.Looped, s.Volume = Config.Sounds.Rain.Id, true, 0
+	s.SoundId, s.Looped, s.Volume, s.SoundGroup = Config.Sounds.Rain.Id, true, 0, Options.Valley
 	eq.LowGain, eq.MidGain = 0, 0
 	eq.Parent, s.Parent = s, SoundService
 	loop, muffle = s, eq

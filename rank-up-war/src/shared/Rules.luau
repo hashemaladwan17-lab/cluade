@@ -188,6 +188,29 @@ function Rules.lookSpeed(fov: number, normal: number): number
 	return math.min(1, math.tan(math.rad(fov / 2)) / math.tan(math.rad(normal / 2)))
 end
 
+-- A saved or sent list of settings: what is there and makes sense of it.
+function Rules.settings(config: any, raw: any): { [string]: number }
+	local out = {}
+	for _, s in config.Settings do
+		local n = if type(raw) == "table" then raw[s.Id] else nil
+		if type(n) == "number" and n == n then
+			out[s.Id] = math.clamp(math.round(n / s.Step) * s.Step, s.Low, s.High)
+		end
+	end
+	return out
+end
+
+-- The view after turning only a share of the way: a gamepad and a finger have no speed that could be set.
+function Rules.slow(from: CFrame, to: CFrame, share: number): CFrame
+	local p0, y0 = from:ToOrientation()
+	local p1, y1 = to:ToOrientation()
+	local turn = (y1 - y0 + math.pi) % (2 * math.pi) - math.pi
+	if math.abs(turn) > 0.8 then
+		return to -- that was no thumb: the view was put somewhere else
+	end
+	return CFrame.new(to.Position) * CFrame.fromOrientation(math.clamp(p0 + (p1 - p0) * share, -1.4, 1.4), y0 + turn * share, 0)
+end
+
 function Rules.blast(maxDamage: number, radius: number, distance: number): number
 	if distance >= radius then
 		return 0

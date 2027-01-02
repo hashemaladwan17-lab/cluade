@@ -110,7 +110,7 @@ local saver: { [Unit]: Unit } = setmetatable({}, { __mode = "k" }) :: any -- one
 function Support.call(unit: Unit)
 	if not unit.Alive and os.clock() < unit.DownUntil and not unit.Model:GetAttribute("Calling") then
 		unit.Model:SetAttribute("Calling", true)
-		Posts.tell(unit.Team, unit.Name .. " is down and calling for a medic", true)
+		Posts.tell(unit.Team, unit.Name .. " is down and calling for a medic", true, "Man down. Medic needed.", 1)
 	end
 end
 
@@ -262,7 +262,7 @@ function Support.gadgets.Radio(unit, player, dir)
 	end
 	Campaign.Stock[unit.Team] -= Calendar.cost("Artillery")
 	gunsReady[unit.Team] = os.clock() + Calendar.back("Artillery", a.Every)
-	Posts.tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay), true)
+	Posts.tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay), true, "Guns are firing. Keep your heads down.", 2)
 	task.delay(a.Delay, function()
 		for _ = 1, a.Shells do
 			local r, t = a.Scatter * math.sqrt(math.random()), math.random() * math.pi * 2

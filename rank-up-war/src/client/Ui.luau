@@ -142,6 +142,35 @@ function Ui.turn(on: GuiButton, get: () -> (number, number), set: (number, numbe
 	end)
 end
 
+-- A number to set: a line to drag along, and a button at either end for a thumb or a gamepad.
+function Ui.slider(parent: Instance, at: Vector2, long: number, low: number, high: number, step: number, get: () -> number, set: (number) -> ())
+	local track = Ui.new("TextButton", { Size = UDim2.fromOffset(long, 30), Position = UDim2.fromOffset(at.X + 38, at.Y), Parent = parent })
+	local line = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 3), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), BackgroundColor3 = Ui.C.Line, Parent = track })
+	local fill = Ui.new("Frame", { BackgroundColor3 = Ui.C.Accent, Parent = line })
+	local knob = Ui.new("Frame", { Size = UDim2.fromOffset(8, 20), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Ui.C.Text, Parent = track })
+	local function put(n: number)
+		set(math.clamp(math.round(n / step) * step, low, high))
+		local share = (get() - low) / (high - low)
+		fill.Size, knob.Position = UDim2.fromScale(share, 1), UDim2.fromScale(share, 0.5)
+	end
+	put(get())
+	for i, sign in { "-", "+" } do
+		Ui.button(parent, sign, UDim2.fromOffset(30, 30), false, function()
+			put(get() + (if i == 1 then -1 else 1) * math.max(step, (high - low) / 20))
+		end).Position = UDim2.fromOffset(at.X + (i - 1) * (long + 46), at.Y)
+	end
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		while input.UserInputState ~= Enum.UserInputState.End and track:IsDescendantOf(game) do
+			local x = if input.UserInputType == Enum.UserInputType.Touch then input.Position.X else UserInputService:GetMouseLocation().X
+			put(low + math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1) * (high - low))
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
+
 -- What a vest does, in words.
 function Ui.vest(id: string): string
 	local v = Config.Vests[id]

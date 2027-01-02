@@ -22,10 +22,11 @@ local posts: { Post } = {}
 local works: { [string]: Instance } = {}
 local field: Instance -- the map
 
-function Posts.tell(team: string, text: string, good: boolean)
+-- say: the same over the radio, without a name in it, see client Radio; rank: how much it matters there, 1 to 3.
+function Posts.tell(team: string, text: string, good: boolean, say: string?, rank: number?)
 	for _, p in Players:GetPlayers() do
 		if p:GetAttribute("Side") == team then
-			Net.Fx:FireClient(p, "Toast", { Text = text, Good = good })
+			Net.Fx:FireClient(p, "Toast", { Text = text, Good = good, Say = say, Rank = rank })
 		end
 	end
 end
@@ -57,7 +58,7 @@ local function repaired(i: number, by: Unit?)
 	show(i)
 	local owner = Campaign.Owner[i]
 	if owner ~= "" then
-		Posts.tell(owner, (if by then by.Name .. " repaired" else "Engineers have repaired") .. " the command post at " .. Config.Sectors[i].Name, true)
+		Posts.tell(owner, (if by then by.Name .. " repaired" else "Engineers have repaired") .. " the command post at " .. Config.Sectors[i].Name, true, ("The command post at %s is working again."):format(Config.Sectors[i].Say), 1)
 	end
 	if by and by.Player then
 		reward(by.Player, "COMMAND POST REPAIRED")
@@ -79,8 +80,8 @@ local function blow(i: number, by: Unit)
 	show(i)
 	Combat.blast(post.Radio.Position, Config.Post.Radius, Config.Post.Damage, by, "Charge", 1.6)
 	Campaign.Stock[owner] = math.max(0, Campaign.Stock[owner] - Config.Post.Burns)
-	Posts.tell(owner, "The command post at " .. name .. " was blown up. Repair it, or nobody can deploy there", false)
-	Posts.tell(by.Team, by.Name .. " blew up the command post at " .. name, true)
+	Posts.tell(owner, "The command post at " .. name .. " was blown up. Repair it, or nobody can deploy there", false, ("We have lost the command post at %s. Engineers, get it working."):format(Config.Sectors[i].Say), 3)
+	Posts.tell(by.Team, by.Name .. " blew up the command post at " .. name, true, ("Their command post at %s is down. Good work."):format(Config.Sectors[i].Say), 2)
 	if by.Player and by.Player.Parent then
 		reward(by.Player, "COMMAND POST DESTROYED")
 	end

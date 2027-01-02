@@ -87,12 +87,12 @@ Config.Teams = {
 
 -- Battlefield: half-lengths in studs. 1440 x 960 is about 400 m x 270 m.
 Config.World = { HalfX = 720, HalfZ = 480, Pixel = 3 } -- Pixel: studs to a pixel on the map
-Config.Sectors = { -- Supply: what its command post brings in, a minute
-	{ Name = "FEDERATION HQ", X = -540, Z = -70, Supply = 8 },
-	{ Name = "SAWMILL", X = -270, Z = 110, Supply = 8 },
-	{ Name = "VARNA VILLAGE", X = 0, Z = 0, Supply = 5 },
-	{ Name = "RAIL YARD", X = 270, Z = -110, Supply = 8 },
-	{ Name = "COALITION HQ", X = 540, Z = 70, Supply = 8 },
+Config.Sectors = { -- Supply: what its command post brings in, a minute. Say: its name on the radio
+	{ Name = "FEDERATION HQ", Say = "Federation headquarters", X = -540, Z = -70, Supply = 8 },
+	{ Name = "SAWMILL", Say = "the sawmill", X = -270, Z = 110, Supply = 8 },
+	{ Name = "VARNA VILLAGE", Say = "Varna village", X = 0, Z = 0, Supply = 5 },
+	{ Name = "RAIL YARD", Say = "the rail yard", X = 270, Z = -110, Supply = 8 },
+	{ Name = "COALITION HQ", Say = "Coalition headquarters", X = 540, Z = 70, Supply = 8 },
 }
 -- Where an army comes from: tents, and the depot its vehicles leave from. The east is the same, turned half round.
 Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Heli = { 40, 104 }, Lorry = { 11, 18 }, Truck = { -2, 18 }, Tank = { -17, 18 }, Ifv = { -34, 18 }, Carrier = { -50, 18 } } }
@@ -455,6 +455,18 @@ Config.WearNames = { Head = "Headgear", Face = "Face", Eyes = "Eyes", Ears = "Ea
 -- the sights wander, degrees. Focus: Shift with the sights up holds your breath and narrows the view to this share.
 Config.Aim = { Fov = 74, Steady = 0.6, Breath = 0.25, Focus = 0.72 }
 Config.Gravity = 35 -- real gravity at this scale, for bullets
+-- What every player sets for himself. Words: for a choice of two, 0 and 1.
+Config.Settings = {
+	{ Id = "Look", Name = "LOOKING AROUND", Text = "How fast the view turns", Low = 0.2, High = 3, Step = 0.05, Start = 1 },
+	{ Id = "Sights", Name = "WITH THE SIGHTS UP", Text = "On top of that, while you aim", Low = 0.2, High = 2, Step = 0.05, Start = 1 },
+	{ Id = "Scope", Name = "THROUGH A SCOPE", Text = "On top of that, with 3x and more", Low = 0.2, High = 2, Step = 0.05, Start = 1 },
+	{ Id = "Fov", Name = "FIELD OF VIEW", Text = "Degrees from the top of the screen to the bottom. More shows more, and everything smaller", Low = 62, High = 90, Step = 1, Start = Config.Aim.Fov },
+	{ Id = "AimKey", Name = "AIMING", Text = "Hold the button, or press it once to aim and once to stop. On a phone it is always a press", Low = 0, High = 1, Step = 1, Start = 0, Words = { "HOLD", "PRESS" } },
+	{ Id = "RunKey", Name = "SPRINTING", Text = "The same for the sprint key", Low = 0, High = 1, Step = 1, Start = 0, Words = { "HOLD", "PRESS" } },
+	{ Id = "Radio", Name = "VOICES ON THE RADIO", Text = "What headquarters tells you, spoken. It is always there to read as well", Low = 0, High = 1, Step = 0.05, Start = 0.6 },
+	{ Id = "Valley", Name = "WIND, RAIN AND DISTANT GUNS", Text = "What you hear when nothing happens near you", Low = 0, High = 1.5, Step = 0.05, Start = 1 },
+	{ Id = "Shake", Name = "CAMERA SHAKE", Text = "From blasts, near misses and wounds", Low = 0, High = 1, Step = 0.05, Start = 1 },
+} :: { { Id: string, Name: string, Text: string, Low: number, High: number, Step: number, Start: number, Words: { string }? } }
 
 local function weapon(w: any): Weapon
 	return w
@@ -718,6 +730,10 @@ Config.Medals = {
 } :: { { Id: string, Name: string, Text: string, Goals: { number } } }
 Config.Grades = { "THIRD CLASS", "SECOND CLASS", "FIRST CLASS" }
 Config.MedalPay = { { Coins = 150, Xp = 250 }, { Coins = 750, Xp = 1000 }, { Coins = 3000, Xp = 4000 } }
+
+-- The radio. Minute: how many new lines one player's machine may have made in a minute; Roblox allows six for every
+-- player in the game. Keep: lines it remembers. Stale: seconds after which news is old. Voices: of Roblox's speech.
+Config.Radio = { Minute = 5, Keep = 45, Stale = 9, Mates = 4, Voices = { Red = "1", Blue = "3", Mate1 = "5", Mate2 = "4", Mate3 = "7", Mate4 = "6" } :: { [string]: string } }
 
 local function id(n: number): string
 	return "rbxassetid://" .. n

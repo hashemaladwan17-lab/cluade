@@ -15,6 +15,7 @@ local Chart = require(script.Parent.Chart)
 local Down = require(script.Parent.Down)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
+local Options = require(script.Parent.Options)
 local Sky = require(script.Parent.Sky)
 local Squad = require(script.Parent.Squad)
 local Ui = require(script.Parent.Ui)
@@ -35,7 +36,7 @@ local tab = "DEPLOYMENT"
 
 local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 -- A visible Modal button frees the mouse, which first person otherwise locks to the centre.
-Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new(0.06, 0.24) }) })
+local sheet = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new(0.06, 0.24) }) })
 local page = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1180, 660))
 -- along the top: title, pages, pay and level
 Ui.new("Frame", { Size = UDim2.new(0, 4000, 0, 1), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), BackgroundColor3 = C.Line, Parent = page })
@@ -52,16 +53,27 @@ local title = Ui.text(page, "", 38, { Position = UDim2.fromOffset(0, 52), FontFa
 local sub = Ui.text(page, "", 14, { Position = UDim2.fromOffset(2, 98), TextColor3 = C.Sub })
 local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(1180, 456), Position = UDim2.fromOffset(0, 124), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.Line, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 8), Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }) })
 
+-- Opened by somebody who stands on the field: "SETTINGS" with O, "ARMOURY" at the counter of one. Otherwise nil.
+local visit: string? = nil
+local leave: () -> ()
 local function deploy()
-	if gui.Enabled and battle:GetAttribute("Phase") == "Live" then
+	if visit then
+		leave()
+	elseif gui.Enabled and battle:GetAttribute("Phase") == "Live" then
 		Down.redeploy()
 	end
 end
 local go = Ui.button(page, "DEPLOY", UDim2.fromOffset(260, 54), true, deploy)
 go.Position, go.TextSize, go.TextColor3 = UDim2.fromOffset(920, 594), 22, C.Text
 UserInputService.InputBegan:Connect(function(input, taken)
-	if not taken and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
+	if not taken and not visit and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
 		deploy()
+	elseif input.KeyCode == Enum.KeyCode.O and not UserInputService:GetFocusedTextBox() or visit and input.KeyCode == Enum.KeyCode.ButtonB then
+		if visit then
+			leave()
+		elseif Gun.Alive then
+			Menu.visit("SETTINGS")
+		end
 	end
 end)
 
@@ -732,6 +744,54 @@ function pages.RECORD()
 	end
 end
 
+-- Your own settings: see Config.Settings.
+function pages.SETTINGS()
+	section("KEPT FOR EVERY DEPLOYMENT, ON EVERY SERVER.  O OPENS THIS PAGE IN THE FIELD")
+	local g = grid(574, 76)
+	for _, s in Config.Settings do
+		local c = card(g)
+		put(c, s.Name, 15, 12, 8, { FontFace = Ui.Head })
+		put(c, s.Text, 12, 12, 30, { Size = UDim2.fromOffset(238, 40), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		if s.Words then
+			local both: { TextButton } = {}
+			local function lit()
+				for i, b in both do
+					(b:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if Options.get(s.Id) == i - 1 then C.Good else C.Line
+					b.TextColor3 = if Options.get(s.Id) == i - 1 then C.Good else C.Text
+				end
+			end
+			for i, word in s.Words do
+				both[i] = Ui.button(c, word, UDim2.fromOffset(140, 32), false, function()
+					Options.set(s.Id, i - 1)
+					World.sound("Click")
+					lit()
+				end)
+				both[i].Position, both[i].TextSize = UDim2.fromOffset(264 + (i - 1) * 150, 22), 15
+			end
+			lit()
+		else
+			local value = put(c, "", 16, 500, 27, { FontFace = Ui.Head, TextXAlignment = X.Right, Size = UDim2.fromOffset(62, 20) })
+			Ui.slider(c, V2(262, 23), 160, s.Low, s.High, s.Step, function()
+				return Options.get(s.Id)
+			end, function(n)
+				Options.set(s.Id, n)
+				value.Text = if s.Step >= 1 then tostring(Options.get(s.Id)) else ("%d%%"):format(Options.get(s.Id) * 100 + 0.5)
+			end)
+		end
+	end
+	local all = card(g)
+	footer(all, "BACK TO HOW THEY WERE", false, function()
+		for _, s in Config.Settings do
+			Options.set(s.Id, s.Start)
+		end
+		Menu.go("SETTINGS")
+	end)
+end
+local options = Ui.button(page, "SETTINGS", UDim2.fromOffset(240, 34), false, function()
+	Menu.go("SETTINGS")
+end)
+options.Position, options.TextSize = UDim2.fromOffset(0, 600), 14
+
 ----------------------------------------------------------------------------------------------------
 local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "MISSIONS", "CAMPAIGN", "RECORD", "STORE" }
 local render: () -> ()
@@ -758,7 +818,9 @@ render = function()
 	if side == "" then
 		tab = ENLIST
 	end
-	nav.Visible, go.Visible = side ~= "", side ~= ""
+	nav.Visible, go.Visible, options.Visible = side ~= "" and visit ~= "SETTINGS", side ~= "", not visit
+	special.Visible, specialSub.Visible = not visit, not visit;
+	(sheet:FindFirstChildOfClass("UIGradient") :: UIGradient).Transparency = if visit == "SETTINGS" then NumberSequence.new(0.3, 0.6) else NumberSequence.new(0.06, 0.24)
 	local scroll = body.CanvasPosition
 	for _, child in body:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -789,6 +851,7 @@ end
 
 ;(net:WaitForChild("State") :: RemoteEvent).OnClientEvent:Connect(function(view)
 	state = view
+	Options.load(view.Settings)
 	render()
 end)
 me:GetAttributeChangedSignal("Side"):Connect(function()
@@ -805,7 +868,34 @@ local function open()
 		return
 	end
 	gui.Enabled = true
+	tab = if tab == "SETTINGS" then "DEPLOYMENT" else tab
 	render()
+end
+leave = function()
+	visit, gui.Enabled = nil, false
+	Gun.read(false)
+	World.sound("Click")
+end
+-- Over the field, while your soldier stands there. Being hit closes it.
+local hurt: RBXScriptConnection? = nil
+function Menu.visit(kind: string)
+	local h = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+	if visit or not (Gun.Alive and h) or Gun.Flying == "Drone" then
+		return
+	end
+	visit, gui.Enabled = kind, true
+	Gun.read(true)
+	Menu.go(kind)
+	local was = h.Health
+	if hurt then
+		hurt:Disconnect()
+	end
+	hurt = h.HealthChanged:Connect(function(now)
+		if now < was and visit then
+			leave()
+		end
+		was = now
+	end)
 end
 local fallen: BasePart? = nil
 local lastAlive = -10
@@ -816,11 +906,15 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 	end
 	if Gun.Alive then
 		lastAlive = os.clock()
-		gui.Enabled = false
+		gui.Enabled = visit ~= nil
+		go.Text, go.BackgroundColor3 = "BACK TO THE FIELD", Ui.team(World.side())
 		Down.hide()
 		local c = me.Character
 		fallen = c and c:FindFirstChild("UpperTorso") :: BasePart?
 		return
+	end
+	if visit then
+		leave()
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
 	local live = battle:GetAttribute("Phase") == "Live"
