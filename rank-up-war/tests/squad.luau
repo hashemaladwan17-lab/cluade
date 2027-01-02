@@ -135,11 +135,15 @@ task.spawn(function()
 		local squad = a:GetAttribute("Squad")
 		check("you have a squad and lead it", squad and Squads.leads(a) and battle:GetAttribute("Lead" .. side .. squad) == a.Name)
 		local mates: { any } = {}
-		for _, u in Soldiers.Units do
-			if u ~= unit and u.Team == side and u.Squad == squad then
-				table.insert(mates, u)
+		wait("a full squad", 30, function() -- one may still be on his way in
+			table.clear(mates)
+			for _, u in Soldiers.Units do
+				if u ~= unit and u.Team == side and u.Squad == squad then
+					table.insert(mates, u)
+				end
 			end
-		end
+			return #mates >= 3
+		end)
 		check("three bots fight with you", #mates == 3, #mates)
 		local function of(fighter: string): any
 			return wait(fighter .. " in the squad", 20, function()

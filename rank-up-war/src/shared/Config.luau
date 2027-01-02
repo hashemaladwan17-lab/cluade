@@ -858,7 +858,7 @@ Config.Sounds = {
 	Shotgun = { Id = id(9112910429), Volume = 1 },
 	Lmg = { Id = id(9114701324), Volume = 0.9 },
 	Explosion = { Id = id(9114224354), Volume = 1.6 },
-	Reload = { Id = id(5652257395), Volume = 0.6 }, -- all of it in one, while the five below have no recording
+	Reload = { Id = id(5652257395), Volume = 0.6, Near = 5, Far = 60 }, -- all of it in one, while the five below have no recording
 	MagOut = { Id = "", Volume = 0.6, Near = 5, Far = 60 },
 	MagIn = { Id = "", Volume = 0.7, Near = 5, Far = 60 },
 	Bolt = { Id = "", Volume = 0.7, Near = 5, Far = 60 },

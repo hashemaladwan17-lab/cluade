@@ -312,9 +312,6 @@ local function reload()
 	end
 	busy("Reload", w.Reload)
 	combat:FireServer("Reload")
-	if Config.Sounds.MagOut.Id == "" then
-		World.sound("Reload", nil, 1)
-	end
 	local index, b = Gun.Slot, Gun.Busy :: any
 	b.Empty, b.Shells, b.Heard = slot.Mag == 0, math.min(w.Mag - slot.Mag, slot.Spare), 0
 	task.delay(w.Reload, function()
@@ -862,12 +859,7 @@ local function update(dt: number)
 			local now = Hands.reload(v.Works, t, b.Empty == true, b.Shells or 1)
 			works, bolt = now, if b.Empty and action.Locks or action.Shells then now.Bolt else (if t > 0.72 and b.Empty then now.Bolt * math.clamp((t - 0.72) / 0.07, 0, 1) else 0)
 			pose = CF(now.Move) * pose * now.Turn
-			local heard = Hands.sounds(v.Works, b.Empty == true, b.Shells or 1)
-			local next = heard[(b.Heard or 0) + 1]
-			if next and t >= next[1] then
-				b.Heard = (b.Heard or 0) + 1
-				World.sound(next[2], nil, 0.96 + math.random() * 0.08)
-			end
+			b.Heard = World.work(v.Works, t, b.Empty == true, b.Shells or 1, b.Heard or 0, nil)
 		elseif b.Kind == "Swap" then
 			dip = 1 - ease(t)
 		elseif b.Kind ~= "Inspect" then

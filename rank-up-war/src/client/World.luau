@@ -505,6 +505,22 @@ function World.wet(at: Vector3): boolean -- are you standing in the stream
 	return hit ~= nil and hit.Material == Enum.Material.Water
 end
 
+-- The next sound of a reload, once it is due. heard: how many there were. at: nil for your own.
+function World.work(gun: Hands.Gun, t: number, empty: boolean, shells: number, heard: number, at: Vector3?): number
+	if Config.Sounds.MagOut.Id == "" then -- all of it in one
+		if heard == 0 then
+			World.sound("Reload", at)
+		end
+		return 1
+	end
+	local next = Hands.sounds(gun, empty, shells)[heard + 1]
+	if next and t >= next[1] then
+		World.sound(next[2], at, 0.96 + math.random() * 0.08)
+		return heard + 1
+	end
+	return heard
+end
+
 -- Another soldier fired.
 local count = 0
 local worked: { [Model]: number } = {} -- when he last fired a gun whose bolt or pump is worked by hand
@@ -551,6 +567,7 @@ type Body = {
 	Rounds: number?, -- left in it when he began to reload, nil while he doesn't
 	Since: number, -- when that was
 	Takes: number, -- and how long it goes on
+	Heard: number, -- sounds of it so far
 	Low: number, -- 0 to 1: how far into a crouch
 	Flat: number, -- into lying down
 	Air: number, -- off the ground
@@ -603,6 +620,7 @@ local function adopt(model: Model)
 		Rounds = nil,
 		Since = 0,
 		Takes = 1,
+		Heard = 0,
 		Low = 0,
 		Flat = 0,
 		Air = 0,
@@ -820,7 +838,7 @@ local function move(model: Model, body: Body, dt: number, frame: number, near: n
 		local rounds = model:GetAttribute("Reloading") :: number?
 		if rounds ~= body.Rounds then
 			body.Rounds = rounds
-			body.Since, body.Takes = os.clock(), Rules.weapon(Config, (model:GetAttribute("Code") or kind.Id) :: string).Reload * 0.94
+			body.Heard, body.Since, body.Takes = 0, os.clock(), Rules.weapon(Config, (model:GetAttribute("Code") or kind.Id) :: string).Reload * 0.94
 			if body.Mag then
 				body.Mag.Transform = CFrame.identity
 			end
@@ -828,7 +846,11 @@ local function move(model: Model, body: Body, dt: number, frame: number, near: n
 		local work: Hands.Work? = nil
 		local cycle = (os.clock() - (worked[model] or 0)) * kind.Rpm / 60
 		if body.Gun and rounds then
-			work = Hands.reload(body.Gun, (os.clock() - body.Since) / body.Takes, rounds == 0, kind.Mag - rounds)
+			local done, shells = (os.clock() - body.Since) / body.Takes, math.max(1, kind.Mag - rounds)
+			work = Hands.reload(body.Gun, done, rounds == 0, shells)
+			if near < 60 then
+				body.Heard = World.work(body.Gun, done, rounds == 0, shells, body.Heard, root.Position)
+			end
 		elseif body.Gun and kind.Works and cycle < 1 then
 			work = Hands.cycle(body.Gun, cycle)
 		end
