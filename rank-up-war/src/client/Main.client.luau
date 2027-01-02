@@ -11,6 +11,7 @@ end
 player:SetAttribute("WarRunning", true)
 
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("War"):WaitForChild("Config"))
@@ -20,6 +21,7 @@ local Far = require(script.Parent:WaitForChild("Far"))
 local World = require(script.Parent:WaitForChild("World"))
 local Gun = require(script.Parent:WaitForChild("Gun"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Squad = require(script.Parent:WaitForChild("Squad"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 require(script.Parent:WaitForChild("Menu"))
 require(script.Parent:WaitForChild("Lasers"))
@@ -41,6 +43,11 @@ for signal, on in { [UserInputService.InputBegan] = true, [UserInputService.Inpu
 	end)
 end
 
+-- A tab each in the chat window for everybody, your army and your squad.
+task.spawn(function()
+	(TextChatService:WaitForChild("ChannelTabsConfiguration") :: ChannelTabsConfiguration).Enabled = true
+end)
+
 local events: { [string]: (any) -> () } = {
 	Kill = Hud.kill,
 	Struck = Hud.struck,
@@ -50,9 +57,11 @@ local events: { [string]: (any) -> () } = {
 function events.Hurt(info)
 	Hud.hurt(info.From, info.Amount)
 end
-function events.Mark(info)
-	Chart.mark(info.At)
-	Hud.mark(info)
+function events.Call(info)
+	Squad.call(info)
+	if info.By ~= player.Name then
+		Hud.note(info.By .. ":  " .. Config.Calls[info.Kind].Text)
+	end
 end
 function events.Blast(info)
 	World.blast(info.At, info.Size)
@@ -69,8 +78,8 @@ end
 function events.Gadget(left)
 	Gun.Gadget = left
 end
-function events.Kit()
-	Gun.fill()
+function events.Kit(info)
+	Gun.fill(info.Keep)
 	Hud.note("Resupplied", Ui.C.Accent)
 end
 function events.Pay(info)
@@ -85,7 +94,7 @@ function events.Operation(info)
 	Hud.headline(Config.Teams[info.By].Name .. " HAS TAKEN THE WHOLE VALLEY", (if info.Won then "Operation won. Hold it: they are coming back with reinforcements" else "Operation lost. Reinforcements are at headquarters. Take the valley back") .. "   +" .. Ui.comma(info.Coins) .. " pay", 10, info.By)
 end
 function events.LevelUp(info)
-	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Weapons[info.Gun].Class .. " fighter unlocked" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)
+	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Fighters[info.Gun].Name .. " unlocked" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)
 end
 function events.Reward(info)
 	local what = {}

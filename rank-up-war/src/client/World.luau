@@ -3,6 +3,7 @@
 -- gunfire that arrives late from far away, and every other soldier's movement.
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -573,18 +574,29 @@ for _, m in field:GetChildren() do
 	end
 end
 
--- Only a living teammate is offered "Revive", and a medic is quicker at it.
+-- Nobody is offered the other army's fallen or ammunition, or his own army's mines to disarm.
+local tools = workspace:WaitForChild("Tools")
 local function offer(p: Instance)
-	if p:IsA("ProximityPrompt") and p.Name == "Revive" then
-		local fallen = p:FindFirstAncestorOfClass("Model")
-		local mine = me.Character
-		p.Enabled = fallen ~= nil and fallen ~= mine and fallen:GetAttribute("Team") == World.side()
-		if mine and Config.Fighters[(mine:GetAttribute("Fighter") :: string?) or "Rifle"].Heals then
-			p.HoldDuration = Config.Revive.Time / 2
-		end
+	local model = p:FindFirstAncestorOfClass("Model")
+	if p:IsA("ProximityPrompt") and model and (p.Name == "Revive" or model.Parent == tools) then
+		p.Enabled = model ~= me.Character and (model:GetAttribute("Team") == World.side()) == (p.Name ~= "Disarm")
 	end
 end
 field.DescendantAdded:Connect(offer)
+tools.DescendantAdded:Connect(offer)
+local function offers()
+	for _, p in tools:GetDescendants() do
+		offer(p)
+	end
+end
+me:GetAttributeChangedSignal("Side"):Connect(offers)
+offers()
+-- A medic has the fallen up sooner, an engineer is quicker with tools.
+ProximityPromptService.PromptShown:Connect(function(p: ProximityPrompt)
+	local time = (p:GetAttribute("Time") or p.HoldDuration) :: number -- as the server has it
+	p:SetAttribute("Time", time)
+	p.HoldDuration = Rules.work(Config, ((me.Character and me.Character:GetAttribute("Fighter")) :: string?) or "Rifle", p.Name, time)
+end)
 
 -- Bend one arm to the gun. The gun hangs from UpperTorso, so all of this is in UpperTorso's space and
 -- stays exact however fast the soldier moves. `aim` is the gun's own rotation there: -Z is the barrel.

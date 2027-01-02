@@ -21,9 +21,10 @@ local Support = {
 	back = (function(): Unit?
 		return nil
 	end) :: (Unit, CFrame) -> Unit?,
+	gadgets = {} :: { [string]: (Unit, Player, Vector3) -> boolean }, -- what the T key does; false when it could not be done
 }
 
-local function prompt(parent: Instance, action: string, object: string, hold: number, reach: number): ProximityPrompt
+function Support.prompt(parent: Instance, action: string, object: string, hold: number, reach: number): ProximityPrompt
 	local p = Instance.new("ProximityPrompt")
 	p.Name = action
 	p.ActionText, p.ObjectText = action, object
@@ -78,7 +79,7 @@ function Support.fell(unit: Unit): number
 	local window = if unit.Player then Config.Revive.Window else Config.Match.RespawnTime
 	unit.DownUntil = os.clock() + window
 	unit.Model:SetAttribute("Down", true)
-	local p = prompt(torsoOf(unit), "Revive", unit.Name, Config.Revive.Time, Config.Revive.Reach)
+	local p = Support.prompt(torsoOf(unit), "Revive", unit.Name, Config.Revive.Time, Config.Revive.Reach)
 	p.Triggered:Connect(function(player: Player)
 		local by = Soldiers.forPlayer(player)
 		if by then
@@ -134,6 +135,23 @@ end
 ----------------------------------------------------------------------------------------------------
 local supplied: { [Unit]: number } = setmetatable({}, { __mode = "k" }) :: any
 
+-- keep: what he throws, flies or fires with T is not in there.
+function Support.resupply(player: Player, keep: boolean): boolean
+	local unit = Soldiers.forPlayer(player)
+	if not (unit and unit.Alive) then
+		return false
+	end
+	local wait = (supplied[unit] or 0) - os.clock()
+	if wait > 0 then
+		Net.Fx:FireClient(player, "Toast", { Text = ("Next resupply in %d s"):format(math.ceil(wait)) })
+		return false
+	end
+	supplied[unit] = os.clock() + Config.Supply.Every
+	Soldiers.fill(unit, keep)
+	Net.Fx:FireClient(player, "Kit", { Keep = keep })
+	return true
+end
+
 local function crate(at: Vector3, yaw: number): Model
 	local model = Instance.new("Model")
 	model.Name = "Supply"
@@ -165,19 +183,8 @@ local function crate(at: Vector3, yaw: number): Model
 	text.TextColor3, text.TextStrokeTransparency = Color3.fromRGB(222, 222, 212), 0.6
 	text.Parent = sign
 	sign.Parent = main
-	prompt(main, "Resupply", "Supplies", Config.Supply.Time, Config.Supply.Reach).Triggered:Connect(function(player)
-		local unit = Soldiers.forPlayer(player)
-		if not (unit and unit.Alive) then
-			return
-		end
-		local wait = (supplied[unit] or 0) - os.clock()
-		if wait > 0 then
-			Net.Fx:FireClient(player, "Toast", { Text = ("Next resupply in %d s"):format(math.ceil(wait)) })
-			return
-		end
-		supplied[unit] = os.clock() + Config.Supply.Every
-		Soldiers.fill(unit)
-		Net.Fx:FireClient(player, "Kit", {})
+	Support.prompt(main, "Resupply", "Supplies", Config.Supply.Time, Config.Supply.Reach).Triggered:Connect(function(player)
+		Support.resupply(player, false)
 	end)
 	return model
 end
@@ -229,7 +236,6 @@ function Support.shoot(by: Unit, weapon: string, from: Vector3, dir: Vector3, sp
 end
 
 function Support.rocket(unit: Unit, dir: Vector3)
-	unit.Gadget -= 1
 	unit.SafeUntil = 0
 	unit.BusyUntil = os.clock() + 1.4
 	Support.shoot(unit, "Rocket", unit.Head.Position + dir * 3, dir, Config.Rocket, { unit.Model })
@@ -237,45 +243,55 @@ end
 
 local gunsReady: { [string]: number } = { Red = 0, Blue = 0 }
 
-local function strike(unit: Unit, player: Player, dir: Vector3)
+function Support.gadgets.Radio(unit, player, dir)
 	local a = Config.Artillery
 	if os.clock() < gunsReady[unit.Team] then
 		Net.Fx:FireClient(player, "Toast", { Text = ("The guns are reloading, %d s"):format(math.ceil(gunsReady[unit.Team] - os.clock())) })
-		return
+		return false
 	end
 	local hit = workspace:Raycast(unit.Head.Position, dir * a.Range, Combat.Cover)
 	if not hit or hit.Distance < a.Near then
 		Net.Fx:FireClient(player, "Toast", { Text = if hit then "Too close to call artillery" else "Look at the ground you want hit" })
-		return
+		return false
 	end
 	if Campaign.Stock[unit.Team] < Config.War.Cost.Artillery then
 		Net.Fx:FireClient(player, "Toast", { Text = "The guns are out of shells. Your army has no supplies left" })
-		return
+		return false
 	end
 	Campaign.Stock[unit.Team] -= Config.War.Cost.Artillery
 	gunsReady[unit.Team] = os.clock() + a.Every
-	unit.Gadget -= 1
-	Net.Fx:FireClient(player, "Gadget", unit.Gadget)
 	Posts.tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay), true)
-	task.wait(a.Delay)
-	for _ = 1, a.Shells do
-		local r, t = a.Scatter * math.sqrt(math.random()), math.random() * math.pi * 2
-		-- from above, so a roof takes the shell for whoever is under it
-		local lands = workspace:Raycast(V(hit.Position.X + math.cos(t) * r, 260, hit.Position.Z + math.sin(t) * r), V(0, -460, 0), Combat.Cover)
-		if lands and Combat.Live then
-			Net.Fx:FireAllClients("Shell", lands.Position)
-			task.delay(1.3, Combat.blast, lands.Position + V(0, 0.6, 0), a.Radius, a.Damage, unit, "Shell", 1.8)
+	task.delay(a.Delay, function()
+		for _ = 1, a.Shells do
+			local r, t = a.Scatter * math.sqrt(math.random()), math.random() * math.pi * 2
+			-- from above, so a roof takes the shell for whoever is under it
+			local lands = workspace:Raycast(V(hit.Position.X + math.cos(t) * r, 260, hit.Position.Z + math.sin(t) * r), V(0, -460, 0), Combat.Cover)
+			if lands and Combat.Live then
+				Net.Fx:FireAllClients("Shell", lands.Position)
+				task.delay(1.3, Combat.blast, lands.Position + V(0, 0.6, 0), a.Radius, a.Damage, unit, "Shell", 1.8)
+			end
+			task.wait(0.5 + math.random() * 0.9)
 		end
-		task.wait(0.5 + math.random() * 0.9)
-	end
+	end)
+	return true
+end
+function Support.gadgets.Launcher(unit, _, dir)
+	Support.rocket(unit, dir)
+	return true
+end
+function Support.gadgets.Smoke(unit, _, dir)
+	unit.BusyUntil = os.clock() + 0.7
+	Combat.throwSmoke(unit.Head.Position + dir * 1.5, dir * Config.Frag.Throw + V(0, 14, 0) + unit.Root.AssemblyLinearVelocity * 0.6)
+	return true
 end
 
 ----------------------------------------------------------------------------------------------------
--- FPV drones: flown by the pilot's own machine, watched and ended by the server
+-- Drones, the one with a charge and the one with a better camera: flown by the pilot's own machine, watched and ended
+-- by the server
 ----------------------------------------------------------------------------------------------------
 local flights: { [Unit]: Flight } = {}
 
-local function droneModel(): (Model, BasePart)
+local function droneModel(armed: boolean): (Model, BasePart)
 	local model = Instance.new("Model")
 	model.Name = "Drone"
 	local body = Instance.new("Part")
@@ -293,7 +309,7 @@ local function droneModel(): (Model, BasePart)
 		p.Parent = model
 	end
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local source = assets and assets:FindFirstChild("Drone", true)
+	local source = assets and assets:FindFirstChild(if armed then "Drone" else "Scout", true)
 	if source and source:IsA("Model") then
 		local shell = source:Clone()
 		shell:PivotTo(body.CFrame)
@@ -319,7 +335,11 @@ local function droneModel(): (Model, BasePart)
 		end
 	end
 	add(V(0.5, 0.3, 0.9), CFrame.new(0, 0.32, 0.1), Color3.fromRGB(60, 62, 70), Enum.Material.SmoothPlastic) -- battery
-	add(V(1.5, 0.42, 0.42), CFrame.new(0, -0.38, -0.25) * CFrame.Angles(0, math.pi / 2, 0), olive, Enum.Material.Metal, Enum.PartType.Cylinder) -- the charge
+	if armed then
+		add(V(1.5, 0.42, 0.42), CFrame.new(0, -0.38, -0.25) * CFrame.Angles(0, math.pi / 2, 0), olive, Enum.Material.Metal, Enum.PartType.Cylinder) -- the charge
+	else
+		add(V(0.44, 0.44, 0.44), CFrame.new(0, -0.3, -0.42), black, Enum.Material.Glass, Enum.PartType.Ball) -- the camera
+	end
 	return model, body
 end
 
@@ -333,22 +353,24 @@ local function finish(f: Flight)
 	end
 end
 
-local function launch(unit: Unit, player: Player, dir: Vector3)
+-- The one he flies now.
+function Support.drone(unit: Unit): Model?
+	return if flights[unit] then flights[unit].Model else nil
+end
+
+local function launch(unit: Unit, player: Player, dir: Vector3, armed: boolean): boolean
 	if flights[unit] then
-		return
+		return false
 	end
-	local d = Config.Drone
+	local d: any = if armed then Config.Drone else Config.Scout
 	local flat = (dir * V(1, 0, 1))
 	flat = if flat.Magnitude > 0.01 then flat.Unit else unit.Root.CFrame.LookVector
 	local from = unit.Head.Position + V(0, 1.2, 0)
 	if workspace:Raycast(from, flat * 5 + V(0, 1, 0), Combat.Cover) then
 		Net.Fx:FireClient(player, "Toast", { Text = "No room to launch here" })
-		return
+		return false
 	end
-	unit.Gadget -= 1
-	unit.SafeUntil = 0
-	Net.Fx:FireClient(player, "Gadget", unit.Gadget)
-	local model, body = droneModel()
+	local model, body = droneModel(armed)
 	model:PivotTo(CFrame.lookAlong(from + flat * 3.5, flat))
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
@@ -374,6 +396,7 @@ local function launch(unit: Unit, player: Player, dir: Vector3)
 	hum.Parent = body
 	model:SetAttribute("Team", unit.Team)
 	model:SetAttribute("Pilot", player.UserId)
+	model:SetAttribute("Scout", not armed)
 	model:SetAttribute("Until", workspace:GetServerTimeNow() + d.Battery)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.Parent = workspace:FindFirstChild("Soldiers")
@@ -394,6 +417,9 @@ local function launch(unit: Unit, player: Player, dir: Vector3)
 				finish(f)
 				break
 			end
+			if not armed then
+				Support.look(unit, at, d.Sees, d.Spots)
+			end
 			for _, u in Soldiers.Units do -- bots who hear it take a shot
 				if not u.Player and u.Alive and u.Team ~= unit.Team and math.random() < 0.09 and (u.Head.Position - at).Magnitude < d.Heard and Combat.clear(u.Head.Position, at) then
 					Combat.botFire(u, (at - u.Head.Position).Unit)
@@ -406,6 +432,28 @@ local function launch(unit: Unit, player: Player, dir: Vector3)
 		end
 		finish(f)
 	end)
+	return true
+end
+function Support.gadgets.Drone(unit, player, dir)
+	return launch(unit, player, dir, true)
+end
+function Support.gadgets.Scout(unit, player, dir)
+	return launch(unit, player, dir, false)
+end
+
+-- Every enemy and every enemy vehicle in sight of a spot goes on the maps of this soldier's army.
+function Support.look(by: Unit, from: Vector3, reach: number, seconds: number)
+	for _, u in Soldiers.Units do
+		if u.Alive and u.Team ~= by.Team and not Soldiers.inside(u) and (u.Head.Position - from).Magnitude < reach and Combat.clear(from, u.Head.Position) and not Combat.smoked(from, u.Head.Position) then
+			Soldiers.spot(u, by, seconds)
+		end
+	end
+	for _, v in (workspace:FindFirstChild("Vehicles") :: Instance):GetChildren() do
+		local body = (v :: Model).PrimaryPart
+		if body and v:GetAttribute("Side") ~= by.Team and (v:GetAttribute("Health") or 0) :: number > 0 and (body.Position - from).Magnitude < reach * 1.5 and Combat.clear(from, body.Position + V(0, 4, 0), v) then
+			v:SetAttribute("Seen", workspace:GetServerTimeNow() + seconds)
+		end
+	end
 end
 
 function Support.downDrone(model: Instance, by: Unit): boolean
@@ -427,7 +475,7 @@ Combat.downDrone = Support.downDrone
 
 function Combat.requests.Detonate(unit, _, at)
 	local f = flights[unit]
-	if not f or os.clock() - f.Since < 0.5 then
+	if not f or os.clock() - f.Since < 0.5 or f.Model:GetAttribute("Scout") then
 		return
 	end
 	local here = f.Body.Position
@@ -450,14 +498,11 @@ function Combat.requests.Gadget(unit, player, dir)
 	if not Rules.finite(dir) or math.abs(dir.Magnitude - 1) > 0.01 or unit.Gadget <= 0 or os.clock() < unit.BusyUntil then
 		return
 	end
-	local kind = unit.Setup.Gadget
-	if kind == "Drone" then
-		launch(unit, player, dir)
-	elseif kind == "Launcher" then
-		Support.rocket(unit, dir)
+	local use = Support.gadgets[unit.Setup.Gadget]
+	if use and use(unit, player, dir) then
+		unit.Gadget -= 1
+		unit.SafeUntil = 0
 		Net.Fx:FireClient(player, "Gadget", unit.Gadget)
-	elseif kind == "Radio" then
-		strike(unit, player, dir)
 	end
 end
 

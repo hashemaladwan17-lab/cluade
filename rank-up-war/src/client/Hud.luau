@@ -10,11 +10,13 @@ local Rules = require(ReplicatedStorage.War.Rules)
 local Chart = require(script.Parent.Chart)
 local Gun = require(script.Parent.Gun)
 local Sky = require(script.Parent.Sky)
+local Squad = require(script.Parent.Squad)
 local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
 local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
+local combat = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Combat") :: RemoteEvent
 local field = workspace:WaitForChild("Soldiers")
 local C, V2 = Ui.C, Vector2.new
 local X = Enum.TextXAlignment
@@ -169,6 +171,30 @@ local facing = Ui.text(small.Frame, "", 11, { Position = UDim2.new(0, 6, 1, -17)
 local sheetGui = Ui.new("ScreenGui", { Name = "WarMap", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = playerGui })
 local large = Chart.new(Ui.cluster(sheetGui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.52), V2(930, 620)), V2(930, 620), 0.645, false)
 local supplies = Ui.text(large.Frame, "", 15, { Position = UDim2.fromOffset(12, 8), FontFace = Ui.Head, ZIndex = 6, TextStrokeTransparency = 0.3 })
+-- The leader of a squad picks its objective on the field map; only he has the mouse there. A ring is round the one it has.
+local orders = Ui.text(large.Frame, "", 15, { Position = UDim2.new(0, 12, 1, -26), FontFace = Ui.Head, ZIndex = 6, TextStrokeTransparency = 0.3 })
+local picks: { { Button: TextButton, Ring: UIStroke } } = {}
+for i in Config.Sectors do
+	local b = Ui.new("TextButton", { Size = UDim2.fromOffset(46, 46), AnchorPoint = V2(0.5, 0.5), ZIndex = 7, Parent = large.Frame })
+	local ring = Ui.stroke(C.Good, 2)
+	Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = b }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), ring })
+	b.Activated:Connect(function()
+		if Squad.leads() then
+			combat:FireServer("Goal", i)
+			World.sound("Click")
+		end
+	end)
+	picks[i] = { Button = b, Ring = ring }
+end
+local function plan()
+	local _, goal = Squad.goal()
+	local leads = Squad.leads()
+	for i, p in picks do
+		p.Button.Position, p.Button.Modal = large.Signs[i].Sign.Frame.Position, leads
+		p.Ring.Enabled = i == goal
+	end
+	orders.Text = Config.Squads[Squad.mine()] .. ":  " .. Squad.goalText() .. (if leads then "      CLICK A SECTOR TO CHANGE IT" else "")
+end
 UserInputService.InputBegan:Connect(function(input, taken)
 	if not taken and (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) then
 		sheetGui.Enabled = Gun.Alive and not sheetGui.Enabled
@@ -182,17 +208,6 @@ local goals: { { Sign: Ui.Sign, Text: TextLabel } } = {} -- one per sector
 for i = 1, #Config.Sectors do
 	local sign = Ui.sign(field2d, Ui.letter(i), 22)
 	goals[i] = { Sign = sign, Text = Ui.text(sign.Frame, "", 12, { AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(80, 16), Position = UDim2.fromScale(0.5, 1), TextXAlignment = X.Center }) }
-end
-local order = Ui.new("Frame", { Size = UDim2.fromOffset(16, 16), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = field2d })
-local orderRing = Ui.stroke(C.Good, 2)
-Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = order }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), orderRing })
-local orderText = Ui.text(order, "", 12, { AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(160, 16), Position = UDim2.fromScale(0.5, 1.2), TextXAlignment = X.Center })
-local ordered: { At: Vector3, Until: number, Text: string }? = nil
-function Hud.mark(info: any)
-	-- an enemy moves on; a place stays
-	ordered = { At = info.At, Until = os.clock() + (if info.Enemy then 8 else Config.Mark.Lasts), Text = if info.Enemy then "ENEMY" else "GO HERE" }
-	orderRing.Color = if info.Enemy then C.Bad else C.Good
-	World.sound("Click")
 end
 local friend = Ui.text(field2d, "", 14, { Size = UDim2.fromOffset(200, 18), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), TextXAlignment = X.Center, TextColor3 = Color3.fromRGB(150, 176, 196) })
 local tick = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Rotation = 45, Visible = false, Parent = field2d })
@@ -250,7 +265,7 @@ end
 function Hud.kill(k: any)
 	n += 1
 	local w = Config.Weapons[k.Weapon]
-	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif Config.Shells[k.Weapon] then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Charge" then "Demolition charge" elseif Config.Vehicles[k.Weapon] then "Run over" elseif k.Weapon == "Bullet" then "Vehicle shot up" elseif k.Weapon == "Crash" then "Shot down" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
+	local how = (if w then w.Name elseif k.Weapon == "Drone" then "FPV drone" elseif k.Weapon == "Shell" then "Artillery" elseif Config.Shells[k.Weapon] then "Tank gun" elseif k.Weapon == "Rocket" then "Rocket" elseif k.Weapon == "Charge" then "Demolition charge" elseif k.Weapon == "Mine" then "Mine" elseif Config.Vehicles[k.Weapon] then "Run over" elseif k.Weapon == "Bullet" then "Vehicle shot up" elseif k.Weapon == "Crash" then "Shot down" else "Grenade") .. (if k.Metres > 60 then "  " .. k.Metres .. " m" else "")
 	local who = ('<font color="%s">%s</font>'):format(hex(teamColor(k.Team)), clean(k.Who))
 	local text = if k.By then ('<font color="%s">%s</font>  <font color="%s">%s</font>%s  %s'):format(hex(teamColor(k.ByTeam)), clean(k.By), hex(C.Accent), how, if k.Head then ('  <font color="%s">HEADSHOT</font>'):format(hex(C.Bad)) else "", who) else who .. " was killed in action"
 	local label = Ui.text(feed, text, 14, { RichText = true, Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = n, BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, FontFace = Ui.Head })
@@ -462,16 +477,6 @@ RunService.RenderStepped:Connect(function(dt)
 		Ui.paint(g.Sign, owner, hot)
 	end
 
-	local o = ordered
-	if o and os.clock() < o.Until then
-		local screen, on = cam:WorldToViewportPoint(o.At)
-		order.Visible = on
-		order.Position = UDim2.fromOffset(screen.X, screen.Y)
-		orderText.Text = ("%s  %d M"):format(o.Text, (o.At - eye).Magnitude * 0.28)
-	else
-		order.Visible = false
-	end
-
 	-- the ground you stand on
 	local here = if me.Character and me.Character.PrimaryPart then me.Character.PrimaryPart.Position else eye
 	local i = standing(here)
@@ -499,6 +504,7 @@ RunService.RenderStepped:Connect(function(dt)
 	Chart.update(small)
 	if sheetGui.Enabled then
 		Chart.update(large)
+		plan()
 	end
 
 	-- a diamond in your own colour over every teammate, nothing over an enemy; the name when you look at them
@@ -532,7 +538,8 @@ RunService.RenderStepped:Connect(function(dt)
 				end
 				local d = head.Position - cam.CFrame.Position
 				if d.Magnitude < 160 and d.Unit:Dot(look) > 0.998 - 0.4 / d.Magnitude ^ 1.2 then
-					nameText = m.Name
+					local is = Config.Fighters[(m:GetAttribute("Fighter") or "") :: string]
+					nameText = m.Name .. (if is then ", " .. string.lower(is.Name) else "")
 				end
 			end
 		end

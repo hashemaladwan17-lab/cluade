@@ -29,6 +29,8 @@ local Gun = {
 	Quiet = true, -- nothing fired or thrown since deploying: spawn protection still holds
 	Fighter = "Rifle",
 	Kit = "Drone", -- the gadget, into Config.Gadgets
+	Choosing = false, -- the wheel of calls is open: the mouse picks there
+	mark = nil :: ((boolean) -> ())?, -- what the mark key does, see Squad
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -441,9 +443,8 @@ function controls.Gadget(down)
 	end
 end
 function controls.Mark(down)
-	local cam = workspace.CurrentCamera
-	if down and cam and Gun.Alive then
-		combat:FireServer("Mark", cam.CFrame.LookVector.Unit)
+	if Gun.mark then
+		Gun.mark(down)
 	end
 end
 local K = Enum.KeyCode
@@ -485,7 +486,9 @@ local function bind(on: boolean)
 					if Gun.Busy and Gun.Busy.Kind == "Inspect" then
 						Gun.Busy = nil -- never in the way of anything that matters
 					end
-					controls[name](true, input)
+					if not (Gun.Choosing and (name == "Fire" or name == "Aim")) then
+						controls[name](true, input)
+					end
 				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
 					controls[name](false)
 				end
@@ -809,14 +812,15 @@ function Gun.fly(what: string?)
 	end
 end
 
-function Gun.fill()
+-- keep: all but what the T key does
+function Gun.fill(keep: boolean?)
 	local kit = Config.Fighters[Gun.Fighter]
 	for _, s in Gun.Slots do
 		local w = Rules.weapon(Config, s.Code)
 		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
 	end
-	local gadget = Config.Gadgets[Gun.Kit]
-	Gun.Frags, Gun.Bandages, Gun.Gadget = kit.Frags + (gadget.Frags or 0), kit.Bandages, gadget.Count
+	Gun.Frags, Gun.Bandages = kit.Frags + (Config.Gadgets[Gun.Kit].Frags or 0), kit.Bandages
+	Gun.Gadget = if keep then Gun.Gadget else Rules.carries(Config, Gun.Fighter, Gun.Kit)
 end
 
 local function stop()

@@ -15,6 +15,7 @@ local Profile = require(script.Parent.Profile)
 local Progress = require(script.Parent.Progress)
 local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
+local Squads = require(script.Parent.Squads)
 local Support = require(script.Parent.Support)
 local Survey = require(script.Parent.Survey)
 local Tanks = require(script.Parent.Tanks)
@@ -183,6 +184,12 @@ local function atSquad(player: Player, team: string): CFrame?
 	return if at then CFrame.lookAt(at, at + Vector3.new(if team == "Red" then 1 else -1, 0, 0)) else nil
 end
 
+-- He belongs to a fireteam of his squad as well.
+local function enrol(unit: Unit, fire: number): Unit
+	unit.Fire = fire
+	return unit
+end
+
 local function deploy(player: Player, where: unknown)
 	local team = teams[player]
 	local old = Soldiers.forPlayer(player)
@@ -190,13 +197,18 @@ local function deploy(player: Player, where: unknown)
 		return
 	end
 	local at: CFrame? = nil
-	local why = nil
+	local why, board = nil, nil :: ((Unit) -> ())?
 	if where == -2 then
 		at, why = atBase(team), "The enemy is at headquarters"
 	elseif where == -3 then
 		at = if Models.hasVehicle(team, "Plane") or Models.hasVehicle(team, "Fighter") then atField(team) else nil
 	elseif where == -1 then
 		at, why = atSquad(player, team), "Nobody in your squad is in a safe place"
+		if not at then -- or they are on their way in a vehicle that has room
+			local by
+			by, board = Tanks.seat(team, squadOf(player))
+			at = if by then CFrame.new(by + Vector3.new(0, 12, 0)) else nil
+		end
 	elseif type(where) == "number" and Config.Sectors[where] then
 		local no = closed(team, where)
 		at, why = if no then nil else atSector(team, where), Config.Sectors[where].Name .. " " .. (no or "is under attack")
@@ -216,49 +228,15 @@ local function deploy(player: Player, where: unknown)
 		end
 		local saved = Profile.get(player)
 		local fighter = if saved then saved.Primary else "Rifle"
-		Soldiers.spawn(player.Name, team, player, fighter, spot, squadOf(player), if saved then Progress.setup(saved) else nil, if saved then Progress.look(saved, team, fighter) else nil)
+		local unit = enrol(Soldiers.spawn(player.Name, team, player, fighter, spot, squadOf(player), if saved then Progress.setup(saved) else nil, if saved then Progress.look(saved, team, fighter) else nil), (player:GetAttribute("Fire") or 1) :: number)
 		Progress.funnel(player, 3, "Deployed")
-	end
-end
-
--- For the whole squad: a place to go, or an enemy that was seen.
-local markedAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
-local function mark(player: Player, unit: Unit, dir: unknown)
-	if not Rules.finite(dir) or math.abs((dir :: Vector3).Magnitude - 1) > 0.01 or os.clock() < (markedAt[player] or 0) then
-		return
-	end
-	markedAt[player] = os.clock() + Config.Mark.Every
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = { unit.Model, unit.Riding :: any }
-	local from = unit.Head.Position + Vector3.new(0, if Soldiers.inside(unit) then 4 else 0, 0) -- through the sights on the roof
-	local hit = workspace:Raycast(from, (dir :: Vector3) * Config.Mark.Range, params)
-	if not hit then
-		return
-	end
-	Tanks.order(unit, hit.Position)
-	local seen = Soldiers.of(hit.Instance)
-	local enemy = seen ~= nil and seen.Alive and seen.Team ~= unit.Team
-	Bots.orders[unit.Team .. unit.Squad] = { At = hit.Position, Until = os.clock() + Config.Mark.Lasts }
-	for p, team in teams do
-		if team == unit.Team and squadOf(p) == unit.Squad then
-			Net.Fx:FireClient(p, "Mark", { At = hit.Position, By = unit.Name, Enemy = enemy })
+		if board and at then
+			unit.Root.Anchored = true -- in the air over the vehicle, until his own machine is ready for him to sit down
+			task.wait(1)
+			unit.Root.Anchored = false
+			board(unit)
 		end
 	end
-end
-
-local function joinSquad(player: Player, squad: unknown)
-	if type(squad) ~= "number" or not Config.Squads[squad] then
-		return
-	end
-	local n = 0
-	for p, team in teams do
-		n += if p ~= player and team == teams[player] and squadOf(p) == squad then 1 else 0
-	end
-	if n >= Config.Match.TeamSize // #Config.Squads then
-		Net.Fx:FireClient(player, "Toast", { Text = Config.Squads[squad] .. " is full" })
-		return
-	end
-	player:SetAttribute("Squad", squad)
 end
 
 local function stat(player: Player, name: string)
@@ -296,12 +274,12 @@ local function back(unit: Unit, at: CFrame): Unit?
 		end
 		p.ReplicationFocus = nil
 		readyAt[p] = 0
-		return Soldiers.spawn(p.Name, unit.Team, p, unit.Fighter, at, unit.Squad, unit.Setup, unit.Look)
+		return enrol(Soldiers.spawn(p.Name, unit.Team, p, unit.Fighter, at, unit.Squad, unit.Setup, unit.Look), unit.Fire)
 	end
 	local seats = botSeats[unit.Team]
 	for i, seat in seats do
 		if seat == unit or type(seat) == "number" then
-			local fresh = Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup, unit.Look, unit)
+			local fresh = enrol(Soldiers.spawn(unit.Name, unit.Team, nil, unit.Fighter, at, unit.Squad, unit.Setup, unit.Look, unit), unit.Fire)
 			seats[i], lastLife[unit.Team][i] = fresh, fresh
 			task.spawn(Bots.run, fresh)
 			return fresh
@@ -323,11 +301,11 @@ local function humans(team: string): number
 end
 
 -- Humans who are on the field or about to return. Someone sitting in the menu leaves a place for a bot.
-local function fighting(team: string): number
+local function fighting(team: string, squad: number): number
 	local n = 0
 	for player, t in teams do
 		local unit = Soldiers.forPlayer(player)
-		if t == team and ((unit and unit.Alive) or os.clock() < (readyAt[player] or 0) + 12) then
+		if t == team and squadOf(player) == squad and ((unit and unit.Alive) or os.clock() < (readyAt[player] or 0) + 12) then
 			n += 1
 		end
 	end
@@ -339,22 +317,26 @@ local function fillBots()
 	local now = os.clock()
 	turn = 1 - turn -- one body per tick, the armies taking turns: no hitch, and no head start
 	for _, team in { if turn == 0 then "Red" else "Blue" } do
-		local seats = botSeats[team]
-		local want = math.max(0, Config.Match.TeamSize - fighting(team))
+		local seats, count = botSeats[team], {}
+		for squad in Config.Squads do
+			count[squad] = fighting(team, squad)
+		end
 		for i = 1, Config.Match.TeamSize do
+			local squad, place = (i - 1) % #Config.Squads + 1, (i - 1) // #Config.Squads + 1 -- players have the first places
 			local seat = seats[i]
 			if type(seat) == "table" and not seat.Alive then
 				seat = now + Rules.respawn(Config.Match.RespawnTime, Config.War.Stretch, Rules.held(Campaign.Owner, team)) + math.random() * 5
 				seats[i] = seat
 			end
-			if i > want then
+			if place <= count[squad] then
 				if type(seat) == "table" then
 					Soldiers.remove(seat) -- a human took the place
 				end
 				seats[i] = nil
 			elseif seat == nil or (type(seat) == "number" and now >= seat) then
 				local last = lastLife[team][i] -- the same fighter every life, so that the body can be used again
-				local unit = Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, if last then last.Fighter else Bots.weapon(), spawnPoint(team), (i - 1) % #Config.Squads + 1, nil, nil, last)
+				local list = Config.Places[squad]
+				local unit = enrol(Soldiers.spawn(Bots.name(i * 2 - (if team == "Red" then 1 else 0)), team, nil, list[(place - 1) % #list + 1], spawnPoint(team), squad, nil, nil, last), (place - 1) // 2 + 1)
 				seats[i], lastLife[team][i] = unit, unit
 				task.spawn(Bots.run, unit)
 				return
@@ -507,6 +489,7 @@ local function war()
 		if second >= 1 then
 			supply(second)
 			Posts.step()
+			Squads.step()
 			service()
 			second = 0
 		end
@@ -545,6 +528,7 @@ local function enlist(player: Player, team: string)
 	switchAt[player] = os.clock() + Config.War.Switch
 	readyAt[player] = 0
 	player:SetAttribute("Side", team)
+	Squads.enlist(player, team)
 	counted()
 end
 
@@ -573,14 +557,16 @@ local function choose(player: Player, team: unknown)
 	Progress.funnel(player, 2, "Enlisted")
 end
 
-Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: unknown)
+Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: unknown, dir: unknown)
 	local unit = Soldiers.forPlayer(player)
 	if name == "Squad" then
-		joinSquad(player, where)
+		Squads.join(player, where)
+	elseif name == "Goal" then
+		Squads.aim(player, where)
 	elseif name == "Enlist" then
 		choose(player, where)
-	elseif name == "Mark" and unit and unit.Alive and Combat.Live then
-		mark(player, unit, where)
+	elseif name == "Call" and unit and unit.Alive and Combat.Live then
+		Squads.call(player, unit, where, dir)
 	end
 	if name == "Deploy" then
 		deploy(player, where)
@@ -620,6 +606,7 @@ function Match.leave(player: Player)
 		Soldiers.remove(unit)
 	end
 	teams[player], readyAt[player], switchAt[player] = nil, nil, nil
+	Squads.enlist(player, nil)
 	counted()
 end
 
@@ -639,8 +626,9 @@ function Match.run()
 		photo = taken
 		Net.Fx:FireAllClients("Photo", taken)
 	end)
-	task.spawn(function() -- your own army on your maps; never the enemy
+	task.spawn(function() -- your own army on your maps, and of the enemy only those somebody has in sight
 		while task.wait(0.4) do
+			Squads.report()
 			for _, team in { "Red", "Blue" } do
 				local at: { number } = {}
 				for _, u in Soldiers.Units do
@@ -648,6 +636,10 @@ function Match.run()
 						table.insert(at, u.Root.Position.X)
 						table.insert(at, u.Root.Position.Z)
 						table.insert(at, u.Squad)
+					elseif u.Alive and u.Seen and u.Seen.Until > os.clock() and u.Seen.By.Team == team then
+						table.insert(at, u.Root.Position.X)
+						table.insert(at, u.Root.Position.Z)
+						table.insert(at, 0)
 					end
 				end
 				local packed = buffer.create(#at * 2)

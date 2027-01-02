@@ -18,7 +18,7 @@ local codes: { string } = {}
 for _, group in { Config.PrimaryOrder, Config.SideOrder } do
 	for _, fighter in group do
 		for _, id in if Config.Fighters[fighter] then Config.Fighters[fighter].Guns else { fighter } do
-			if Guns.plain(id) then
+			if Guns.plain(id) and not table.find(codes, id) then
 				table.insert(codes, id)
 				for _, slot in Config.SlotOrder do
 					for i, part in Config.Fit[id][slot] or {} do

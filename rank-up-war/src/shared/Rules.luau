@@ -88,9 +88,68 @@ function Rules.setup(config: any, fighter: string, saved: any, level: number, ex
 		Gun = gun,
 		Side = if may(config.SideOrder, s.Side) then s.Side else "Pistol",
 		Builds = builds,
-		Gadget = if type(s.Gadget) == "string" and config.Gadgets[s.Gadget] then s.Gadget else f.Gadget,
+		Gadget = if type(s.Gadget) == "string" and table.find(f.Gadgets, s.Gadget) then s.Gadget else f.Gadgets[1],
 		Vest = if type(s.Vest) == "string" and config.Vests[s.Vest] then s.Vest else "Standard",
 	}
+end
+
+-- How many of a gadget this fighter carries.
+function Rules.carries(config: any, fighter: string, gadget: string): number
+	local more = config.Fighters[fighter].More
+	return config.Gadgets[gadget].Count + (more and more[gadget] or 0)
+end
+-- How long work takes him that takes others `time`.
+function Rules.work(config: any, fighter: string, what: string, time: number): number
+	local quick = config.Fighters[fighter].Quick
+	return time * (quick and quick[what] or 1)
+end
+
+-- Which squad somebody new goes to: where most players are already and there still is room; the first when all are full.
+function Rules.squadFor(players: { number }, size: number): number
+	local best, most = 1, -1
+	for i, n in players do
+		if n < size and n > most then
+			best, most = i, n
+		end
+	end
+	return best
+end
+
+-- What a squad can do about a sector, if anything: "Take" or "Hold" the one being fought over, "Mend" its army's wrecked
+-- command post, "Blow" up the enemy's.
+function Rules.objective(owner: { string }, active: number, up: { boolean }, team: string, sector: number): string?
+	if sector == active then
+		return if owner[sector] == team then "Hold" else "Take"
+	elseif owner[sector] == team then
+		return if up[sector] then nil else "Mend"
+	end
+	return if owner[sector] and owner[sector] ~= "" and up[sector] then "Blow" else nil
+end
+
+-- What headquarters has for a squad whose leader set nothing. Squad 1 attacks, 2 sees to command posts first, 3 goes
+-- behind the enemy's front. Also nearest to the front first.
+function Rules.mission(owner: { string }, active: number, up: { boolean }, team: string, squad: number): (string, number)
+	local want = ({ "", "Mend", "Blow" })[squad]
+	local best, bestAt = active, math.huge
+	for i in owner do
+		if Rules.objective(owner, active, up, team, i) == want and math.abs(i - active) < bestAt then
+			best, bestAt = i, math.abs(i - active)
+		end
+	end
+	return Rules.objective(owner, active, up, team, best) :: string, best
+end
+
+-- Has it been done (true), is it lost or no longer there to do (false), or is it still on (nil)?
+function Rules.done(owner: { string }, active: number, up: { boolean }, team: string, kind: string, sector: number): boolean?
+	local mine = owner[sector] == team
+	if kind == "Take" then
+		return if mine then true elseif sector ~= active then false else nil
+	elseif kind == "Hold" then
+		return if not mine then false elseif sector ~= active then true else nil
+	elseif kind == "Mend" then
+		return if not mine then false elseif up[sector] then true else nil
+	end
+	return if mine or owner[sector] == "" then false elseif not up[sector] then true else nil
 end
 
 -- What of a saved look this fighter can wear, by place. The rest stays as issued.

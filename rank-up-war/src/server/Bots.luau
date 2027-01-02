@@ -11,25 +11,19 @@ local Combat = require(script.Parent.Combat)
 local Posts = require(script.Parent.Posts)
 local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
+local Squads = require(script.Parent.Squads)
 local Support = require(script.Parent.Support)
 local Tanks = require(script.Parent.Tanks)
 
 type Unit = Soldiers.Unit
 
 -- every sector being fought over: who holds it, and whether his enemies are on it
-local Bots = {
-	goals = {} :: { { At: Vector3, Owner: string, Hot: boolean } },
-	orders = {} :: { [string]: { At: Vector3, Until: number } }, -- what a player marked, by team and squad
-}
+local Bots = { goals = {} :: { { At: Vector3, Owner: string, Hot: boolean } } }
 
 local NAMES = { "Kovac", "Hale", "Orlov", "Mercer", "Dragan", "Pike", "Sorin", "Walsh", "Petrov", "Reyes", "Novak", "Briggs", "Stoica", "Tanner", "Milan", "Grant", "Vasil", "Cole", "Anton", "Decker", "Ilya", "Marsh", "Lazar", "Quinn" }
-local KIT = { "Rifle", "Rifle", "Rifle", "Smg", "Lmg", "Dmr", "Shotgun", "Sniper" }
 
 function Bots.name(n: number): string
 	return "[BOT] " .. NAMES[(n - 1) % #NAMES + 1]
-end
-function Bots.weapon(): string
-	return KIT[math.random(#KIT)]
 end
 
 local SIGHT = 380
@@ -64,18 +58,13 @@ local function seeEnemy(unit: Unit): Unit?
 	return best
 end
 
-local function order(unit: Unit): Vector3?
-	local o = Bots.orders[unit.Team .. unit.Squad]
-	return if o and os.clock() < o.Until then o.At else nil
-end
-
 -- Somewhere to fight from, near the sector, on open ground or a floor.
 local function pickSpot(unit: Unit): Vector3?
-	local told = order(unit)
+	local told = Squads.order(unit)
 	if told then
-		local a, r = math.random() * math.pi * 2, 4 + math.random() * 16
-		local hit = Combat.land(told + Vector3.new(math.cos(a) * r, 40, math.sin(a) * r), 120)
-		return if hit and hit.Normal.Y > 0.7 then hit.Position else told
+		local a, r = math.random() * math.pi * 2, 4 + math.random() * (if told.Hold then 8 elseif told.Who then 12 else 16)
+		local hit = Combat.land(told.At + Vector3.new(math.cos(a) * r, 40, math.sin(a) * r), 120)
+		return if hit and hit.Normal.Y > 0.7 then hit.Position else told.At
 	end
 	local best, bestAt: number = nil, math.huge
 	for _, g in Bots.goals do -- the nearest work: a point to take or save, now and then one to guard
@@ -113,7 +102,7 @@ function Bots.run(unit: Unit)
 	local at, goal, holdUntil, stuckFor, lastPos = 1, nil :: Vector3?, 0, 0, unit.Root.Position
 	local moved = false -- the front has moved on: keep walking until there is a new route
 	local target: Unit?, noticed = nil, 0
-	local saving: Unit?, kneeling = nil, 0 -- a fallen player this bot is going to pick up
+	local errand: Squads.Errand?, kneeling, asked = nil, 0, 0 -- somebody it is going to help, since when it has been at it, and when it last looked for one
 	local post: number?, place, done = nil, CFrame.identity, 0 -- a command post it is going to blow up or repair, and when the work is done
 	local rocketAt = os.clock() + 5
 	local skill = 0.7 + math.random() * 0.7 -- aim error multiplier
@@ -130,36 +119,45 @@ function Bots.run(unit: Unit)
 	task.spawn(function()
 		while unit.Alive do
 			local pos = unit.Root.Position
-			local mate = if target then nil else Support.fallen(unit)
-			if mate ~= saving then
-				saving, kneeling, goal, holdUntil = mate, 0, nil, 0
+			if target and errand then
+				errand, kneeling, goal, holdUntil = nil, 0, nil, 0
+			elseif not target and os.clock() > asked then
+				asked = os.clock() + 0.3 + math.random() * 0.2
+				local new, old = Squads.errand(unit), errand
+				local same = if new and old then new.For == old.For and (new.At - old.At).Magnitude < 12 else new == old
+				if not same then
+					kneeling, goal, holdUntil = 0, nil, 0
+				end
+				errand = new
 			end
-			local body = mate and mate.Model:FindFirstChild("UpperTorso") :: BasePart?
-			if mate and body and (body.Position - pos).Magnitude < Config.Revive.Reach - 2 then
+			local job = errand
+			if job and (job.At - pos).Magnitude < job.Reach then
 				unit.Humanoid:Move(Vector3.zero)
 				Soldiers.pose(unit, "Crouch", 0)
+				face(job.At - pos)
 				if kneeling == 0 then
 					kneeling = os.clock()
-				elseif os.clock() - kneeling > Config.Revive.Time then
-					Support.revive(mate, unit)
+				elseif os.clock() - kneeling > job.Time then
+					kneeling, errand, asked = 0, nil, 0
+					job.Do()
 				end
 				task.wait(0.12)
 				continue
 			end
-			local job = post
-			if job and done > 0 and os.clock() > done then
+			local site = post
+			if site and done > 0 and os.clock() > done then
 				if Combat.pressed(unit) < 0.6 then -- others cover him; only close fire keeps him from it
-					task.spawn(Posts.use, job, unit)
+					task.spawn(Posts.use, site, unit)
 				end
 				post, done, holdUntil = nil, 0, 0
 			end
 			if (moved or not goal) and os.clock() > math.max(holdUntil, nextRoute) then
 				nextRoute, moved = os.clock() + 0.1, false
 				post, done = nil, 0
-				if not body and not order(unit) then
-					post, place = Posts.job(unit)
+				if not job and not Squads.order(unit) then
+					post, place = Posts.job(unit, Squads.post(unit))
 				end
-				local spot = if body then body.Position elseif post then place.Position else pickSpot(unit)
+				local spot = if job then job.At elseif post then place.Position else pickSpot(unit)
 				if spot then
 					local ok = pcall(path.ComputeAsync, path, pos, spot)
 					if ok and path.Status == Enum.PathStatus.Success then
@@ -179,10 +177,11 @@ function Bots.run(unit: Unit)
 				if to.Magnitude < 3.2 then
 					at += 1
 					if not points[at] then
-						goal, holdUntil = nil, os.clock() + 3 + math.random() * 8
+						local told = Squads.order(unit)
+						goal, holdUntil = nil, os.clock() + (if job then 0 elseif told and told.Who then 1.5 elseif told and told.Hold then 12 else 3) + math.random() * (if told and told.Who or job then 1 else 8)
 						unit.Humanoid:Move(Vector3.zero)
 						rest = if math.random() < 0.6 then "Crouch" else "Stand"
-						local work = if job then Posts.work(job, unit) else nil
+						local work = if site then Posts.work(site, unit) else nil
 						if work then
 							done = os.clock() + work
 							holdUntil, rest = done, "Crouch"
@@ -210,9 +209,9 @@ function Bots.run(unit: Unit)
 				end
 			end
 			local going = goal
-			if going and not saving and not post then
-				local told = order(unit)
-				local far = if told then (going - told).Magnitude else math.huge
+			if going and not job and not post then
+				local told = Squads.order(unit)
+				local far = if told then (going - told.At).Magnitude * (if told.Who then 2.5 else 1) else math.huge -- one he follows he stays closer to
 				for _, g in if told then {} else Bots.goals do
 					far = math.min(far, (going - g.At).Magnitude)
 				end
@@ -242,7 +241,6 @@ function Bots.run(unit: Unit)
 				local d = armour.Position - unit.Head.Position
 				local lead = armour.AssemblyLinearVelocity * (d.Magnitude / Config.Rocket.Velocity) + Vector3.new(0, 0.5 * Config.Rocket.Drop * (d.Magnitude / Config.Rocket.Velocity) ^ 2, 0)
 				local miss = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * d.Magnitude * 0.05
-				unit.Gadget = 1
 				Support.rocket(unit, (d + lead + miss).Unit)
 			end
 		end

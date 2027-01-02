@@ -135,8 +135,30 @@ Config.Press = { Near = 9, Add = 0.1, Fade = 0.3, Blast = 0.6 }
 Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 }
 -- Anyone can get a fallen teammate back on their feet; a medic does it in half the time.
 Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 18 } -- Bodies: seconds a bot's body stays
+-- Each squad gets a different job from headquarters while its leader sets none. Places: the fighters of the bots in it;
+-- players take the first places, so what the last ones bring stays. Two fireteams: places 1 and 2, 3 and 4.
 Config.Squads = { "ALPHA", "BRAVO", "CHARLIE" }
-Config.Mark = { Range = 900, Lasts = 45, Every = 1.5 } -- a marked spot is an order to the bots of your squad
+Config.SquadText = { "Attacks: takes and holds the sector being fought over", "Line: repairs your command posts, then holds the front", "Raiders: blows up command posts behind the enemy's front" }
+Config.Places = { { "Rifle", "Smg", "Lmg", "Compact" }, { "Rifle", "Smg", "Shotgun", "Dmr" }, { "Rifle", "Compact", "Shotgun", "Sniper" } }
+Config.Mark = { Range = 900, Lasts = 45, Every = 1 } -- Every: seconds between two calls of one player
+-- What you can tell your squad: a tap on the mark key for the first two, held down for all of them. Order: bots do it
+-- when it comes from the squad's leader; Fire: only that fireteam. Needs: who can help with it, and everybody in your army
+-- near you hears that one. Tag: what stands over the spot, Lasts: for how long.
+Config.Calls = {
+	Go = { Name = "GO THERE", Tag = "GO HERE", Text = "Move to my mark", Order = true, Aims = true, Lasts = 45 },
+	Enemy = { Name = "ENEMY", Tag = "ENEMY", Text = "Enemy in sight", Aims = true, Lasts = 8 },
+	Go1 = { Name = "FIRETEAM 1, THERE", Tag = "FIRETEAM 1", Text = "Fireteam 1, move to my mark", Order = true, Aims = true, Fire = 1, Lasts = 45 },
+	Go2 = { Name = "FIRETEAM 2, THERE", Tag = "FIRETEAM 2", Text = "Fireteam 2, move to my mark", Order = true, Aims = true, Fire = 2, Lasts = 45 },
+	Hold = { Name = "HOLD THERE", Tag = "HOLD HERE", Text = "Dig in at my mark and hold", Order = true, Aims = true, Lasts = 120 },
+	Follow = { Name = "FOLLOW ME", Tag = "FOLLOW", Text = "On me, follow", Order = true, Lasts = 120 },
+	Medic = { Name = "I NEED A MEDIC", Tag = "MEDIC", Text = "I need a medic", Needs = "Smg", Lasts = 25 },
+	Ammo = { Name = "I NEED AMMUNITION", Tag = "AMMO", Text = "I need ammunition", Needs = "Lmg", Lasts = 25 },
+	Repair = { Name = "I NEED REPAIRS", Tag = "REPAIR", Text = "I need an engineer", Needs = "Shotgun", Lasts = 25 },
+	Yes = { Name = "UNDERSTOOD", Tag = "", Text = "Understood", Lasts = 0 },
+} :: { [string]: { Name: string, Tag: string, Text: string, Order: boolean?, Aims: boolean?, Fire: number?, Needs: string?, Lasts: number } }
+Config.CallOrder = { Leader = { "Go", "Go2", "Hold", "Ammo", "Repair", "Medic", "Follow", "Go1" }, Others = { "Go", "Enemy", "Hold", "Ammo", "Repair", "Medic", "Follow", "Yes" } } -- round the wheel, from the top
+Config.Help = { Near = 220, Hears = 200, Damaged = 80 } -- studs: how far a bot comes when asked, who in your army hears you, and how near a broken vehicle an engineer sees to it by himself
+Config.Objective = { Near = 250, Since = 20 } -- who gets paid for a squad's objective: those within so many studs, when it was set at least so many seconds before
 Config.Supply = { Time = 1.2, Reach = 11, Every = 25 }
 Config.Drone = { Speed = 62, Battery = 40, Range = 850, Radius = 24, Damage = 190, Heard = 130, BotHit = 0.07 }
 Config.Artillery = { Range = 1300, Near = 70, Delay = 5, Shells = 6, Scatter = 34, Radius = 34, Damage = 170, Every = 75 }
@@ -210,7 +232,7 @@ Config.Tank = {
 	Health = 1000, Speed = 30, Accel = 12, Turn = 0.65,
 	Ride = 3, Body = Vector3.new(11.4, 4.4, 23), Slit = Vector3.new(-3.4, 1, -11.3), Bullet = 0, -- under the barrel and well beside it
 	First = 20, Respawn = 100, BotAfter = 40, BotStop = 95, BotSight = 420,
-	Hurt = { Rocket = 400, AP = 420, HE = 180, Drone = 450, Shell = 500, Frag = 40, Auto = 5, Bomb = 700, Cannon = 4 },
+	Hurt = { Mine = 500, Rocket = 400, AP = 420, HE = 180, Drone = 450, Shell = 500, Frag = 40, Auto = 5, Bomb = 700, Cannon = 4 },
 	Parts = { TrackL = 140, TrackR = 140, Engine = 300, Turret = 450, Gun = 450 },
 	Shells = { AP = 14, HE = 18 }, Reload = 5, Smoke = 2,
 } :: Vehicle
@@ -222,7 +244,7 @@ Config.Truck = {
 	Health = 450, Speed = 46, Accel = 16, Turn = 0.95,
 	Ride = 2.4, Body = Vector3.new(7, 3.2, 17), Bullet = 0.35,
 	First = 12, Respawn = 60, BotAfter = 30, BotStop = 75, BotSight = 380,
-	Hurt = { Rocket = 450, AP = 450, HE = 450, Drone = 450, Shell = 450, Frag = 160, Auto = 110, Bomb = 450, Cannon = 60 },
+	Hurt = { Mine = 450, Rocket = 450, AP = 450, HE = 450, Drone = 450, Shell = 450, Frag = 160, Auto = 110, Bomb = 450, Cannon = 60 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- Takes a squad up to the fighting behind armour that stops rifles, not heavy guns, and gives fire when they are out.
@@ -235,7 +257,7 @@ Config.Carrier = {
 	Ride = 2.8, Body = Vector3.new(9.6, 4.6, 25), Slit = Vector3.new(-1.8, 2.6, -8), Bullet = 0,
 	Hold = { At = Vector3.new(0, 2.3, 4.5), Size = Vector3.new(7, 5, 9) },
 	First = 60, Respawn = 90, BotAfter = 60, BotStop = 85, BotSight = 400,
-	Hurt = { Rocket = 600, AP = 600, HE = 350, Drone = 600, Shell = 600, Frag = 60, Auto = 40, Heavy = 7, Bomb = 600, Cannon = 24 },
+	Hurt = { Mine = 450, Rocket = 600, AP = 600, HE = 350, Drone = 600, Shell = 600, Frag = 60, Auto = 40, Heavy = 7, Bomb = 600, Cannon = 24 },
 	Parts = { Engine = 220, Turret = 220 }, Shells = {}, Reload = 0, Smoke = 1,
 } :: Vehicle
 -- Its cannon eats trucks and carriers and scratches tanks; a tank or two rockets are the end of it.
@@ -248,7 +270,7 @@ Config.Ifv = {
 	Ride = 2.7, Body = Vector3.new(10.4, 4.2, 22), Slit = Vector3.new(-1.8, 2, -7), Bullet = 0,
 	Hold = { At = Vector3.new(0, 2.1, 6), Size = Vector3.new(6.6, 4.8, 6.6) },
 	First = 150, Respawn = 120, BotAfter = 60, BotStop = 90, BotSight = 420,
-	Hurt = { Rocket = 500, AP = 650, HE = 300, Drone = 600, Shell = 600, Frag = 50, Auto = 26, Heavy = 2, Bomb = 650, Cannon = 12 },
+	Hurt = { Mine = 560, Rocket = 500, AP = 650, HE = 300, Drone = 600, Shell = 600, Frag = 50, Auto = 26, Heavy = 2, Bomb = 650, Cannon = 12 },
 	Parts = { TrackL = 120, TrackR = 120, Engine = 250, Turret = 300, Gun = 300 }, Shells = {}, Reload = 0, Smoke = 2,
 } :: Vehicle
 -- An unarmed lorry with benches. Get in the back and a bot takes you to the front.
@@ -260,7 +282,7 @@ Config.Lorry = {
 	Ride = 2.8, Body = Vector3.new(8.4, 3.4, 25), Bullet = 0.3,
 	Hold = { At = Vector3.new(0, 4.4, 5), Size = Vector3.new(7.6, 5, 13) },
 	First = 8, Respawn = 45, BotAfter = math.huge, BotStop = 130, BotSight = 0,
-	Hurt = { Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90, Bomb = 400, Cannon = 50 },
+	Hurt = { Mine = 400, Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90, Bomb = 400, Cannon = 50 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- Takes eight men over the front, and two guns in its doors cover them. Rifles wear it down, heavy guns make short work of it.
@@ -277,7 +299,7 @@ Config.Heli = {
 	Ride = 4.6, Body = Vector3.new(8.6, 8, 46), Bullet = 0.2,
 	Hold = { At = Vector3.new(0, 2.4, 1), Size = Vector3.new(7.4, 5.4, 12), Sides = true },
 	First = 45, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 420,
-	Hurt = { Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9, Bomb = 550, Cannon = 50, Flak = 60 },
+	Hurt = { Mine = 550, Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9, Bomb = 550, Cannon = 50, Flak = 60 },
 	Parts = { Engine = 200, Tail = 130 }, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- Brings ten men over the front from the airfield and is gone again. Nothing protects it but its height.
@@ -291,7 +313,7 @@ Config.Plane = {
 	Ride = 5.6, Body = Vector3.new(12, 11, 88), Bullet = 0.15,
 	Hold = { At = Vector3.new(0, 4.6, 2), Size = Vector3.new(9, 8, 34) },
 	First = 20, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 0,
-	Hurt = { Rocket = 700, AP = 900, HE = 900, Drone = 700, Shell = 900, Bomb = 900, Frag = 130, Auto = 70, Flak = 60, Heavy = 15, Coax = 8, Cannon = 45 },
+	Hurt = { Mine = 700, Rocket = 700, AP = 900, HE = 900, Drone = 700, Shell = 900, Bomb = 900, Frag = 130, Auto = 70, Flak = 60, Heavy = 15, Coax = 8, Cannon = 45 },
 	Parts = { Engine = 320 }, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- One man, a gun that points where the plane does, and two bombs. Then it has to go home for more.
@@ -304,7 +326,7 @@ Config.Fighter = {
 	Health = 480, Speed = 310, Accel = 46, Turn = 1,
 	Ride = 4, Body = Vector3.new(7, 7, 48), Bullet = 0.2,
 	First = 90, Respawn = 180, BotAfter = 120, BotStop = 0, BotSight = 900,
-	Hurt = { Rocket = 480, AP = 480, HE = 480, Drone = 480, Shell = 480, Bomb = 480, Frag = 130, Auto = 75, Flak = 55, Heavy = 17, Coax = 9, Cannon = 50 },
+	Hurt = { Mine = 480, Rocket = 480, AP = 480, HE = 480, Drone = 480, Shell = 480, Bomb = 480, Frag = 130, Auto = 75, Flak = 55, Heavy = 17, Coax = 9, Cannon = 50 },
 	Parts = { Engine = 200 }, Shells = { Bomb = 2 }, Reload = 0.4, Smoke = 0,
 } :: Vehicle
 -- Two barrels against what flies. Its bot shoots at nothing else, and nobody gets it down to where men are.
@@ -333,8 +355,9 @@ Config.Vehicles = { Plane = Config.Plane, Fighter = Config.Fighter, Flak = Confi
 Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engine", Turret = "Turret drive", Gun = "Main gun", Tail = "Tail rotor" } :: { [string]: string }
 -- Inside: seconds for the crew to get a part going again, to that much of its strength, standing still.
 -- Outside: seconds for a soldier beside it, and how much of its health that brings back.
+-- Engineer: how much more of it he brings back.
 -- Supply: how near a depot or a working command post it is loaded again, a round every so many seconds.
-Config.Repair = { Inside = 10, Patch = 0.6, Outside = 5, Health = 0.2, Supply = 45, Every = 2 }
+Config.Repair = { Engineer = 2, Inside = 10, Patch = 0.6, Outside = 5, Health = 0.2, Supply = 45, Every = 2 }
 Config.Lookout = 2.3 -- how far over the rim of his hatch a commander looks from: over the gun and the searchlight beside it
 Config.Screen = { Spread = 30, Radius = 17, Lasts = 14 } -- a tank's smoke: how far off the clouds stand, how big, how long
 Config.Shells = {
@@ -343,13 +366,26 @@ Config.Shells = {
 	Bomb = { Name = "Bomb", Velocity = 0, Drop = 60, Range = 4000, Radius = 30, Damage = 260, Size = 2.2 }, -- as fast as the plane was
 } :: { [string]: { Name: string, Velocity: number, Drop: number, Range: number, Radius: number, Damage: number, Size: number } }
 Config.Rocket = { Velocity = 420, Drop = 14, Range = 1100, Radius = 15, Damage = 150, Size = 1 }
+-- What the T key does. Count: how many a soldier carries, see also More in Config.Fighters.
 Config.Gadgets = {
-	Launcher = { Name = "Rocket", Count = 2 },
-	Drone = { Name = "FPV drone", Count = 1 },
-	Radio = { Name = "Artillery call", Count = 2 },
-	Frags = { Name = "Extra grenades", Count = 0, Frags = 2 },
-} :: { [string]: { Name: string, Count: number, Frags: number? } }
-Config.GadgetOrder = { "Drone", "Launcher", "Radio", "Frags" }
+	Launcher = { Name = "Rocket launcher", Count = 1, Text = "For tanks, carriers and low helicopters" },
+	Drone = { Name = "FPV drone", Count = 1, Text = "Fly it into a target" },
+	Scout = { Name = "Recon drone", Count = 1, Text = "Shows what it sees on your army's maps" },
+	Radio = { Name = "Artillery call", Count = 2, Text = "Shells where you look" },
+	Frags = { Name = "More grenades", Count = 0, Frags = 2, Text = "Two more hand grenades" },
+	Smoke = { Name = "Smoke grenade", Count = 2, Text = "Hides you from eyes and bots" },
+	Mines = { Name = "Anti-tank mine", Count = 3, Text = "Waits for an enemy vehicle" },
+	Ammo = { Name = "Ammunition box", Count = 2, Text = "Teammates load up at it" },
+} :: { [string]: { Name: string, Count: number, Frags: number?, Text: string } }
+-- A mine: Reach, how far off it can be laid; Arm, seconds until it is live; Most, how many of one soldier's may lie
+-- at once. It only goes off under vehicles. Disarm: seconds for an enemy on foot.
+Config.Mine = { Reach = 9, Arm = 2, Most = 6, Lasts = 900, Radius = 9, Damage = 110, Disarm = 3 }
+-- Uses: how many soldiers can load up at a box before it is empty.
+Config.Box = { Uses = 8, Lasts = 240, Most = 2 }
+Config.SmokeFrag = { Fuse = 1.6, Radius = 15, Lasts = 20 }
+-- Like the FPV drone, without the charge. Sees: how far it makes out a soldier. Spots: how long he stays on the maps.
+Config.Scout = { Speed = 52, Battery = 80, Range = 1100, Sees = 170, Spots = 5, Heard = 90, BotHit = 0.04 }
+Config.Spots = 5 -- seconds an enemy stays on the army's maps when somebody marks him
 Config.Vests = { -- Torso: how much of a body hit gets through. Speed: on foot. Gear: what the others see, as in Config.Wear
 	Light = { Name = "Light rig", Torso = 1.15, Speed = 1.06, Gear = "Rig" },
 	Standard = { Name = "Plate carrier", Torso = 1, Speed = 1 },
@@ -416,25 +452,25 @@ local function weapon(w: any): Weapon
 	return w
 end
 Config.Weapons = {
-	Rifle = weapon({ Name = "R4 Carbine", Class = "Rifleman", Level = 1, Damage = 36, MinDamage = 24, Range = 260, MaxRange = 1100, Velocity = 2700, Rpm = 720, Auto = true, Mag = 30, Spare = 5, Reload = 2.6, Pellets = 1, Spread = 3.4, AimSpread = 0.06, Kick = 0.85, Drift = 0.3, AimFov = 48, AimTime = 0.24, Weight = 1, Length = 3.1, Sound = "Rifle", Pitch = 1 }),
-	Smg = weapon({ Name = "V9 Submachine Gun", Class = "Medic", Level = 1, Damage = 27, MinDamage = 14, Range = 110, MaxRange = 500, Velocity = 1300, Rpm = 850, Auto = true, Mag = 30, Spare = 5, Reload = 2.2, Pellets = 1, Spread = 2.6, AimSpread = 0.2, Kick = 0.55, Drift = 0.28, AimFov = 54, AimTime = 0.18, Weight = 1.05, Length = 2.3, Sound = "Smg", Pitch = 1 }),
-	Shotgun = weapon({ Name = "S12 Pump", Class = "Breacher", Level = 2, Damage = 17, MinDamage = 4, Range = 40, MaxRange = 190, Velocity = 1350, Rpm = 65, Auto = false, Mag = 7, Spare = 4, Reload = 3.6, Pellets = 9, Spread = 4, AimSpread = 2.6, Kick = 4, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 1, Length = 3.4, Sound = "Shotgun", Pitch = 1, Works = "PUMP" }),
-	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 4, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 22, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
-	Lmg = weapon({ Name = "MG-240", Class = "Machine Gunner", Level = 6, Damage = 40, MinDamage = 28, Range = 300, MaxRange = 1200, Velocity = 2800, Rpm = 650, Auto = true, Mag = 100, Spare = 2, Reload = 6.2, Pellets = 1, Spread = 6, AimSpread = 0.14, Kick = 0.95, Drift = 0.5, AimFov = 52, AimTime = 0.42, Weight = 0.82, Length = 4.2, Sound = "Lmg", Pitch = 1 }),
+	Rifle = weapon({ Name = "R4 Carbine", Class = "Assault rifle", Level = 1, Damage = 36, MinDamage = 24, Range = 260, MaxRange = 1100, Velocity = 2700, Rpm = 720, Auto = true, Mag = 30, Spare = 5, Reload = 2.6, Pellets = 1, Spread = 3.4, AimSpread = 0.06, Kick = 0.85, Drift = 0.3, AimFov = 48, AimTime = 0.24, Weight = 1, Length = 3.1, Sound = "Rifle", Pitch = 1 }),
+	Smg = weapon({ Name = "V9 Submachine Gun", Class = "Submachine gun", Level = 1, Damage = 27, MinDamage = 14, Range = 110, MaxRange = 500, Velocity = 1300, Rpm = 850, Auto = true, Mag = 30, Spare = 5, Reload = 2.2, Pellets = 1, Spread = 2.6, AimSpread = 0.2, Kick = 0.55, Drift = 0.28, AimFov = 54, AimTime = 0.18, Weight = 1.05, Length = 2.3, Sound = "Smg", Pitch = 1 }),
+	Shotgun = weapon({ Name = "S12 Pump", Class = "Shotgun", Level = 2, Damage = 17, MinDamage = 4, Range = 40, MaxRange = 190, Velocity = 1350, Rpm = 65, Auto = false, Mag = 7, Spare = 4, Reload = 3.6, Pellets = 9, Spread = 4, AimSpread = 2.6, Kick = 4, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 1, Length = 3.4, Sound = "Shotgun", Pitch = 1, Works = "PUMP" }),
+	Dmr = weapon({ Name = "DM-20", Class = "Marksman rifle", Level = 4, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 22, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
+	Lmg = weapon({ Name = "MG-240", Class = "Machine gun", Level = 6, Damage = 40, MinDamage = 28, Range = 300, MaxRange = 1200, Velocity = 2800, Rpm = 650, Auto = true, Mag = 100, Spare = 2, Reload = 6.2, Pellets = 1, Spread = 6, AimSpread = 0.14, Kick = 0.95, Drift = 0.5, AimFov = 52, AimTime = 0.42, Weight = 0.82, Length = 4.2, Sound = "Lmg", Pitch = 1 }),
 	Coax = weapon({ Name = "Tank machine gun", Class = "Vehicle", Level = 1, Damage = 34, MinDamage = 24, Range = 320, MaxRange = 1300, Velocity = 2800, Rpm = 620, Auto = true, Mag = 150, Spare = 0, Reload = 6, Pellets = 1, Spread = 0.4, AimSpread = 0.4, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 4, Sound = "Lmg", Pitch = 1.05 }),
 	Tripod = weapon({ Name = "Mounted machine gun", Class = "Vehicle", Level = 1, Damage = 40, MinDamage = 28, Range = 360, MaxRange = 1300, Velocity = 2800, Rpm = 600, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.35, AimSpread = 0.35, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.95 }),
 	Heavy = weapon({ Name = "Heavy machine gun", Class = "Vehicle", Level = 1, Damage = 46, MinDamage = 34, Range = 450, MaxRange = 1500, Velocity = 2900, Rpm = 480, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.8 }),
 	Auto = weapon({ Name = "30 mm cannon", Class = "Vehicle", Level = 1, Damage = 95, MinDamage = 85, Range = 700, MaxRange = 1600, Velocity = 2600, Rpm = 210, Auto = true, Mag = 40, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.72 }),
 	Cannon = weapon({ Name = "20 mm cannon", Class = "Vehicle", Level = 1, Damage = 70, MinDamage = 55, Range = 700, MaxRange = 1600, Velocity = 2900, Rpm = 900, Auto = true, Mag = 90, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.5, AimSpread = 0.5, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Lmg", Pitch = 0.7 }),
 	Flak = weapon({ Name = "23 mm twin cannon", Class = "Vehicle", Level = 1, Damage = 60, MinDamage = 50, Range = 900, MaxRange = 1600, Velocity = 2700, Rpm = 420, Auto = true, Mag = 50, Spare = 0, Reload = 6, Pellets = 1, Spread = 0.6, AimSpread = 0.6, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.9 }),
-	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
+	Sniper = weapon({ Name = "LR-308", Class = "Sniper rifle", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
 	-- second guns: each trades something for what it gains
-	Battle = weapon({ Name = "B7 Battle Rifle", Class = "Rifleman", Level = 3, Damage = 50, MinDamage = 36, Range = 340, MaxRange = 1300, Velocity = 2800, Rpm = 520, Auto = true, Mag = 20, Spare = 5, Reload = 2.8, Pellets = 1, Spread = 4.2, AimSpread = 0.05, Kick = 1.5, Drift = 0.45, AimFov = 44, AimTime = 0.3, Weight = 0.96, Length = 3.5, Sound = "Rifle", Pitch = 0.88 }),
-	Compact = weapon({ Name = "K4 Compact", Class = "Medic", Level = 5, Damage = 32, MinDamage = 20, Range = 170, MaxRange = 800, Velocity = 2300, Rpm = 760, Auto = true, Mag = 30, Spare = 5, Reload = 2.4, Pellets = 1, Spread = 3, AimSpread = 0.12, Kick = 0.85, Drift = 0.4, AimFov = 52, AimTime = 0.2, Weight = 1.02, Length = 2.6, Sound = "Rifle", Pitch = 1.1 }),
-	AutoShotgun = weapon({ Name = "S8 Automatic", Class = "Breacher", Level = 7, Damage = 12, MinDamage = 3, Range = 34, MaxRange = 170, Velocity = 1350, Rpm = 200, Auto = false, Mag = 8, Spare = 4, Reload = 3.2, Pellets = 9, Spread = 5, AimSpread = 3.4, Kick = 3, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 0.98, Length = 3.5, Sound = "Shotgun", Pitch = 1.08 }),
-	HeavyDmr = weapon({ Name = "SV-7 Marksman Rifle", Class = "Marksman", Level = 9, Damage = 70, MinDamage = 54, Range = 480, MaxRange = 1500, Velocity = 2700, Rpm = 190, Auto = false, Mag = 10, Spare = 5, Reload = 3, Pellets = 1, Spread = 5.4, AimSpread = 0.02, Kick = 2.7, Drift = 0.55, AimFov = 22, AimTime = 0.36, Weight = 0.92, Length = 3.9, Sound = "Dmr", Pitch = 0.9 }),
-	LightLmg = weapon({ Name = "RP-74", Class = "Machine Gunner", Level = 11, Damage = 35, MinDamage = 24, Range = 280, MaxRange = 1100, Velocity = 2750, Rpm = 620, Auto = true, Mag = 60, Spare = 3, Reload = 3.8, Pellets = 1, Spread = 4.6, AimSpread = 0.1, Kick = 0.85, Drift = 0.42, AimFov = 48, AimTime = 0.32, Weight = 0.92, Length = 3.9, Sound = "Lmg", Pitch = 1.12 }),
-	Precision = weapon({ Name = "TR-10 Precision", Class = "Sniper", Level = 13, Damage = 76, MinDamage = 62, Range = 560, MaxRange = 1500, Velocity = 2850, Rpm = 95, Auto = false, Mag = 10, Spare = 4, Reload = 3, Pellets = 1, Spread = 7, AimSpread = 0.01, Kick = 3.4, Drift = 0.7, AimFov = 13, AimTime = 0.38, Weight = 0.94, Length = 3.8, Sound = "Sniper", Pitch = 1.1 }),
+	Battle = weapon({ Name = "B7 Battle Rifle", Class = "Battle rifle", Level = 3, Damage = 50, MinDamage = 36, Range = 340, MaxRange = 1300, Velocity = 2800, Rpm = 520, Auto = true, Mag = 20, Spare = 5, Reload = 2.8, Pellets = 1, Spread = 4.2, AimSpread = 0.05, Kick = 1.5, Drift = 0.45, AimFov = 44, AimTime = 0.3, Weight = 0.96, Length = 3.5, Sound = "Rifle", Pitch = 0.88 }),
+	Compact = weapon({ Name = "K4 Compact", Class = "Compact carbine", Level = 3, Damage = 32, MinDamage = 20, Range = 170, MaxRange = 800, Velocity = 2300, Rpm = 760, Auto = true, Mag = 30, Spare = 5, Reload = 2.4, Pellets = 1, Spread = 3, AimSpread = 0.12, Kick = 0.85, Drift = 0.4, AimFov = 52, AimTime = 0.2, Weight = 1.02, Length = 2.6, Sound = "Rifle", Pitch = 1.1 }),
+	AutoShotgun = weapon({ Name = "S8 Automatic", Class = "Shotgun", Level = 7, Damage = 12, MinDamage = 3, Range = 34, MaxRange = 170, Velocity = 1350, Rpm = 200, Auto = false, Mag = 8, Spare = 4, Reload = 3.2, Pellets = 9, Spread = 5, AimSpread = 3.4, Kick = 3, Drift = 0.9, AimFov = 58, AimTime = 0.24, Weight = 0.98, Length = 3.5, Sound = "Shotgun", Pitch = 1.08 }),
+	HeavyDmr = weapon({ Name = "SV-7 Marksman Rifle", Class = "Marksman rifle", Level = 9, Damage = 70, MinDamage = 54, Range = 480, MaxRange = 1500, Velocity = 2700, Rpm = 190, Auto = false, Mag = 10, Spare = 5, Reload = 3, Pellets = 1, Spread = 5.4, AimSpread = 0.02, Kick = 2.7, Drift = 0.55, AimFov = 22, AimTime = 0.36, Weight = 0.92, Length = 3.9, Sound = "Dmr", Pitch = 0.9 }),
+	LightLmg = weapon({ Name = "RP-74", Class = "Light machine gun", Level = 11, Damage = 35, MinDamage = 24, Range = 280, MaxRange = 1100, Velocity = 2750, Rpm = 620, Auto = true, Mag = 60, Spare = 3, Reload = 3.8, Pellets = 1, Spread = 4.6, AimSpread = 0.1, Kick = 0.85, Drift = 0.42, AimFov = 48, AimTime = 0.32, Weight = 0.92, Length = 3.9, Sound = "Lmg", Pitch = 1.12 }),
+	Precision = weapon({ Name = "TR-10 Precision", Class = "Sniper rifle", Level = 13, Damage = 76, MinDamage = 62, Range = 560, MaxRange = 1500, Velocity = 2850, Rpm = 95, Auto = false, Mag = 10, Spare = 4, Reload = 3, Pellets = 1, Spread = 7, AimSpread = 0.01, Kick = 3.4, Drift = 0.7, AimFov = 13, AimTime = 0.38, Weight = 0.94, Length = 3.8, Sound = "Sniper", Pitch = 1.1 }),
 	Pistol = weapon({ Name = "P17 Sidearm", Class = "Sidearm", Level = 1, Damage = 30, MinDamage = 15, Range = 70, MaxRange = 350, Velocity = 1250, Rpm = 380, Auto = false, Mag = 17, Spare = 3, Reload = 1.8, Pellets = 1, Spread = 2.4, AimSpread = 0.3, Kick = 1.5, Drift = 0.4, AimFov = 60, AimTime = 0.15, Weight = 1.05, Length = 0.75, Sound = "Pistol", Pitch = 1 }),
 	Revolver = weapon({ Name = "M44 Revolver", Class = "Sidearm", Level = 6, Damage = 62, MinDamage = 30, Range = 90, MaxRange = 420, Velocity = 1500, Rpm = 140, Auto = false, Mag = 6, Spare = 5, Reload = 3, Pellets = 1, Spread = 3, AimSpread = 0.18, Kick = 4.2, Drift = 0.8, AimFov = 58, AimTime = 0.2, Weight = 1.02, Length = 1.1, Sound = "Pistol", Pitch = 0.72 }),
 } :: { [string]: Weapon }
@@ -495,18 +531,21 @@ Config.Fit = {
 	Heavy = {}, Coax = {}, Auto = {}, Tripod = {}, Cannon = {}, Flak = {},
 } :: { [string]: { [string]: { string } } }
 Config.Lit = 0.85 -- a laser or a light that is on: bots see its owner this far even at night, 1 as by day
-Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
+Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Compact", "Dmr", "Lmg", "Sniper" }
 
--- Six fighters. Each is built around one weapon, so that weapon's id is also the fighter's id.
--- Guns: what this fighter may carry, his own first. Gadget: what he brings unless you choose another.
+-- Seven fighters. Each is built around one weapon, so that weapon's id is also the fighter's id, and its level the one
+-- that unlocks him. Guns: what he may carry, his own first. Gadgets: what he may bring, his usual one first. More: how
+-- many more of one he carries than others do. Quick: the work he is faster at, by the name of its prompt, in shares of
+-- the usual time. Spots: seconds an enemy he marks stays on his army's maps.
 Config.Fighters = {
-	Rifle = { Text = "The all-rounder. Good at any range, and the one to be while you learn the ground. Carries an FPV drone: press T to fly it.", Frags = 2, Bandages = 2, Gadget = "Drone", Guns = { "Rifle", "Battle" } },
-	Smg = { Text = "Keeps the squad alive. Look at a wounded teammate up close and press H to treat them.", Frags = 1, Bandages = 6, Heals = true, Gadget = "Frags", Guns = { "Smg", "Compact" } },
-	Shotgun = { Text = "First through the door. Deadly inside houses and trenches, weak in the open. Press T to fire a rocket at a tank.", Frags = 4, Bandages = 2, Gadget = "Launcher", Guns = { "Shotgun", "AutoShotgun" } },
-	Dmr = { Text = "Follows the squad and picks off targets at long range, shot after shot. Look at a target and press T to call artillery on it.", Frags = 1, Bandages = 2, Gadget = "Radio", Guns = { "Dmr", "HeavyDmr" } },
-	Lmg = { Text = "A hundred rounds without stopping. Slow to move, but nobody wants to cross your lane. Press T to fire a rocket at a tank.", Frags = 1, Bandages = 2, Gadget = "Launcher", Guns = { "Lmg", "LightLmg" } },
-	Sniper = { Text = "One round, one enemy. Works alone from far away and moves after every shot. Press T to call artillery where you look.", Frags = 0, Bandages = 2, Gadget = "Radio", Guns = { "Sniper", "Precision" } },
-} :: { [string]: { Text: string, Frags: number, Bandages: number, Heals: boolean?, Gadget: string, Guns: { string } } }
+	Rifle = { Name = "Assault", Text = "Takes ground and holds it. Good at any range, and the one to be while you learn. T flies an FPV drone into the enemy.", Frags = 2, Bandages = 2, Gadgets = { "Drone", "Launcher", "Frags", "Smoke" }, Guns = { "Rifle", "Battle" } },
+	Smg = { Name = "Medic", Text = "Keeps the squad alive: gets the fallen up in half the time, and H treats a wounded teammate. T throws smoke to work behind.", Frags = 1, Bandages = 6, Heals = true, Gadgets = { "Smoke", "Frags" }, Quick = { Revive = 0.5 }, Guns = { "Smg", "Compact" } },
+	Shotgun = { Name = "Engineer", Text = "Repairs vehicles and command posts, or blows them up, in half the time. T lays anti-tank mines. Deadly indoors and in trenches.", Frags = 3, Bandages = 2, Gadgets = { "Mines", "Frags", "Smoke" }, Quick = { Repair = 0.5, Blow = 0.5, Disarm = 0.5 }, Guns = { "Shotgun", "AutoShotgun" } },
+	Compact = { Name = "Anti-vehicle", Text = "Three rockets for tanks, carriers and low helicopters. T fires. Two in the side or the back end a tank, the front takes three.", Frags = 1, Bandages = 2, Gadgets = { "Launcher", "Mines" }, More = { Launcher = 2 }, Guns = { "Compact", "Smg" } },
+	Dmr = { Name = "Marksman", Text = "Follows the squad and picks off targets far away, shot after shot. T calls artillery where you look.", Frags = 1, Bandages = 2, Gadgets = { "Radio", "Scout", "Smoke" }, Spots = 10, Guns = { "Dmr", "HeavyDmr" } },
+	Lmg = { Name = "Support", Text = "A hundred rounds without stopping, and ammunition for everybody else: T puts down a box your teammates can load up at.", Frags = 1, Bandages = 2, Gadgets = { "Ammo", "Frags" }, Guns = { "Lmg", "LightLmg" } },
+	Sniper = { Name = "Recon sniper", Text = "One round, one enemy. T flies a small drone that shows the enemies it sees on your whole army's maps. So does marking them, V.", Frags = 0, Bandages = 2, Gadgets = { "Scout", "Radio" }, Spots = 15, Guns = { "Sniper", "Precision" } },
+} :: { [string]: { Name: string, Text: string, Frags: number, Bandages: number, Heals: boolean?, Gadgets: { string }, More: { [string]: number }?, Quick: { [string]: number }?, Spots: number?, Guns: { string } } }
 Config.Treat = { Reach = 10, Heal = 60, Time = 2 } -- a medic helping someone else
 
 -- Finishes tint the whole gun. Muted, real-world paint jobs only.
@@ -527,8 +566,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Plane = 90, Fighter = 100, Flak = 30, Nest = 20, Post = 40, Repair = 10, Win = 250, Loss = 100 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Plane = 300, Fighter = 300, Flak = 80, Nest = 60, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Plane = 90, Fighter = 100, Flak = 30, Nest = 20, Post = 40, Repair = 10, Supply = 8, Objective = 60, Win = 250, Loss = 100 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Plane = 300, Fighter = 300, Flak = 80, Nest = 60, Post = 150, Repair = 60, Supply = 40, Objective = 200, Service = 100, Win = 750, Loss = 300 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {

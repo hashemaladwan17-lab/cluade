@@ -455,7 +455,7 @@ local function fix(tank: Tank)
 end
 
 -- A soldier beside it does more: the whole part, and some of the armour.
-local function mend(tank: Tank, unit: Unit)
+function Tanks.mend(tank: Tank, unit: Unit)
 	if tank.Team ~= unit.Team or not unit.Alive or unit.Riding or tank.Health <= 0 or not tank.Repair.Enabled then
 		return
 	end
@@ -463,7 +463,8 @@ local function mend(tank: Tank, unit: Unit)
 	if part then
 		tank.Parts[part] = tank.Spec.Parts[part]
 	end
-	tank.Health = math.min(tank.Spec.Health, tank.Health + tank.Spec.Health * Config.Repair.Health)
+	local engineer = unit.Fighter == "Shotgun"
+	tank.Health = math.min(tank.Spec.Health, tank.Health + tank.Spec.Health * Config.Repair.Health * (if engineer then Config.Repair.Engineer else 1))
 	show(tank)
 	toast(tank, unit.Name .. " repaired " .. (if part then "the " .. string.lower(Config.Breaks[part]) else "the armour"), true)
 	if unit.Player then
@@ -728,7 +729,7 @@ function Tanks.spawn(team: string, kind: string, key: string, at: CFrame)
 	rig.Repair.Triggered:Connect(function(player: Player)
 		local unit = Soldiers.forPlayer(player)
 		if unit then
-			mend(tank, unit)
+			Tanks.mend(tank, unit)
 		end
 	end)
 	for role, seat in rig.Seats do
@@ -936,6 +937,50 @@ function Tanks.nest(unit: Unit): BasePart?
 		end
 	end
 	return nil
+end
+
+-- The nearest vehicle of his army within `reach` of a spot that stands still and needs work.
+function Tanks.broken(unit: Unit, at: Vector3, reach: number): Tank?
+	local best, bestAt = nil, reach
+	for _, tank in tanks do
+		local d = (tank.Body.Position - at).Magnitude
+		if tank.Team == unit.Team and d < bestAt and tank.Health > 0 and tank.Repair.Enabled and not tank.Spec.Fixed and tank.Body.AssemblyLinearVelocity.Magnitude < 2 then
+			best, bestAt = tank, d
+		end
+	end
+	return best
+end
+
+-- Is a vehicle of the enemy's standing or driving over this spot on the ground?
+function Tanks.over(at: Vector3, team: string): boolean
+	for _, tank in tanks do
+		local p = tank.Body.CFrame:PointToObjectSpace(at)
+		if tank.Team ~= team and math.abs(p.X) < tank.Body.Size.X / 2 + 0.5 and math.abs(p.Z) < tank.Body.Size.Z / 2 and p.Y < 0 and p.Y > -tank.Spec.Ride - 2 and not tank.Spec.Fixed then
+			return true
+		end
+	end
+	return false
+end
+
+-- A place among the passengers of a vehicle that one of his squad is in, for somebody who comes back to the war.
+function Tanks.seat(team: string, squad: number): (Vector3?, ((Unit) -> ())?)
+	for _, tank in tanks do
+		local with = false
+		for _, rider in tank.Riders do
+			with = with or rider.Squad == squad and rider.Alive
+		end
+		if tank.Team == team and with and tank.Health > 0 and not tank.Spec.Wing then
+			for _, door in tank.Doors do
+				local role = free(tank, door)
+				if role and rides(role) then
+					return tank.Body.Position, function(unit: Unit)
+						enter(tank, unit, door)
+					end
+				end
+			end
+		end
+	end
+	return nil, nil
 end
 
 -- An enemy vehicle this soldier could put a rocket into.

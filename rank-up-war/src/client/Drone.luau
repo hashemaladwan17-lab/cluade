@@ -1,6 +1,6 @@
 --!strict
--- Flying the FPV drone: the camera moves into it, the movement keys push it, and whatever it touches
--- sets it off. Your body stays where you left it.
+-- Flying a drone: the camera moves into it and the movement keys push it. Whatever the FPV drone touches sets it off;
+-- the recon drone has no charge, and the server puts what it sees on the maps. Your body stays where you left it.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,7 +27,7 @@ for _, size in { UDim2.fromOffset(22, 1), UDim2.fromOffset(1, 22) } do
 end
 local info = Ui.cluster(gui, V2(0.5, 1), UDim2.new(0.5, 0, 1, -56), V2(700, 48))
 local numbers = Ui.text(info, "", 20, { TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head })
-Ui.text(info, "Fly into the target, or left mouse to set it off.   Space up   C down   F leave the drone", 14, { Position = UDim2.fromOffset(0, 26), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Ui.C.Sub })
+local keys = Ui.text(info, "", 14, { Position = UDim2.fromOffset(0, 26), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Ui.C.Sub })
 
 local function fly(model: Model)
 	local body = model:WaitForChild("Body", 5) :: BasePart?
@@ -37,6 +37,9 @@ local function fly(model: Model)
 	if not (body and move and turn and cam and h and Gun.Alive) then
 		return
 	end
+	local scouts = model:GetAttribute("Scout") == true
+	local d: any = if scouts then Config.Scout else Config.Drone
+	keys.Text = (if scouts then "Enemies it sees go on your army's maps.   Left mouse or V marks the one you look at" else "Fly into the target, or left mouse to set it off") .. ".   Space up   C down   F leave the drone"
 	local jump = h.JumpHeight
 	h.WalkSpeed, h.JumpHeight = 0, 0
 	Gun.fly("Drone")
@@ -52,7 +55,7 @@ local function fly(model: Model)
 	local seen = RaycastParams.new()
 	seen.FilterDescendantsInstances = { model, me.Character :: any, workspace:FindFirstChild("Fx") :: any }
 	local function detonate(at: Vector3)
-		if not sent and os.clock() - since > 0.6 then
+		if not scouts and not sent and os.clock() - since > 0.6 then
 			sent = true
 			combat:FireServer("Detonate", at)
 		end
@@ -67,10 +70,12 @@ local function fly(model: Model)
 	end
 	local K = Enum.KeyCode
 	bind("Fire", UDim2.new(1, -150, 1, -190), function(down)
-		if down then
+		if down and scouts then
+			combat:FireServer("Call", "Mark", cam.CFrame.LookVector.Unit)
+		elseif down then
 			detonate(body.Position)
 		end
-	end, Enum.UserInputType.MouseButton1, K.ButtonR2)
+	end, Enum.UserInputType.MouseButton1, K.ButtonR2, if scouts then K.V else nil)
 	bind("Up", UDim2.new(1, -80, 1, -250), function(down)
 		lift.Up = if down then 1 else 0
 	end, K.Space, K.ButtonA)
@@ -91,12 +96,12 @@ local function fly(model: Model)
 		end
 		flat = flat.Unit
 		local f, s = h.MoveDirection:Dot(flat), h.MoveDirection:Dot(look.RightVector)
-		local want = (look.LookVector * f + look.RightVector * s) * Config.Drone.Speed + V(0, (lift.Up - lift.Down) * Config.Drone.Speed * 0.5, 0)
+		local want = (look.LookVector * f + look.RightVector * s) * d.Speed + V(0, (lift.Up - lift.Down) * d.Speed * 0.5, 0)
 		vel = vel:Lerp(want, math.min(1, dt * 2.2)) -- it drifts, like the real thing
 		move.VectorVelocity = vel
 		turn.CFrame = CFrame.lookAlong(Vector3.zero, flat) * CFrame.Angles(-f * 0.4, 0, -s * 0.4)
 		cam.FieldOfView = 88
-		cam.CFrame = look * CFrame.Angles(0, 0, -vel:Dot(look.RightVector) / Config.Drone.Speed * 0.22)
+		cam.CFrame = look * CFrame.Angles(0, 0, -vel:Dot(look.RightVector) / d.Speed * 0.22)
 		if vel.Magnitude > 4 then
 			local hit = workspace:Raycast(body.Position, vel * dt * 2 + vel.Unit * 1.6, seen)
 			if hit then
@@ -106,8 +111,8 @@ local function fly(model: Model)
 		local far = (body.Position - from).Magnitude
 		local left = math.max(0, ((model:GetAttribute("Until") or 0) :: number) - workspace:GetServerTimeNow())
 		numbers.Text = ("BATTERY %d s     RANGE %d m     HEIGHT %d m"):format(left, far * 0.28, (body.Position.Y - from.Y) * 0.28)
-		numbers.TextColor3 = if left < 8 or far > Config.Drone.Range * 0.85 then Ui.C.Bad else Ui.C.Text
-		local weak = math.clamp((far / Config.Drone.Range - 0.75) * 4, 0, 1) -- the picture breaks up near the edge
+		numbers.TextColor3 = if left < 8 or far > d.Range * 0.85 then Ui.C.Bad else Ui.C.Text
+		local weak = math.clamp((far / d.Range - 0.75) * 4, 0, 1) -- the picture breaks up near the edge
 		snow.BackgroundTransparency = 1 - weak * (0.15 + math.random() * 0.4)
 	end)
 

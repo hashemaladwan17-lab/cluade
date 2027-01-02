@@ -242,7 +242,7 @@ function make.Suppressor(k, _, bore, _, id)
 		k.mark("Muzzle", CF(bore - V(0, 0, 0.52)))
 		return
 	end
-	local s = if class == "Breacher" then V(1.3, 1.3, 0.62) else V(1.05, 1.05, 0.58)
+	local s = if class == "Shotgun" then V(1.3, 1.3, 0.62) else V(1.05, 1.05, 0.58)
 	k.take("Precision", { "Suppressor" }, V(-0.005, 0.32, -1.67), bore, s)
 	k.mark("Muzzle", CF(bore - V(0, 0, 1.18 * s.Z)))
 end

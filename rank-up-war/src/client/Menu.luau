@@ -16,6 +16,7 @@ local Down = require(script.Parent.Down)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
 local Sky = require(script.Parent.Sky)
+local Squad = require(script.Parent.Squad)
 local Ui = require(script.Parent.Ui)
 local Wardrobe = require(script.Parent.Wardrobe)
 local World = require(script.Parent.World)
@@ -192,15 +193,16 @@ for i, s in Config.Sectors do
 	Ui.text(points, s.Name, 15, { Position = UDim2.fromOffset(50, y - 18), FontFace = Ui.Head })
 	holding[i] = { Sign = sign, Text = Ui.text(points, "", 12, { Position = UDim2.fromOffset(50, y + 2), TextColor3 = C.Sub }) }
 end
-local rulesText = Ui.text(points, "", 12, { Position = UDim2.fromOffset(12, 282), Size = UDim2.new(1, -24, 0, 102), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
-Ui.text(points, "YOUR SQUAD", 13, { Position = UDim2.fromOffset(12, 388), FontFace = Ui.Head })
+local rulesText = Ui.text(points, "", 12, { Position = UDim2.fromOffset(12, 268), Size = UDim2.new(1, -24, 0, 98), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+Ui.text(points, "YOUR SQUAD", 13, { Position = UDim2.fromOffset(12, 368), FontFace = Ui.Head })
+local squadText = Ui.text(points, "", 12, { Position = UDim2.fromOffset(12, 385), Size = UDim2.new(1, -24, 0, 30), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 local squads: { TextButton } = {}
 for i, name in Config.Squads do
 	local b = Ui.button(points, name, UDim2.fromOffset(68, 30), false, function()
 		combat:FireServer("Squad", i)
 		World.sound("Click")
 	end)
-	b.Position, b.TextSize = UDim2.fromOffset(12 + (i - 1) * 74, 412), 13
+	b.Position, b.TextSize = UDim2.fromOffset(12 + (i - 1) * 74, 418), 13
 	squads[i] = b
 end
 local withSquad = Ui.button(map.Frame, "DEPLOY WITH YOUR SQUAD", UDim2.fromOffset(180, 30), false, function()
@@ -240,8 +242,14 @@ local function updateMap()
 	lit(withSquad, Down.Where == -1)
 	lit(field, Down.Where == -3)
 	for i, b in squads do
-		lit(b, i == (me:GetAttribute("Squad") or 1))
+		local players = 0
+		for _, p in Players:GetPlayers() do
+			players += if p:GetAttribute("Side") == side and p:GetAttribute("Squad") == i then 1 else 0
+		end
+		b.Text = Config.Squads[i] .. (if players > 0 then " " .. players else "")
+		lit(b, i == Squad.mine())
 	end
+	squadText.Text = Config.SquadText[Squad.mine()] .. (if Squad.leads() then ". You lead it" else "")
 	for i, h in holding do
 		local owner, hot = battle:GetAttribute("Owner" .. i), battle:GetAttribute("Hot" .. i) == true
 		Ui.paint(h.Sign, owner, hot)
@@ -337,12 +345,10 @@ local function choices(parent: Instance, title: string, part: string, order: { s
 		end
 	end
 end
-local GADGET_TEXT = {
-	Drone = "Fly it into a target, one a life",
-	Launcher = "Two rockets, for tanks and trucks",
-	Radio = "Two artillery strikes where you look",
-	Frags = "Two more hand grenades",
-}
+local function gadgetName(fighter: string, id: string): string -- with how many he carries
+	local count = Rules.carries(Config, fighter, id)
+	return Config.Gadgets[id].Name .. (if count > 1 then ", " .. count else "")
+end
 local function skinCard(parent: Instance, id: string)
 	local skin = Config.Skins[id]
 	local c = card(parent, state.Skin == id)
@@ -367,7 +373,7 @@ end
 
 function pages.LOADOUT()
 	local level, kit = Rules.level(state.Xp), setup()
-	section(string.upper(Config.Weapons[state.Primary].Class) .. "'S LOADOUT, KEPT FOR EVERY DEPLOYMENT AS THIS FIGHTER")
+	section(string.upper(Config.Fighters[state.Primary].Name) .. "'S LOADOUT, KEPT FOR EVERY DEPLOYMENT AS THIS FIGHTER")
 	local g = grid(574, 206)
 	for _, id in Config.Fighters[state.Primary].Guns do
 		if id == state.Primary or Models.hasGun(id) then
@@ -379,8 +385,8 @@ function pages.LOADOUT()
 			gunCard(g, "Side", id, kit, level)
 		end
 	end
-	choices(g, "GADGET, KEY T", "Gadget", Config.GadgetOrder, kit.Gadget, function(id)
-		return Config.Gadgets[id].Name, (GADGET_TEXT :: any)[id]
+	choices(g, "GADGET, KEY T", "Gadget", Config.Fighters[state.Primary].Gadgets, kit.Gadget, function(id)
+		return gadgetName(state.Primary, id), Config.Gadgets[id].Text
 	end)
 	choices(g, "VEST", "Vest", Config.VestOrder, kit.Vest, function(id)
 		return Config.Vests[id].Name, Ui.vest(id)
@@ -412,10 +418,10 @@ function pages.DEPLOYMENT()
 	end
 	local fighter, kit = Config.Fighters[state.Primary], setup()
 	local gadget = Config.Gadgets[kit.Gadget]
-	put(kitCard, string.upper(Config.Weapons[state.Primary].Class), 20, 12, 8, { FontFace = Ui.Head })
+	put(kitCard, string.upper(fighter.Name), 20, 12, 8, { FontFace = Ui.Head })
 	put(kitCard, Config.Weapons[kit.Gun].Name, 13, 12, 34, { TextColor3 = C.Sub })
 	Ui.gun(kitCard, mainGun(), state.Skin, UDim2.fromOffset(220, 90), UDim2.fromOffset(10, 50))
-	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags + (gadget.Frags or 0), fighter.Bandages) .. "\n" .. (if gadget.Count > 0 then gadget.Name .. " " .. gadget.Count .. "     " else "") .. Config.Vests[kit.Vest].Name, 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, ("Grenades %d     Bandages %d"):format(fighter.Frags + (gadget.Frags or 0), fighter.Bandages) .. "\n" .. (if gadget.Count > 0 then gadgetName(state.Primary, kit.Gadget) .. "     " else "") .. Config.Vests[kit.Vest].Name, 13, 12, 142, { Size = UDim2.new(1, -24, 0, 36), TextYAlignment = Enum.TextYAlignment.Top })
 	for i, to in { { "FIGHTER", "FIGHTERS", 62 }, { "LOADOUT", "LOADOUT", 66 }, { "EQUIPMENT", "EQUIPMENT", 80 } } :: { { any } } do
 		local b = Ui.button(kitCard, to[1], UDim2.fromOffset(to[3], 30), false, function()
 			Menu.go(to[2])
@@ -423,7 +429,7 @@ function pages.DEPLOYMENT()
 		b.Position, b.TextSize = UDim2.fromOffset(({ 12, 78, 148 })[i], 180), 13
 	end
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark a spot    M  map\nK  laser    L  light    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    M  map    V  mark, hold: orders\nK  laser    L  light    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	local change = Ui.button(kitCard, "CHANGE ARMY", UDim2.fromOffset(216, 26), false, function()
 		Menu.go("ENLIST")
@@ -472,10 +478,10 @@ function pages.FIGHTERS()
 		local open = level >= w.Level
 		local c = card(g, state.Primary == id)
 		portrait(c, id)
-		put(c, string.upper(w.Class), 20, 140, 10, { FontFace = Ui.Head })
+		put(c, string.upper(f.Name), 20, 140, 10, { FontFace = Ui.Head })
 		put(c, f.Text, 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
 		Ui.gun(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(260, 66), UDim2.fromOffset(136, 86))
-		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. "\n" .. Config.Gadgets[f.Gadget].Name, 13, 430, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
+		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. "\n" .. gadgetName(id, f.Gadgets[1]), 13, 430, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
 		if state.Primary == id then
 			footer(c, "SELECTED, OPEN LOADOUT", false, function()
 				Menu.go("LOADOUT")

@@ -17,6 +17,7 @@ export type Unit = {
 	Name: string,
 	Team: string,
 	Squad: number, -- into Config.Squads
+	Fire: number, -- his fireteam in it, 1 or 2
 	Player: Player?,
 	Fighter: string,
 	Setup: Config.Setup,
@@ -38,7 +39,8 @@ export type Unit = {
 	BusyUntil: number,
 	Frags: number,
 	Bandages: number,
-	Gadget: number, -- drones or artillery calls left
+	Gadget: number, -- how many of it are left
+	Seen: { By: Unit, Until: number }?, -- on the enemy army's maps, and thanks to whom
 	Riding: Model?, -- the vehicle this soldier is in
 	Chute: boolean, -- coming down from an aircraft, on a rope or a parachute
 	Out: boolean, -- and looking out of its hatch
@@ -212,7 +214,7 @@ end
 function Soldiers.inside(unit: Unit): boolean
 	return unit.Riding ~= nil and not unit.Out and not unit.Riding:GetAttribute("Open")
 end
-function Soldiers.fill(unit: Unit)
+function Soldiers.fill(unit: Unit, keep: boolean?) -- keep: all but the gadget
 	for _, s in unit.Slots do
 		local w = Rules.weapon(Config, s.Code)
 		s.Mag, s.Spare = w.Mag, w.Mag * w.Spare
@@ -220,7 +222,15 @@ function Soldiers.fill(unit: Unit)
 	local kit = Config.Fighters[unit.Fighter]
 	local gadget = Config.Gadgets[unit.Setup.Gadget]
 	unit.Frags, unit.Bandages = kit.Frags + (gadget.Frags or 0), kit.Bandages
-	unit.Gadget = gadget.Count
+	unit.Gadget = if keep then unit.Gadget else Rules.carries(Config, unit.Fighter, unit.Setup.Gadget)
+end
+
+-- For so many seconds the army of `by` sees him on its maps.
+function Soldiers.spot(unit: Unit, by: Unit, seconds: number)
+	local seen, ends = unit.Seen, os.clock() + seconds
+	if not seen or seen.Until < ends then
+		unit.Seen = { By = by, Until = ends }
+	end
 end
 
 local ground = RaycastParams.new()
@@ -333,7 +343,7 @@ end
 -- `body` is the last life of the same bot. Its body is used again when it can be: building a new one for every
 -- life is what made the game stutter.
 function Soldiers.spawn(name: string, team: string, player: Player?, fighter: string, at: CFrame, squad: number, setup: Config.Setup?, look: Dress.Look?, body: Unit?): Unit
-	local kit: Config.Setup = setup or { Gun = fighter, Side = "Pistol", Gadget = Config.Fighters[fighter].Gadget, Vest = "Standard", Builds = {} }
+	local kit: Config.Setup = setup or { Gun = fighter, Side = "Pistol", Gadget = Config.Fighters[fighter].Gadgets[1], Vest = "Standard", Builds = {} }
 	local function slot(id: string): Weapon
 		return { Id = id, Code = Rules.code(Config, id, kit.Builds[id], math.huge), Mag = 0, Spare = 0 } -- levels were checked when it was saved
 	end
@@ -359,6 +369,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Name = name,
 		Team = team,
 		Squad = squad,
+		Fire = 1,
 		Player = player,
 		Fighter = fighter,
 		Setup = kit,
@@ -381,6 +392,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Frags = 0,
 		Bandages = 0,
 		Gadget = 0,
+		Seen = nil,
 		DownUntil = 0,
 		Riding = nil,
 		Chute = false,

@@ -119,7 +119,7 @@ if RunService:IsClient() then
 	end
 	function told.junk() -- every request there is, with everything that should not be in it
 		local bad: { any } = { false, 0 / 0, math.huge, -1, 1e9, "Red", V(0 / 0, 0, 0), {}, { Part = workspace, At = 3 }, { 1, 2, "x" }, workspace, CFrame.identity }
-		for _, name in { "Deploy", "Enlist", "Squad", "Mark", "Medic", "GiveUp", "Fire", "Hit", "Reload", "Swap", "Frag", "Bandage", "Pose", "Look", "Rail", "Gadget", "Detonate", "Recall", "TankAim", "TankFire", "TankShot", "TankHit", "TankLeave", "TankRound", "TankSeat", "TankHatch", "TankSmoke", "TankFix", "__index", "" } do
+		for _, name in { "Deploy", "Enlist", "Squad", "Call", "Goal", "Medic", "GiveUp", "Fire", "Hit", "Reload", "Swap", "Frag", "Bandage", "Pose", "Look", "Rail", "Gadget", "Detonate", "Recall", "TankAim", "TankFire", "TankShot", "TankHit", "TankLeave", "TankRound", "TankSeat", "TankHatch", "TankSmoke", "TankFix", "__index", "" } do
 			for i = 1, #bad do
 				combat:FireServer(name, bad[i], bad[(i + 3) % #bad + 1], bad[(i + 7) % #bad + 1])
 				task.wait(0.03)

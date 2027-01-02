@@ -109,6 +109,12 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 			Progress.funnel(p, 4, "FirstKill")
 		end
 	end
+	local seen = target.Seen
+	if by and seen and os.clock() < seen.Until and seen.By ~= by and seen.By.Team == by.Team and seen.By.Player and seen.By.Player.Parent and (target.Hurt[seen.By] or 0) < 25 then
+		local paid = Progress.pay(seen.By.Player, Config.Coins.Assist)
+		Progress.addXp(seen.By.Player, Config.Xp.Assist)
+		Net.Fx:FireClient(seen.By.Player, "Pay", { Text = "ENEMY YOU SPOTTED DOWN", Coins = paid })
+	end
 	for helper, dealt in target.Hurt do
 		if helper ~= by and helper.Player and helper.Player.Parent and dealt >= 25 then
 			local paid = Progress.pay(helper.Player, Config.Coins.Assist)
@@ -198,18 +204,15 @@ function Combat.blast(at: Vector3, radius: number, damage: number, by: Unit, wea
 	end
 end
 
-function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
-	if unit.Frags <= 0 then
-		return
-	end
-	unit.Frags -= 1
+-- Something thrown, of the size and weight of a grenade. After `fuse` seconds `done` hears where it lies.
+local function throw(from: Vector3, velocity: Vector3, color: Color3, fuse: number, done: (Vector3) -> ())
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local source = assets and assets:FindFirstChild("Frag", true)
 	local body = Instance.new("Part")
 	body.Name = "Frag"
 	body.Shape = Enum.PartType.Ball
 	body.Size = Vector3.one * 0.4
-	body.Color, body.Material = Color3.fromRGB(58, 62, 44), Enum.Material.Metal
+	body.Color, body.Material = color, Enum.Material.Metal
 	body.CustomPhysicalProperties = PhysicalProperties.new(4, 0.8, 0.25)
 	body.CollisionGroup = "Fallen"
 	if source and source:IsA("Model") then
@@ -254,10 +257,25 @@ function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 		end
 		last = body.Position
 	end)
-	task.delay(Config.Frag.Fuse, function()
+	task.delay(fuse, function()
 		local at = body.Position + Vector3.new(0, 0.6, 0)
 		body:Destroy()
-		Combat.blast(at, Config.Frag.Radius, Config.Frag.Damage, unit, "Frag", 1)
+		done(at)
+	end)
+end
+
+function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
+	if unit.Frags > 0 then
+		unit.Frags -= 1
+		throw(from, velocity, Color3.fromRGB(58, 62, 44), Config.Frag.Fuse, function(at)
+			Combat.blast(at, Config.Frag.Radius, Config.Frag.Damage, unit, "Frag", 1)
+		end)
+	end
+end
+function Combat.throwSmoke(from: Vector3, velocity: Vector3)
+	local s = Config.SmokeFrag
+	throw(from, velocity, Color3.fromRGB(120, 122, 116), s.Fuse, function(at)
+		Combat.smoke(at + Vector3.new(0, s.Radius * 0.35, 0), s.Radius, s.Lasts)
 	end)
 end
 

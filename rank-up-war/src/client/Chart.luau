@@ -46,7 +46,7 @@ function Chart.photo(data: buffer)
 end
 
 local vehicles = workspace:WaitForChild("Vehicles") :: Instance
-local mates: { Vector3 } = {} -- x, z, squad
+local mates: { Vector3 } = {} -- x, z, squad: see Net
 local marked: Vector3? = nil
 local markedUntil = 0
 function Chart.mark(at: Vector3)
@@ -139,8 +139,9 @@ function Chart.update(map: Map)
 		end
 	end
 	local n = 0
-	for _, v in vehicles:GetChildren() do -- your army's vehicles
-		if v:IsA("Model") and v:GetAttribute("Side") == World.side() then
+	for _, v in vehicles:GetChildren() do -- your army's vehicles, and those of the enemy that somebody has in sight
+		local own = v:GetAttribute("Side") == World.side()
+		if v:IsA("Model") and (own or ((v:GetAttribute("Seen") or 0) :: number) > workspace:GetServerTimeNow()) then
 			n += 1
 			local icon = map.Vehicles[n]
 			if not icon then
@@ -151,8 +152,8 @@ function Chart.update(map: Map)
 			local p = on(pivot.Position.X, pivot.Position.Z)
 			icon.Position, icon.Rotation = UDim2.fromOffset(p.X, p.Y), math.deg(math.atan2(pivot.LookVector.X, -pivot.LookVector.Z))
 			local spec = Config.Vehicles[(v:GetAttribute("Kind") or "") :: string]
-			icon.Size = if spec then UDim2.fromOffset(spec.Body.X * 0.7, spec.Body.Z * 0.6) else icon.Size
-			icon.BackgroundColor3 = C.Accent
+			icon.Size = if spec then UDim2.fromOffset(math.min(spec.Body.X * 0.7, 9), math.min(spec.Body.Z * 0.6, 18)) else icon.Size
+			icon.BackgroundColor3 = if own then C.Accent else C.Bad
 		end
 	end
 	for i, icon in map.Vehicles do
@@ -167,11 +168,11 @@ function Chart.update(map: Map)
 		end
 		if dot then
 			-- your own dot is the white one
-			dot.Visible = spot ~= nil and not (root and V2(spot.X - at.X, spot.Y - at.Z).Magnitude < 9)
+			dot.Visible = spot ~= nil and not (root and spot.Z ~= 0 and V2(spot.X - at.X, spot.Y - at.Z).Magnitude < 9)
 			if spot then
 				local p = on(spot.X, spot.Y)
 				dot.Position = UDim2.fromOffset(p.X, p.Y)
-				dot.BackgroundColor3 = if spot.Z == (me:GetAttribute("Squad") or 1) then C.Good else Ui.team(World.side())
+				dot.BackgroundColor3 = if spot.Z == 0 then C.Bad elseif spot.Z == (me:GetAttribute("Squad") or 1) then C.Good else Ui.team(World.side()) -- 0: an enemy in sight
 			end
 		end
 	end

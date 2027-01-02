@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Rules = require(ReplicatedStorage.War.Rules)
 local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
@@ -91,7 +92,10 @@ function Posts.work(i: number, unit: Unit): number?
 	if not (unit.Alive and Combat.Live) or (unit.Root.Position - post.Radio.Position).Magnitude > Config.Post.Reach + 6 then
 		return nil
 	end
-	return if owner == unit.Team and not Posts.Up[i] then Config.Post.Repair elseif owner ~= unit.Team and owner ~= "" and Posts.Up[i] and not post.Charged then Config.Post.Blow else nil
+	if owner == unit.Team and not Posts.Up[i] then
+		return Rules.work(Config, unit.Fighter, "Repair", Config.Post.Repair)
+	end
+	return if owner ~= unit.Team and owner ~= "" and Posts.Up[i] and not post.Charged then Rules.work(Config, unit.Fighter, "Blow", Config.Post.Blow) else nil
 end
 
 function Posts.use(i: number, unit: Unit)
@@ -105,14 +109,15 @@ function Posts.use(i: number, unit: Unit)
 end
 
 -- Something for a bot to do near him: repair one of his army's posts, or blow up the one in the sector being
--- fought over. One bot at a time goes; when he is not done after a while, the next one tries.
-function Posts.job(unit: Unit): (number?, CFrame)
+-- fought over. One bot at a time goes; when he is not done after a while, the next one tries. sent: the post that his
+-- squad's leader wants something done about, wherever it is.
+function Posts.job(unit: Unit, sent: number?): (number?, CFrame)
 	local best: number?, bestAt, spot = nil, Config.Post.Far, CFrame.identity
 	for i, post in posts do
 		local owner = Campaign.Owner[i]
-		if if owner == unit.Team then not Posts.Up[i] else i == Campaign.Active and owner ~= "" and Posts.Up[i] and not post.Charged then
+		if if owner == unit.Team then not Posts.Up[i] else (i == Campaign.Active or i == sent) and owner ~= "" and Posts.Up[i] and not post.Charged then
 			local at = post.Radio.CFrame * CFrame.new(0, -3.9, -4.5) -- in front of the table, back to the set
-			local d = (at.Position - unit.Root.Position).Magnitude
+			local d = if i == sent then 0 else (at.Position - unit.Root.Position).Magnitude
 			local taken = post.Worker ~= nil and post.Worker.Alive and os.clock() < post.Bot
 			if d < bestAt and not taken then
 				best, bestAt, spot = i, d, at

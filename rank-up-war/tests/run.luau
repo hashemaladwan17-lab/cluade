@@ -231,17 +231,84 @@ ok(Rules.hidden(cloud, v3(0, 0, 0), v3(0, 0, -45)), "but he may stand in it")
 ok(not Rules.hidden(cloud, v3(3, 3, 3), v3(3, 3, 3)), "no distance, no smoke")
 
 for id, f in Config.Fighters do
-	ok(Config.Gadgets[f.Gadget], id .. " carries a gadget that exists")
+	ok(#f.Name > 0 and #f.Gadgets > 0, id .. " has a name and a gadget")
+	for _, gadget in f.Gadgets do
+		ok(Config.Gadgets[gadget], id .. " carries a gadget that exists")
+	end
+	for gadget in f.More or {} do
+		ok(table.find(f.Gadgets, gadget), id .. " carries more of something he may bring")
+	end
 	ok(f.Guns[1] == id, id .. " starts with his own gun")
 	for _, gun in f.Guns do
-		ok(Config.Weapons[gun] and Config.Weapons[gun].Class == Config.Weapons[id].Class, gun .. " belongs to " .. id)
+		ok(Config.Weapons[gun] and Config.Weapons[gun].Class ~= "Sidearm" and Config.Weapons[gun].Class ~= "Vehicle", gun .. " is one to carry")
 	end
 end
+eq(Rules.carries(Config, "Compact", "Launcher") .. Rules.carries(Config, "Rifle", "Launcher"), "31", "anti-vehicle carries three rockets")
+eq(Rules.work(Config, "Smg", "Revive", 4) + Rules.work(Config, "Rifle", "Revive", 4), 6, "a medic needs half the time")
+eq(Rules.work(Config, "Smg", "Repair", 4), 4, "but not for repairs")
+
+-- squads
+local places = Config.Match.TeamSize / #Config.Squads
+ok(#Config.Places == #Config.Squads and #Config.SquadText == #Config.Squads, "every squad has its bots and its job")
+for i, list in Config.Places do
+	eq(#list, places, `squad {i} has a fighter for every place`)
+	for _, id in list do ok(Config.Fighters[id], id .. " is a fighter") end
+end
+local has = {}
+for _, list in Config.Places do for _, id in list do has[id] = true end end
+for name, call in Config.Calls do
+	ok(call.Needs == nil or has[call.Needs], name .. ": a bot who can help is there")
+	ok(#call.Name <= 20 and #call.Text > 0, name .. " fits on the wheel")
+end
+for who, list in Config.CallOrder do
+	eq(#list, 8, who .. ": eight on the wheel")
+	local once = {}
+	for _, name in list do
+		ok(Config.Calls[name] and not once[name], `{who}: {name} is a call, once`)
+		once[name] = true
+	end
+end
+eq(Rules.squadFor({ 0, 0, 0 }, 4), 1, "the first one in")
+eq(Rules.squadFor({ 1, 3, 2 }, 4), 2, "where most are")
+eq(Rules.squadFor({ 4, 3, 2 }, 4), 2, "and there is room")
+eq(Rules.squadFor({ 4, 4, 4 }, 4), 1, "all full")
+do
+	local own, up = { "Red", "Red", "Blue", "Blue", "" }, { true, false, true, true, true }
+	local function goal(team, sector) return Rules.objective(own, 3, up, team, sector) end
+	eq(goal("Red", 3), "Take", "the sector being fought over")
+	eq(goal("Blue", 3), "Hold", "its owner holds it")
+	eq(goal("Red", 2), "Mend", "your own wrecked post")
+	eq(goal("Red", 1), nil, "nothing to do at a quiet one")
+	eq(goal("Red", 4), "Blow", "the enemy's post behind the front")
+	eq(goal("Blue", 2), nil, "one that is down already")
+	eq(goal("Red", 5), nil, "nor one nobody holds")
+	local function mission(team, squad) local k, s = Rules.mission(own, 3, up, team, squad) return k .. s end
+	eq(mission("Red", 1) .. mission("Red", 2) .. mission("Red", 3), "Take3Mend2Blow4", "a job for each squad")
+	eq(mission("Blue", 1) .. mission("Blue", 2) .. mission("Blue", 3), "Hold3Hold3Blow1", "or the front")
+	local function done(team, kind, sector) return tostring(Rules.done(own, 3, up, team, kind, sector)) end
+	eq(done("Red", "Take", 3) .. done("Blue", "Take", 3) .. done("Red", "Take", 4), "niltruefalse", "taking")
+	eq(done("Blue", "Hold", 3) .. done("Red", "Hold", 3) .. done("Blue", "Hold", 4), "nilfalsetrue", "holding")
+	eq(done("Red", "Mend", 2) .. done("Red", "Mend", 1) .. done("Blue", "Mend", 2), "niltruefalse", "repairing")
+	eq(done("Red", "Blow", 4) .. done("Blue", "Blow", 2) .. done("Red", "Blow", 1), "niltruefalse", "blowing up")
+	-- what headquarters sets is always something that can be done, whatever the map looks like
+	for n = 1, 3000 do
+		local o, u = {}, {}
+		for i = 1, 5 do o[i], u[i] = ({ "Red", "Blue", "" })[math.random(3)], math.random() < 0.5 end
+		local active, team, squad = math.random(5), ({ "Red", "Blue" })[math.random(2)], math.random(3)
+		local kind, sector = Rules.mission(o, active, u, team, squad)
+		ok(kind and Rules.done(o, active, u, team, kind, sector) == nil, "a mission still to be done")
+	end
+end
+for kind, spec in Config.Vehicles do
+	ok(spec.Fixed or (spec.Hurt.Mine or 0) > 0, kind .. " can run over a mine")
+end
+ok(Config.Mine.Arm > 0 and Config.Mine.Reach < 15 and Config.Drone.Range <= Config.Scout.Range, "tools")
 ok(Config.Revive.Time < Config.Match.RespawnTime, "a revive beats waiting to respawn")
 
 local function yes() return true end
-local setup = Rules.setup(Config, "Rifle", { Gun = "Battle", Gadget = "Radio", Vest = "Heavy" }, 3, yes)
-ok(setup.Gun == "Battle" and setup.Gadget == "Radio" and setup.Vest == "Heavy", "a saved loadout is used")
+local setup = Rules.setup(Config, "Rifle", { Gun = "Battle", Gadget = "Smoke", Vest = "Heavy" }, 3, yes)
+ok(setup.Gun == "Battle" and setup.Gadget == "Smoke" and setup.Vest == "Heavy", "a saved loadout is used")
+eq(Rules.setup(Config, "Rifle", { Gadget = "Radio" }, 9, yes).Gadget, Config.Fighters.Rifle.Gadgets[1], "not another fighter's gadget")
 eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 2, yes).Gun, "Rifle", "not before its level")
 eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 9, function() return false end).Gun, "Rifle", "not without its model")
 eq(Rules.setup(Config, "Rifle", { Gun = "Sniper", Gadget = 5, Vest = "Gold" }, 99, yes).Gun, "Rifle", "not another fighter's gun")

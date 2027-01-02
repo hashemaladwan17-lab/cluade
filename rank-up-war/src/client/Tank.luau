@@ -17,6 +17,7 @@ local Wing = require(ReplicatedStorage.War.Wing)
 local Gun = require(script.Parent.Gun)
 local Hold = require(script.Parent.Hold)
 local Panel = require(script.Parent.Panel)
+local Squad = require(script.Parent.Squad)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -233,7 +234,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	local tips = {}
 	local function bind(name: string, tip: string?, touch: UDim2?, fn: (boolean) -> (), ...: any)
 		ContextActionService:BindActionAtPriority("Tank" .. name, function(_, state)
-			fn(state == Enum.UserInputState.Begin)
+			fn(state == Enum.UserInputState.Begin and not (Gun.Choosing and name == "Fire"))
 			return Enum.ContextActionResult.Sink
 		end, touch ~= nil, 2100, ...)
 		if touch then
@@ -304,9 +305,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			end
 		end), K.C, K.ButtonB)
 	end
-	bind("Mark", if rides then "V  tell the driver where to" else "V  mark a target", UDim2.new(1, -230, 1, -290), press(function()
-		combat:FireServer("Mark", cam.CFrame.LookVector.Unit)
-	end), K.V, K.DPadRight, Enum.UserInputType.MouseButton3)
+	bind("Mark", if rides then "V  tell the driver where to, hold for calls" else "V  mark a target, hold for calls", UDim2.new(1, -230, 1, -290), Squad.key, K.V, K.DPadRight, Enum.UserInputType.MouseButton3)
 	if spec.Smoke > 0 and not rides then
 		bind("Smoke", "G  smoke", UDim2.new(1, -390, 1, -130), press(function()
 			combat:FireServer("TankSmoke")
