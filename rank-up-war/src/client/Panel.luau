@@ -12,14 +12,15 @@ local Panel = {}
 
 local gui = Ui.new("ScreenGui", { Name = "WarTank", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, Enabled = false, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
 
--- the glass: a hole in a black sheet
+-- the glass: a hole in a black sheet, under the map, the score and the messages
+local sheet = Ui.new("ScreenGui", { Name = "WarGlass", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1, Enabled = false, Parent = gui.Parent })
 local masks: { [string]: Frame } = {}
 for name, m in ({
 	Slit = { Size = UDim2.fromScale(0.8, 0.4), Constraint = Enum.SizeConstraint.RelativeXY, Corner = UDim.new(0, 26) },
 	Scope = { Size = UDim2.fromScale(0.86, 0.7), Constraint = Enum.SizeConstraint.RelativeXY, Corner = UDim.new(0, 60) },
 	Sight = { Size = UDim2.fromScale(0.94, 0.94), Constraint = Enum.SizeConstraint.RelativeYY, Corner = UDim.new(0.5, 0) },
 } :: { [string]: { Size: UDim2, Constraint: Enum.SizeConstraint, Corner: UDim } }) do
-	masks[name] = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.47), Size = m.Size, SizeConstraint = m.Constraint, BackgroundTransparency = 1, Visible = false, Parent = gui }, { Ui.new("UICorner", { CornerRadius = m.Corner }), Ui.new("UIStroke", { Color = Color3.fromRGB(6, 7, 7), Thickness = 1400 }) })
+	masks[name] = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.47), Size = m.Size, SizeConstraint = m.Constraint, BackgroundTransparency = 1, Visible = false, Parent = sheet }, { Ui.new("UICorner", { CornerRadius = m.Corner }), Ui.new("UIStroke", { Color = Color3.fromRGB(6, 7, 7), Thickness = 1400 }) })
 end
 Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = C.Text, Parent = gui })
 
@@ -67,10 +68,10 @@ end
 
 function Panel.open(text: string)
 	keys.Text = text
-	gui.Enabled = true
+	gui.Enabled, sheet.Enabled = true, true
 end
 function Panel.close()
-	gui.Enabled = false
+	gui.Enabled, sheet.Enabled = false, false
 end
 function Panel.glass(view: string)
 	for name, m in masks do

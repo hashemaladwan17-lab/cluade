@@ -36,19 +36,59 @@ local Config = load("src/shared/Config.luau")
 local Drive = load("src/shared/Drive.luau", { require = function() return Config end, script = { Parent = {} } })
 local assets = if process.args[1] then rbx.deserializeModel(fs.readFile(process.args[1]))[1] else nil
 
-for _, from in { assets or false, false } do
+-- Boxes of the right size for the kinds that have no stand-in in the game.
+local boxes = rbx.Instance.new("Folder")
+local lot = rbx.Instance.new("Folder")
+lot.Name, lot.Parent = "Vehicles", boxes
+for _, kind in { "Carrier", "Ifv", "Lorry" } do
+	for _, army in { "A", "B" } do
+		local spec, m = Config.Vehicles[kind], rbx.Instance.new("Model")
+		local b, groups = spec.Body, {}
+		m.Name, m.Parent = kind .. "_" .. army, lot
+		local function add(group, size, at)
+			local g = groups[group] or rbx.Instance.new("Model")
+			groups[group] = g
+			g.Name, g.Parent = group, m
+			local p = rbx.Instance.new("Part")
+			p.Name, p.Size, p.CFrame, p.Transparency, p.Parent = group, size, rbx.CFrame.new(at), 0, g
+			return p
+		end
+		local hull = add("Hull", v3(b.X, 7.5, b.Z), v3(0, 3.75, 0))
+		if next(spec.Mounts) then
+			add("Turret", v3(5, 2, 5), v3(0, 8.5, -2))
+			add("Barrel", v3(0.4, 0.4, 6), v3(0, 8.5, -7))
+			for name, at in { TurretRing = v3(0, 7.5, -2), BarrelPivot = v3(0, 8.5, -4), Muzzle = v3(0, 8.5, -10), Hatch = v3(1.5, 9.5, -1) } do
+				local a = rbx.Instance.new("Attachment")
+				a.Name, a.CFrame, a.Parent = name, rbx.CFrame.new(at - hull.CFrame.Position), hull
+			end
+		end
+	end
+end
+for _, from in { assets or false, boxes } do
 	local war = { Config = Config, Drive = Drive }
 	local storage = { War = war, FindFirstChild = function() return from or nil end }
+	local function there(kind, team) return from and from.Vehicles:FindFirstChild(`{kind}_{Config.Teams[team].Gear}`) end
 	local Rig = load("src/server/Rig.luau", { game = { GetService = function() return storage end }, require = function(m) return m end })
 	for kind, spec in Config.Vehicles do
 		for _, team in { "Red", "Blue" } do
-			local what = `{kind} {team}{if from then "" else ", stand-in"}: `
+			local what = `{kind} {team}{if from ~= boxes then "" else ", stand-in"}: `
+			if not there(kind, team) and kind ~= "Tank" and kind ~= "Truck" then
+				print(what .. "has no model yet")
+				continue
+			end
 			local rig = Rig.build(team, kind, rbx.CFrame.identity)
 			local body = rig.Body
 			for _, role in spec.Crew do
 				ok(rig.Seats[role], what .. "no seat for the " .. role)
+				local ways = 0
+				for _, door in rig.Doors do
+					ways += if table.find(door.Roles, role) then 1 else 0
+				end
+				ok(ways == 1, `{what}{ways} doors lead to the {role}`)
+				local eye = if spec.Open or Config.Crew[role].Rides then role .. "Eye" else "Eye"
+				ok(rig.Model:FindFirstChild(eye), what .. "no eyes for the " .. role)
 			end
-			ok(rig.Mounts.Turret, what .. "no gun that works")
+			ok(rig.Mounts.Turret or not next(spec.Mounts), what .. "no gun that works")
 			for name in spec.Mounts do
 				if not rig.Mounts[name] then
 					print(what .. "has no " .. name .. " gun yet")
@@ -65,13 +105,18 @@ for _, from in { assets or false, false } do
 			for role, seat in rig.Seats do
 				local p = seat.CFrame.Position
 				ok(p.X > lo.X and p.X < hi.X and p.Z > lo.Z and p.Z < hi.Z and p.Y > lo.Y and p.Y < hi.Y, `{what}the {role} sits at {p}`)
-				ok(spec.Tracks == false or p.Y + 4.2 < hi.Y, `{what}the head of the {role} is at {p.Y + 4.2}, the roof at {hi.Y}`)
+				ok(spec.Open or p.Y + 4.2 < hi.Y, `{what}the head of the {role} is at {p.Y + 4.2}, the roof at {hi.Y}`)
 			end
-			if spec.Tracks then
+			for a, one in rig.Seats do
+				for b, other in rig.Seats do
+					ok(a == b or (one.CFrame.Position - other.CFrame.Position).Magnitude > 1.5, `{what}{a} and {b} sit on each other`)
+				end
+			end
+			if not spec.Open then
 				-- nothing of the vehicle right in front of the glasses
 				local turret = rig.Mounts.Turret
 				local hatch = rig.Model:GetAttribute("Hatch")
-				for view, eye in { Slit = Config.Eyes.Slit, Sight = turret.Pivot + Config.Eyes.Sight, Scope = hatch + Config.Eyes.Scope, Hatch = hatch + Config.Eyes.Hatch } do
+				for view, eye in { Slit = spec.Slit, Sight = turret.Pivot + spec.Mounts.Turret.Eye, Scope = if hatch then hatch + v3(0, Config.Lookout, 0) else nil } do
 					for _, p in rig.Model:GetDescendants() do
 						if p:IsA("BasePart") and p.Transparency < 1 then
 							for ahead = 0, 6, 0.5 do

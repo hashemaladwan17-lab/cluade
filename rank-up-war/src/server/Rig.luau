@@ -258,7 +258,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 		for i, role in benches do -- left, right, left: across from each other
 			local way = if i % 2 == 1 then -1 else 1
 			local spot = above(hold.At.X + way * (room.X / 2 - 1), hold.At.Y + 1.2, hold.At.Z + room.Z * ((i + 1) // 2 - 0.5) / rows - room.Z / 2)
-			seat(role, CFrame.lookAlong(spot, V(-way, 0, 0)), body)
+			seat(role, CFrame.lookAt(spot, spot - V(way, 0, 0)), body)
 			eye(role, spot + V(-way * 0.5, 2.8, 0), body)
 		end
 		door(prompt(V(0, 0, long + 1), "Get in the back", 0.4, 9), benches)

@@ -304,7 +304,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			eye = Drive.gun(cf, at, math.atan2(-to.X, -to.Z), 0, under) * m.Eye
 		elseif view == "Scope" or view == "Hatch" then
 			local rim, turret = model:GetAttribute("Hatch") :: Vector3, Drive.mounting(model, "Turret")
-			eye = cf * Drive.carried(turret, rim, yawOf(model, "Turret")) + V(0, Config.Eyes[view], 0)
+			eye = cf * Drive.carried(turret, rim, yawOf(model, "Turret")) + V(0, Config.Lookout, 0)
 		end
 		if World.Shake > 0.01 then
 			World.Shake *= math.exp(-dt * 4.5)

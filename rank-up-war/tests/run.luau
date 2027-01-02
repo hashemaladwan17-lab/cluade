@@ -201,12 +201,12 @@ ok(rocket >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 3 >= Co
 for kind, spec in Config.Vehicles do
 	ok(Config.War.Cost[kind] and Config.Coins[kind] and Config.Xp[kind] and Config.Base.Depot[kind], kind .. " has a price, a reward and a place at the depot")
 	for _, role in spec.Crew do
-		ok(Config.Crew[role] and #spec.Views[role] > 0, `{kind}: {role} is a place with a view`)
+		ok(Config.Crew[role] and #(if Config.Crew[role].Rides then spec.Views.Rider else spec.Views[role]) > 0, `{kind}: {role} is a place with a view`)
 	end
 	for name, m in spec.Mounts do
 		ok(table.find(spec.Crew, m.By) and Config.Weapons[m.Gun] and m.Low < m.High and (not m.On or spec.Mounts[m.On]), `{kind}: mount {name}`)
 	end
-	for _, weapon in { "Rocket", "AP", "HE", "Drone", "Shell", "Frag" } do
+	for _, weapon in { "Rocket", "AP", "HE", "Drone", "Shell", "Frag", "Auto" } do
 		ok(spec.Hurt[weapon], `{kind}: nothing says what {weapon} does to it`)
 	end
 	for part in spec.Parts do
@@ -396,7 +396,7 @@ for i, s in Config.Sectors do
 end
 local function crushed(q)
 	local thing = if q.Parent == map then q else q.Parent
-	return thing.Name:match("^Sandbag") or thing.Name:match("^Barrier") or thing.Name:match("^Fence")
+	return thing.Name:match("^Sandbag") or thing.Name:match("^Barrier") or thing.Name:match("^Fence") or thing.Name:match("^BurntCar") or thing.Name:match("^PowerPole") -- as in Tanks
 end
 -- command posts: one in every sector, inside the ring; defences for both armies in every sector
 for i, s in Config.Sectors do
@@ -410,10 +410,17 @@ for i, s in Config.Sectors do
 		ok(works and #works:GetChildren() >= 6, `{s.Name}: too few defences for {team}, {works and #works:GetChildren()}`)
 	end
 end
+for kind, spec in Config.Vehicles do -- they stand side by side
+	for other, o in Config.Vehicles do
+		local a, b = Config.Base.Depot[kind], Config.Base.Depot[other]
+		ok(kind == other or math.abs(a[1] - b[1]) > (spec.Body.X + o.Body.X) / 2 + 4, `{kind} and {other} stand too close together`)
+	end
+end
 -- a vehicle gets from the depot to the road without hitting anything, and so does everybody who deploys beside it
 for _, side in { 1, -1 } do
 	local d = Config.Base.Depot
-	for kind, half in { Tank = 7, Truck = 5 } do
+	for kind, spec in Config.Vehicles do
+		local half = spec.Body.X / 2 + 1.3
 		local x, z = (d.X + d[kind][1]) * side, d[kind][2] * side
 		for _ = 1, 200 do
 			local rx, rz = Rules.byRoad(Config.Road, x, z, 0, 0, 32)

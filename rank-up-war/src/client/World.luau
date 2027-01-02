@@ -360,7 +360,7 @@ local screens = ring(10, function()
 	local at = point()
 	return {
 		At = at,
-		Smoke = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(206, 206, 202)), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.15, 0.06), NumberSequenceKeypoint.new(0.7, 0.15), NumberSequenceKeypoint.new(1, 1) }), Rate = 9, Lifetime = NumberRange.new(4.5, 6), Speed = NumberRange.new(3, 9), SpreadAngle = Vector2.new(180, 180), RotSpeed = NumberRange.new(-14, 14), Drag = 0.7, Acceleration = V(0.6, 0.5, 0) }),
+		Smoke = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(148, 149, 147)), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.15, 0.06), NumberSequenceKeypoint.new(0.7, 0.15), NumberSequenceKeypoint.new(1, 1) }), Rate = 9, Lifetime = NumberRange.new(4.5, 6), Speed = NumberRange.new(3, 9), SpreadAngle = Vector2.new(180, 180), RotSpeed = NumberRange.new(-14, 14), Drag = 0.7, Acceleration = V(0.6, 0.5, 0) }),
 	}
 end)
 function World.smoke(at: Vector3, radius: number, lasts: number)

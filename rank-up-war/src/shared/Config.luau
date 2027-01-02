@@ -89,7 +89,7 @@ Config.Sectors = { -- Supply: what its command post brings in, a minute
 	{ Name = "COALITION HQ", X = 540, Z = 70, Supply = 8 },
 }
 -- Where an army comes from: tents, and the depot its vehicles leave from. The east is the same, turned half round.
-Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Tank = { -11, 18 }, Truck = { 11, 18 }, Ifv = { -31, 18 }, Carrier = { -50, 18 }, Lorry = { 28, 14 } } }
+Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Lorry = { 11, 18 }, Truck = { -2, 18 }, Tank = { -17, 18 }, Ifv = { -34, 18 }, Carrier = { -50, 18 } } }
 
 -- The main road, west to centre. The east half is the same road turned half round.
 Config.Road = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
@@ -189,7 +189,7 @@ Config.Tank = {
 		Roof = { By = "Commander", Low = -0.12, High = 0.7, Swing = 2.4, Lift = 2, Gun = "Heavy", On = "Turret" },
 	},
 	Health = 1000, Speed = 30, Accel = 12, Turn = 0.65,
-	Ride = 3, Body = Vector3.new(11.4, 4.4, 23), Slit = Vector3.new(-2.2, 1.9, -6.5), Bullet = 0,
+	Ride = 3, Body = Vector3.new(11.4, 4.4, 23), Slit = Vector3.new(-3.4, 1, -11.3), Bullet = 0, -- under the barrel and well beside it
 	First = 20, Respawn = 100, BotAfter = 40, BotStop = 95, BotSight = 420,
 	Hurt = { Rocket = 400, AP = 420, HE = 180, Drone = 450, Shell = 500, Frag = 40, Auto = 5 },
 	Parts = { TrackL = 140, TrackR = 140, Engine = 300, Turret = 450, Gun = 450 },
@@ -250,7 +250,7 @@ Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engin
 -- Outside: seconds for a soldier beside it, and how much of its health that brings back.
 -- Supply: how near a depot or a working command post it is loaded again, a round every so many seconds.
 Config.Repair = { Inside = 10, Patch = 0.6, Outside = 5, Health = 0.2, Supply = 45, Every = 2 }
-Config.Eyes = { Scope = 1.5, Hatch = 1.7 } :: { [string]: number } -- how far over the rim of his hatch a commander looks from
+Config.Lookout = 2.3 -- how far over the rim of his hatch a commander looks from: over the gun and the searchlight beside it
 Config.Screen = { Spread = 30, Radius = 17, Lasts = 14 } -- a tank's smoke: how far off the clouds stand, how big, how long
 Config.Shells = {
 	AP = { Name = "Armour-piercing", Velocity = 1700, Drop = 20, Range = 1800, Radius = 7, Damage = 150, Size = 0.8 },
