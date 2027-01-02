@@ -95,6 +95,7 @@ New players are told what to press the first time they need it, never again once
 `lune run tests/hands`: reloading, bolt and pump for every gun: no hand jumps, and everything is back in place at the end  
 `lune run tests/command`: air strikes, surveillance, supply drops and smoke over the real ground, who may ask for them, and the radar  
 `lune run tests/bots`: bots find cover, duck, keep firing where an enemy hid, throw grenades that reach him, and smoke before they help a fallen man  
+`lune run tests/front [minutes] [seed]`: a battle of 24 bots on the real map: how long they live, how often attacks win and how the front moves, to compare versions  
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war  
 `lune run tests/career`: ranks, orders, medals, season, events and contest over many days  
 `lune run tests/screens/run <folder> && node tests/screens/shot.js <folder>`: draws every menu page and the field screen as pictures, without Studio (fonts and models differ from Roblox); with a screen size behind the folder (`844 390` a phone, `1280 720 pad` a console)
