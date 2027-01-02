@@ -127,6 +127,9 @@ local function spawnPoint(team: string): CFrame
 	return CFrame.lookAt(best, Vector3.new(here.X, best.Y, here.Z))
 end
 
+Tanks.rear = function(team: string): Vector3
+	return spawnPoint(team).Position
+end
 -- Vehicles stand in front of the depot, facing the gate, and cost supplies.
 Tanks.place = function(team: string, kind: string): CFrame
 	local d, sign = Config.Base.Depot, if team == "Red" then 1 else -1

@@ -109,6 +109,9 @@ end
 local GROUPS = {
 	Turret = { Yaw = "Turret", Pitch = "Barrel", Ring = "TurretRing", Pivot = "BarrelPivot", Muzzle = "Muzzle" },
 	Roof = { Yaw = "Roof", Pitch = "RoofGun", Ring = "RoofRing", Pivot = "RoofPivot", Muzzle = "RoofMuzzle" },
+	-- in the doors of a helicopter; in the model they point to the front as well
+	Left = { Yaw = "LeftMount", Pitch = "LeftGun", Ring = "LeftRing", Pivot = "LeftPivot", Muzzle = "LeftMuzzle" },
+	Right = { Yaw = "RightMount", Pitch = "RightGun", Ring = "RightRing", Pivot = "RightPivot", Muzzle = "RightMuzzle" },
 }
 local CHEST = 0.4 -- the middle of what collides sits this much above the hull frame
 
@@ -171,7 +174,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 
 	-- the mounts: one carried by another comes after it
 	local mounts: { [string]: Drive.Mounting }, turns: { [string]: Part }, carries: { { Group: Instance, By: Part } } = {}, {}, {}
-	for _, name in { "Turret", "Roof" } do
+	for _, name in Drive.Order do
 		local spec, g = t.Mounts[name], GROUPS[name]
 		local ring, pivot, muzzle, gun = find(g.Ring), find(g.Pivot), find(g.Muzzle), model:FindFirstChild(g.Pitch)
 		if spec and ring and pivot and muzzle and gun then -- a model without that gun is a vehicle without that gun
@@ -188,9 +191,18 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 			model:SetAttribute(name .. "Ring", ring)
 			model:SetAttribute(name .. "Pivot", pivot)
 			model:SetAttribute(name .. "Reach", (muzzle - pivot).Magnitude)
-			model:SetAttribute(name .. "Yaw", 0)
+			model:SetAttribute(name .. "Yaw", if spec.Arc then spec.Arc[1] else 0)
 			model:SetAttribute(name .. "Pitch", 0)
 			model:SetAttribute(name .. "Belt", Config.Weapons[spec.Gun].Mag)
+		end
+	end
+	for _, r in { { "Rotor", "RotorHub" }, { "TailRotor", "TailHub" } } do -- each machine spins them for itself, see client Tank
+		local name = r[1]
+		local hub, group = find(r[2]), model:FindFirstChild(name)
+		if hub and group then
+			local axle = root(name .. "Root", Vector3.one, hub)
+			motor(name .. "Spin", body, axle)
+			table.insert(carries, { Group = group, By = axle })
 		end
 	end
 	for _, p in parts do
@@ -261,16 +273,34 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 			seat(role, CFrame.lookAt(spot, spot - V(way, 0, 0)), body)
 			eye(role, spot + V(-way * 0.5, 2.8, 0), body)
 		end
-		door(prompt(V(0, 0, long + 1), "Get in the back", 0.4, 9), benches)
+		if hold.Sides then
+			for _, x in { -0.6, 0.6 } do
+				door(prompt(V(x * t.Body.X, -1, above(0, 0, hold.At.Z).Z), "Get in", 0.4, 9), benches)
+			end
+		else
+			door(prompt(V(0, 0, long + 1), "Get in the back", 0.4, 9), benches)
+		end
 		model:SetAttribute("Hold", above(hold.At.X, hold.At.Y, hold.At.Z)) -- what they see of it: see client Hold
 	end
 	if t.Open then
 		for _, role in crew do
-			local guns = role == "Gunner"
-			local spot = find(if guns then "GunSeat" else role .. "Seat") or (if guns then above(0, 5.5, 5.8) else above(-1.5, 2.9, -1.2))
-			seat(role, C(spot), if guns then turret else body)
-			eye(role, if guns then V(0, (mounts.Turret :: Drive.Mounting).Pivot.Y + 0.95, spot.Z - 0.9) else spot + V(0, 3, -0.7), if guns then turret else body)
-			door(prompt(if guns then V(0, spot.Y, spot.Z + 3) else V(spot.X * 2.4, spot.Y, spot.Z), Config.Crew[role].Verb, 0.4, 9), { role })
+			local gun: string?, armed = nil, false
+			for name, m in t.Mounts do
+				armed = armed or m.By == role
+				gun = if m.By == role and mounts[name] then name else gun
+			end
+			if gun then -- he goes round with it
+				local pivot, arc = mounts[gun].Pivot, t.Mounts[gun].Arc
+				local spot = find(if gun == "Turret" then "GunSeat" else role .. "Seat") or above(0, 5.5, 5.8)
+				seat(role, C(spot), turns[gun])
+				eye(role, V(pivot.X, pivot.Y + 0.95, spot.Z - 0.9), turns[gun])
+				door(prompt(if arc then V(math.sign(-arc[1]) * t.Body.X * 0.6, -1, pivot.Z) else V(0, spot.Y, spot.Z + 3), Config.Crew[role].Verb, 0.4, 9), { role })
+			elseif not armed then
+				local spot = find(role .. "Seat") or above(-1.5, 2.9, -1.2)
+				seat(role, C(spot), body)
+				eye(role, spot + V(0, 3, -0.7), body)
+				door(prompt(V(spot.X * 2.4, spot.Y, spot.Z), Config.Crew[role].Verb, 0.4, 9), { role })
+			end
 		end
 		model:SetAttribute("Open", true)
 	else
@@ -301,8 +331,9 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	turn.Parent = body
 	local engine = Instance.new("Sound")
 	engine.Name = "Motor"
-	engine.SoundId, engine.Volume, engine.Looped = Config.Sounds.TankEngine.Id, Config.Sounds.TankEngine.Volume, true
-	engine.RollOffMinDistance, engine.RollOffMaxDistance = 25, 600
+	local noise = Config.Sounds[t.Sound or "TankEngine"]
+	engine.SoundId, engine.Volume, engine.Looped = noise.Id, noise.Volume, true
+	engine.RollOffMinDistance, engine.RollOffMaxDistance = noise.Near or 25, noise.Far or 600
 	engine.Parent = body
 	model:SetAttribute("Kind", kind)
 	model:SetAttribute("Side", team)

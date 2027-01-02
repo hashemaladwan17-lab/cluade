@@ -90,8 +90,8 @@ function Panel.aim(at: Vector2?, able: boolean)
 	end
 end
 
--- guns: what this man has to shoot with, in words. ready: 0 to 1, how far it is loaded.
-function Panel.show(model: Model, role: string, speed: number, range: number?, guns: string, ready: number)
+-- high: over the ground, for what flies. guns: what this man has to shoot with, in words. ready: 0 to 1, how far it is loaded.
+function Panel.show(model: Model, role: string, speed: number, high: number?, range: number?, guns: string, ready: number)
 	local spec = Config.Vehicles[model:GetAttribute("Kind") :: string]
 	local function num(name: string): number
 		local n = model:GetAttribute(name)
@@ -109,7 +109,7 @@ function Panel.show(model: Model, role: string, speed: number, range: number?, g
 	shapes.TrackL.Visible, shapes.TrackR.Visible = spec.Tracks, spec.Tracks
 	ring.Visible = model:GetAttribute("TurretReach") ~= nil
 	ring.Rotation = -math.deg((model:GetAttribute("TurretYaw") or 0) :: number)
-	state.Text = ("%s %d%%    %d KM/H"):format(string.upper(spec.Name), math.ceil(health * 100), speed * 0.28 * 3.6) .. (if range then ("    %d M"):format(range * 0.28) else "")
+	state.Text = ("%s %d%%    %d KM/H"):format(string.upper(spec.Name), math.ceil(health * 100), speed * 0.28 * 3.6) .. (if high then ("    %d M UP"):format(high * 0.28) else "") .. (if range then ("    %d M"):format(range * 0.28) else "")
 	state.TextColor3 = if health <= 0.25 then C.Bad else C.Text
 	load.Text = guns
 	load.TextColor3 = if ready < 1 then C.Sub else C.Text
@@ -126,7 +126,7 @@ function Panel.show(model: Model, role: string, speed: number, range: number?, g
 		end
 		local name = (model:GetAttribute(r .. "Is") or "") :: string
 		local shown = if r == role then "YOU" elseif name == "" then "free" elseif name == "Bot" then "bot" else (name:gsub("[<>&]", ""))
-		table.insert(who, ('<font color="%s">%d %s  %s</font>'):format(hex(if r == role then C.Good elseif name == "" or name == "Bot" then C.Sub else C.Text), i, string.upper(Config.Crew[r].Name), shown))
+		table.insert(who, ('<font color="%s">%d %s  %s</font>'):format(hex(if r == role then C.Good elseif name == "" or name == "Bot" then C.Sub else C.Text), i, string.upper(if r == "Driver" and spec.Pilot then spec.Pilot else Config.Crew[r].Name), shown))
 	end
 	if places > 0 then
 		table.insert(who, ('<font color="%s">%d+ PASSENGERS  %d of %d</font>'):format(hex(if Config.Crew[role].Rides then C.Good else C.Sub), first, taken, places))

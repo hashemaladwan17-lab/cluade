@@ -220,6 +220,8 @@ local TRACK_S = { { -330, 62 }, { -300, 190 }, { -190, 300 }, { -40, 330 }, { 24
 
 local DEPOT = { Config.Base.Depot.X, Config.Base.Depot.Z }
 local TRACK_D = { { -632, -34 }, { -632, 14 } } -- into the depot
+local PAD = { DEPOT[1] + Config.Base.Depot.Heli[1], Config.Base.Depot.Heli[2] } -- where the helicopter stands
+local PATH_H = { { -574, 14 }, { -568, 56 }, { PAD[1] + 6, PAD[2] - 24 } } -- the way to it on foot
 -- Something still burning: x, z, height over the ground, size, flames
 local BURNING: { { any } } = { { -142, 56, 5, 1.1, true }, { -52, 88, 9, 0.9, false }, { -24, 9, 2.5, 0.7, true }, { -228, 142, 12, 1.4, false }, { 24, -160, 38, 1.5, false } }
 local function shapeGround()
@@ -239,6 +241,7 @@ local function shapeGround()
 	pad(-150, -300, 40) -- farm
 	pad(-440, 280, 38) -- chapel hill
 	pad(DEPOT[1], DEPOT[2], 58, M.Ground)
+	pad(PAD[1], PAD[2], 37, M.Ground)
 	for _, r in RUINS do
 		pad(r.X, r.Z, 56, M.Ground)
 		reserve(r.X, r.Z, 64)
@@ -247,6 +250,7 @@ local function shapeGround()
 	road(TRACK_N, 6, M.Sand)
 	road(TRACK_S, 6, M.Sand)
 	road(TRACK_D, 6, M.Sand)
+	road(PATH_H, 3, M.Sand)
 	road(MAIN_ROAD, 9, M.Sand)
 	trench({ { -128, -150 }, { -118, -104 }, { -134, -72 }, { -120, -36 }, { -134, -8 } })
 	trench({ { -128, 40 }, { -118, 82 }, { -136, 118 }, { -122, 164 }, { -138, 206 } })
@@ -1062,6 +1066,44 @@ local function mast(cf: CFrame, tall: number)
 	dish.Shape = Enum.PartType.Cylinder
 end
 
+-- A landing pad: the circle with its H, lamps along the edge, a windsock, drums and a fire point.
+local function helipad(cf: CFrame)
+	local m = model("Helipad")
+	local white, steel = rgb(206, 202, 188), rgb(86, 88, 86)
+	for ix = -1, 1 do
+		for iz = -1, 1 do -- cast in nine fields
+			part(m, V(15.9, 3, 17.9), cf * CF(ix * 16, -1.25, iz * 18), shade(rgb(132, 130, 123), 0.96 + 0.03 * ((ix * 2 + iz + 3) % 3)), M.Concrete)
+		end
+	end
+	for i = 1, 28 do
+		local a = i / 28 * math.pi * 2
+		part(m, V(0.9, 0.06, 3.2), cf * CFrame.Angles(0, a, 0) * CF(14, 0.27, 0), white, M.SmoothPlastic, true)
+	end
+	for _, l in { { 1.4, 11, -3.4 }, { 1.4, 11, 3.4 }, { 5.6, 1.4, 0 } } do
+		part(m, V(l[1], 0.06, l[2]), cf * CF(l[3], 0.27, 0), white, M.SmoothPlastic, true)
+	end
+	for i = 0, 11 do
+		local side, off = i // 3, (i % 3 - 1) * 20
+		local x, z = if side < 2 then off else (if side == 2 then -23.2 else 23.2), if side < 2 then (if side == 0 then -26.2 else 26.2) else off
+		tube(m, cf * CF(x, 0.2, z), 0.5, 0.5, steel, M.Metal, true)
+		part(m, V(0.34, 0.3, 0.34), cf * CF(x, 0.8, z), rgb(255, 206, 120), M.Neon, true)
+	end
+	local sock = beside(cf, 31, -18)
+	tube(m, sock, 17, 0.3, steel, M.Metal)
+	for i = 0, 4 do -- hangs half full
+		tube(m, sock * CF(0.3 + i * 1.5, 16.2 - i * i * 0.13, 0) * CFrame.Angles(0, 0, -math.pi / 2 - i * 0.16), 1.56, 1.7 - i * 0.2, if i % 2 == 0 then rgb(196, 88, 40) else rgb(212, 206, 190), M.Fabric, true)
+	end
+	local fire = beside(cf, -28, 16)
+	part(m, V(4.4, 3.6, 0.3), fire * CF(0, 3.4, 0), rgb(150, 44, 34), M.WoodPlanks)
+	for _, s in { -1, 1 } do
+		tube(m, fire * CF(s * 1.8, -1, 0.3), 6, 0.25, steel, M.Metal)
+		tube(m, fire * CF(s * 1.1, 1.9, -0.5), 2.2, 0.8, rgb(168, 40, 32), M.Metal)
+	end
+	for i = 0, 4 do
+		tube(m, beside(cf, -28 - i % 2 * 2.3, -6 - i * 2.2) * CF(0, 0.1, 0), 3, 2, shade(rgb(78, 86, 62), 0.9 + i % 3 * 0.08), M.CorrodedMetal)
+	end
+end
+
 local function flag(cf: CFrame, color: Color3)
 	local m = model("Flag")
 	part(m, V(3, 3, 3), cf * CF(0, -0.9, 0), rgb(134, 131, 124), M.Concrete)
@@ -1406,6 +1448,10 @@ local function furnish()
 	reserve(-566, 4, 6)
 	both(-566, 4, 0, function(x, z, yaw)
 		mast(onGround(x, z, yaw), 58)
+	end)
+	reserve(PAD[1], PAD[2], 36)
+	both(PAD[1], PAD[2], 0, function(x, z, yaw)
+		helipad(onGround(x, z, yaw))
 	end)
 	reserve(-520, -46, 5)
 	both(-520, -46, 0, function(x, z, yaw)

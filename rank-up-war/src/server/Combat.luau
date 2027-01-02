@@ -490,7 +490,7 @@ task.spawn(function()
 		for _, unit in Soldiers.Units do
 			if unit.Alive and (not unit.Root:IsDescendantOf(workspace) or unit.Root.Position.Y < workspace.FallenPartsDestroyHeight + 20) then
 				lost(unit)
-			elseif unit.Riding then
+			elseif unit.Riding or unit.Chute then
 				(seen :: any)[unit] = nil
 			elseif unit.Player and unit.Alive then
 				local p, s = unit.Root.Position, seen[unit]

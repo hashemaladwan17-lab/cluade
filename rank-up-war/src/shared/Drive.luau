@@ -89,6 +89,8 @@ function Drive.step(body: BasePart, state: State, throttle: number, steer: numbe
 	move.VectorVelocity = look * V(1, 0, 1) * state.Speed + V(0, math.clamp((ride - cf.Y) * 7, -45, 22), 0)
 end
 
+Drive.Order = { "Turret", "Roof", "Left", "Right" } -- the mounts there are: what is carried comes after what carries it
+
 -- A gun on a vehicle, in hull space: the axis it swings round, the pivot it tips on, and how far out the muzzle is.
 -- One that sits on a turret is carried round by it. The server writes these on the model, everybody reads them there.
 export type Mounting = { Ring: Vector3, Pivot: Vector3, Reach: number, On: Mounting? }
@@ -118,11 +120,16 @@ function Drive.axis(m: Mounting, under: number): Vector3
 	return V(ring.X, m.Pivot.Y, ring.Z)
 end
 
--- Hull-space yaw and pitch that point the barrel from its pivot at a spot in the world.
-function Drive.aimAt(body: BasePart, pivot: Vector3, target: Vector3, spec: { Low: number, High: number }): (number, number)
+-- How far a gun in a door can turn: the yaw it can have that comes nearest to this one.
+function Drive.within(yaw: number, spec: { Arc: { number }? }): number
+	local arc = spec.Arc
+	return if arc then arc[1] + math.clamp((yaw - arc[1] + math.pi) % (2 * math.pi) - math.pi, -arc[2], arc[2]) else yaw
+end
+-- Hull-space yaw and pitch that point the barrel from its pivot at a spot in the world, as far as the mount allows.
+function Drive.aimAt(body: BasePart, pivot: Vector3, target: Vector3, spec: { Low: number, High: number, Arc: { number }? }): (number, number)
 	local d = body.CFrame:VectorToObjectSpace(target - body.CFrame * pivot)
 	local flat = math.sqrt(d.X * d.X + d.Z * d.Z)
-	return math.atan2(-d.X, -d.Z), math.clamp(math.atan2(d.Y, math.max(flat, 0.01)), spec.Low, spec.High)
+	return Drive.within(math.atan2(-d.X, -d.Z), spec), math.clamp(math.atan2(d.Y, math.max(flat, 0.01)), spec.Low, spec.High)
 end
 
 -- Turn `from` toward `to` by at most `step`, the short way round.

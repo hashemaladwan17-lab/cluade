@@ -40,6 +40,7 @@ export type Unit = {
 	Bandages: number,
 	Gadget: number, -- drones or artillery calls left
 	Riding: Model?, -- the vehicle this soldier is in
+	Chute: boolean, -- coming down from an aircraft, on a rope or a parachute
 	Out: boolean, -- and looking out of its hatch
 	DownUntil: number, -- fallen, but can still be revived until then
 	Hurt: { [any]: number }, -- damage taken per attacker, for assists
@@ -382,6 +383,7 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Gadget = 0,
 		DownUntil = 0,
 		Riding = nil,
+		Chute = false,
 		Out = false,
 		Hurt = {},
 		Stats = { Kills = 0, Deaths = 0 },
@@ -458,6 +460,84 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 		torso:ApplyImpulse(push * torso.AssemblyMass)
 	end
 	task.delay(if unit.Player then Config.Revive.Window + 2 else Config.Revive.Bodies, Soldiers.remove, unit)
+end
+
+-- A parachute: twelve gores in two rings, and the lines to his shoulders.
+local function canopy(cloth: Color3): Model
+	local model = Instance.new("Model")
+	model.Name = "Chute"
+	local knot = Instance.new("Part")
+	knot.Name, knot.Size, knot.Transparency = "Knot", Vector3.one * 0.2, 1
+	knot.Parent = model
+	model.PrimaryPart = knot
+	for i = 1, 12 do
+		local way = CFrame.Angles(0, i / 12 * math.pi * 2, 0)
+		for _, ring in { { Out = 3.1, High = 18.6, Tilt = 0.2, Long = 5.2, Wide = 3.2 }, { Out = 7.2, High = 16.8, Tilt = 0.72, Long = 4.4, Wide = 4.3 } } do
+			local p = Instance.new("Part")
+			p.Size, p.Material = Vector3.new(ring.Wide, 0.1, ring.Long), Enum.Material.Fabric
+			p.Color = cloth:Lerp(Color3.new(), if i % 2 == 0 then 0.12 else 0)
+			p.CFrame = way * CFrame.new(0, ring.High, ring.Out) * CFrame.Angles(ring.Tilt, 0, 0)
+			p.Parent = model
+		end
+		local top, low, line = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
+		top.Position, low.Position = (way * CFrame.new(0, 15.3, 8.8)).Position, Vector3.new(if i <= 6 then 0.7 else -0.7, 1.4, 0)
+		top.Parent, low.Parent = knot, knot
+		line.Attachment0, line.Attachment1, line.Width0, line.Width1, line.FaceCamera = top, low, 0.06, 0.06, true
+		line.Color, line.LightInfluence = ColorSequence.new(Color3.fromRGB(196, 190, 170)), 1
+		line.Parent = knot
+	end
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") then
+			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, false, true
+		end
+	end
+	return model
+end
+
+-- Out of an aircraft: down a rope that hangs from it, or under a parachute. His own machine moves him, this only
+-- brakes the fall until he stands.
+function Soldiers.down(unit: Unit, from: BasePart?)
+	local root = unit.Root
+	local things: { Instance } = {}
+	local function new(class: string, parent: Instance): any
+		local i = Instance.new(class)
+		i.Parent = parent
+		table.insert(things, i)
+		return i
+	end
+	unit.Chute = true
+	local brake = new("LinearVelocity", root)
+	brake.Attachment0 = new("Attachment", root)
+	brake.VelocityConstraintMode, brake.LineDirection = Enum.VelocityConstraintMode.Line, Vector3.yAxis
+	brake.LineVelocity, brake.MaxForce = -(if from then Config.Air.RopeSink else Config.Air.Sink), root.AssemblyMass * 600
+	if from then
+		local off = from.CFrame:PointToObjectSpace(root.Position)
+		local top, low, rope = new("Attachment", from), new("Attachment", from), new("Beam", from)
+		top.Position, low.Position = off * Vector3.new(0.8, 0, 1) + Vector3.new(0, 3, 0), off * Vector3.new(0.8, 0, 1) - Vector3.new(0, Config.Air.Rope, 0)
+		rope.Attachment0, rope.Attachment1, rope.Width0, rope.Width1, rope.FaceCamera = top, low, 0.2, 0.2, true
+		rope.Color, rope.LightInfluence = ColorSequence.new(Color3.fromRGB(52, 48, 40)), 1
+	else
+		local chute = canopy(Config.Teams[unit.Team].Cloth)
+		chute:PivotTo(root.CFrame)
+		for _, p in chute:GetChildren() do
+			if p:IsA("BasePart") then
+				local w = Instance.new("WeldConstraint")
+				w.Part0, w.Part1, w.Parent = root, p, p
+			end
+		end
+		chute.Parent = unit.Model
+		table.insert(things, chute)
+	end
+	local floor = RaycastParams.new()
+	floor.FilterDescendantsInstances, floor.RespectCanCollide = { field }, true
+	local ends = os.clock() + 20
+	repeat
+		task.wait(0.1)
+	until not unit.Alive or unit.Riding or not root:IsDescendantOf(workspace) or os.clock() > ends or workspace:Spherecast(root.Position, 0.9, Vector3.new(0, -unit.Humanoid.HipHeight - root.Size.Y / 2 - 0.5, 0), floor)
+	unit.Chute = false
+	for _, thing in things do
+		thing:Destroy()
+	end
 end
 
 function Soldiers.remove(unit: Unit)

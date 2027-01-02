@@ -355,6 +355,29 @@ function World.wake(body: BasePart): (number) -> ()
 	end
 end
 
+-- What the rotor of a helicopter blows off the ground. Call it with how fast the rotor turns, 0 to 1.
+function World.wash(body: BasePart): (number) -> ()
+	local at = point()
+	local dust = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 140, 120)), Size = grow(4, 15), Transparency = fade(0.72), Lifetime = NumberRange.new(1, 1.9), Speed = NumberRange.new(26, 44), EmissionDirection = Enum.NormalId.Front, SpreadAngle = Vector2.new(6, 180), Drag = 1.6, Acceleration = V(0, 2, 0) })
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { workspace:WaitForChild("Vehicles"), workspace:WaitForChild("Soldiers") }
+	local looked = 0
+	body.Destroying:Once(function()
+		at:Destroy()
+	end)
+	return function(power)
+		if os.clock() > looked then
+			looked = os.clock() + 0.15
+			local hit = if power > 0.5 then workspace:Raycast(body.Position, V(0, -42, 0), params) else nil
+			dust.Enabled = hit ~= nil
+			if hit then
+				dust.Rate = 34 * (1 - hit.Distance / 50)
+				at.WorldCFrame = CFrame.new(hit.Position + V(0, 1, 0))
+			end
+		end
+	end
+end
+
 -- A cloud that hides what is behind it for some seconds.
 local screens = ring(10, function()
 	local at = point()

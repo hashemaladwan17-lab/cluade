@@ -321,6 +321,16 @@ function Rules.struck(p: Vector3, half: Vector3, yaw: number): (number, string?)
 	return 1, nil
 end
 
+-- The same for an aircraft: the engines are on top, and it needs its tail.
+function Rules.holed(p: Vector3, half: Vector3): (number, string?)
+	if p.Z > half.Z * 0.45 then
+		return 1.2, "Tail"
+	elseif p.Y > half.Y * 0.45 then
+		return 1.2, "Engine"
+	end
+	return 1, nil
+end
+
 -- Does smoke hide one spot from another?
 export type Cloud = { At: Vector3, Radius: number }
 function Rules.hidden(clouds: { Cloud }, from: Vector3, to: Vector3): boolean

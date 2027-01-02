@@ -65,7 +65,7 @@ Config.War = {
 	-- supplies: what sectors bring in, and what vehicles and artillery use up
 	Start = 180, Most = 400, Low = 40,
 	Reserve = 10, -- a minute, from home, whatever an army holds
-	Cost = { Tank = 60, Ifv = 45, Carrier = 35, Truck = 25, Lorry = 10, Artillery = 15 } :: { [string]: number },
+	Cost = { Tank = 60, Ifv = 45, Carrier = 35, Truck = 25, Lorry = 10, Heli = 40, Artillery = 15 } :: { [string]: number },
 	DugIn = 180, -- seconds an army holds a sector before its defences stand
 	Switch = 600, -- seconds before you can change armies again
 	PayEvery = 300, Pay = 25, PaySector = 10, -- seconds; and pay for your service, more for every sector your army holds
@@ -89,7 +89,7 @@ Config.Sectors = { -- Supply: what its command post brings in, a minute
 	{ Name = "COALITION HQ", X = 540, Z = 70, Supply = 8 },
 }
 -- Where an army comes from: tents, and the depot its vehicles leave from. The east is the same, turned half round.
-Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Lorry = { 11, 18 }, Truck = { -2, 18 }, Tank = { -17, 18 }, Ifv = { -34, 18 }, Carrier = { -50, 18 } } }
+Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Heli = { 40, 104 }, Lorry = { 11, 18 }, Truck = { -2, 18 }, Tank = { -17, 18 }, Ifv = { -34, 18 }, Carrier = { -50, 18 } } }
 
 -- The main road, west to centre. The east half is the same road turned half round.
 Config.Road = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
@@ -145,6 +145,7 @@ Config.Crew = {
 	Driver = { Name = "Driver", Verb = "Drive" },
 	Gunner = { Name = "Gunner", Verb = "Man the gun" },
 	Commander = { Name = "Commander", Verb = "Take command" },
+	Gunner2 = { Name = "Right gunner", Verb = "Man the gun" },
 } :: { [string]: { Name: string, Verb: string, Rides: boolean? } }
 for i = 1, 9 do
 	Config.Crew["Rider" .. i] = { Name = "Passenger", Verb = "Get in", Rides = true }
@@ -152,12 +153,20 @@ end
 -- A bot at the wheel gives those who want to come along so many seconds. One that only carries people and stands
 -- somewhere empty for so long is brought back to the depot, when nobody is within Unseen of it.
 Config.Ride = { Wait = 8, Back = 60, Unseen = 120 }
+-- Getting out of an aircraft over the ground: from a hover lower than Rope you slide down a rope, from higher up you hang
+-- on a parachute. Sink: studs a second. Start: seconds until a rotor turns fast enough. Crash: a knock that changes its
+-- speed by more than this hurts it, by Hurt for every stud a second over that.
+Config.Air = { Rope = 55, Still = 12, RopeSink = 24, Sink = 15, Start = 5, Crash = 15, Hurt = 11 }
 
 -- What turns on a vehicle: how far its gun tips and how fast it swings (radians), who aims it, the machine gun in it,
 -- and the mount that carries it. Views: where each man looks from; the second one is a key away.
-export type Mount = { By: string, Low: number, High: number, Swing: number, Lift: number, Gun: string, Coax: Vector3?, On: string?, Eye: Vector3? } -- Coax: where the muzzle of that machine gun is, from the pivot, when it sits beside a bigger gun. Eye: where the gunner's sight is, from the pivot
+export type Mount = { By: string, Low: number, High: number, Swing: number, Lift: number, Gun: string, Coax: Vector3?, On: string?, Eye: Vector3?, Arc: { number }? } -- Arc: for a gun in a door, the middle of what it can turn through and how far to either side. Coax: where the muzzle of that machine gun is, from the pivot, when it sits beside a bigger gun. Eye: where the gunner's sight is, from the pivot
+export type Air = { Climb: number, Sink: number, Lift: number, Ceiling: number, Spin: number } -- studs a second up and down, and how fast that changes; how high it may go; how fast it turns without its tail rotor
 export type Vehicle = {
 	Name: string,
+	Pilot: string?, -- what the driver of this one is called
+	Air: Air?, -- flies, see Fly
+	Sound: string?,
 	Crew: { string }, -- in the order in which the places fill up
 	Views: { [string]: { string } }, -- by place; Rider for all passengers
 	Mounts: { [string]: Mount },
@@ -167,7 +176,7 @@ export type Vehicle = {
 	-- Room for the passengers: two benches along the sides of a space this big, its floor in the middle at At, as seen from
 	-- the ground under the vehicle. A closed one is drawn for those who sit in it. A place with its own spot in the model
 	-- (attachment Rider3Seat) is not on a bench.
-	Hold: { At: Vector3, Size: Vector3 }?,
+	Hold: { At: Vector3, Size: Vector3, Sides: boolean? }?, -- Sides: the way in is through a door on either side, not the back
 	Health: number, Speed: number, Accel: number, Turn: number,
 	Ride: number, -- the hull frame's height over the ground
 	Body: Vector3, -- what collides
@@ -244,8 +253,25 @@ Config.Lorry = {
 	Hurt = { Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
-Config.Vehicles = { Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
-Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engine", Turret = "Turret drive", Gun = "Main gun" } :: { [string]: string }
+-- Takes eight men over the front, and two guns in its doors cover them. Rifles wear it down, heavy guns make short work of it.
+Config.Heli = {
+	Name = "Transport helicopter", Pilot = "Pilot", Tracks = false, Open = true, Sound = "Rotor",
+	Crew = { "Driver", "Gunner", "Gunner2", "Rider1", "Rider2", "Rider3", "Rider4", "Rider5", "Rider6", "Rider7", "Rider8" },
+	Views = { Driver = { "Chase", "Cab" }, Gunner = { "Gun" }, Gunner2 = { "Gun" }, Rider = { "Cab", "Chase" } },
+	Mounts = {
+		Left = { By = "Gunner", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { math.pi / 2, 1.1 } },
+		Right = { By = "Gunner2", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { -math.pi / 2, 1.1 } },
+	},
+	Air = { Climb = 24, Sink = 20, Lift = 22, Ceiling = 165, Spin = 2.1 },
+	Health = 550, Speed = 82, Accel = 24, Turn = 1.3,
+	Ride = 4.6, Body = Vector3.new(8.6, 8, 46), Bullet = 0.2,
+	Hold = { At = Vector3.new(0, 2.4, 1), Size = Vector3.new(7.4, 5.4, 12), Sides = true },
+	First = 45, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 420,
+	Hurt = { Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9 },
+	Parts = { Engine = 200, Tail = 130 }, Shells = {}, Reload = 0, Smoke = 0,
+} :: Vehicle
+Config.Vehicles = { Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
+Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engine", Turret = "Turret drive", Gun = "Main gun", Tail = "Tail rotor" } :: { [string]: string }
 -- Inside: seconds for the crew to get a part going again, to that much of its strength, standing still.
 -- Outside: seconds for a soldier beside it, and how much of its health that brings back.
 -- Supply: how near a depot or a working command post it is loaded again, a round every so many seconds.
@@ -438,8 +464,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Post = 40, Repair = 10, Win = 250, Loss = 100 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Post = 40, Repair = 10, Win = 250, Loss = 100 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {
@@ -505,6 +531,7 @@ Config.Sounds = {
 	Drone = { Id = id(126833629049087), Volume = 0.6 },
 	Shell = { Id = id(121988421012553), Volume = 1 },
 	TankEngine = { Id = id(101816818437264), Volume = 0.7 },
+	Rotor = { Id = "", Volume = 0.9, Near = 60, Far = 1100 },
 	Cannon = { Id = id(70858440279746), Volume = 1.4 },
 	Rocket = { Id = id(153230666), Volume = 1 },
 	Wind = { Id = id(5516579371), Volume = 0.25 },

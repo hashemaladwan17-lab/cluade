@@ -410,10 +410,62 @@ for i, s in Config.Sectors do
 		ok(works and #works:GetChildren() >= 6, `{s.Name}: too few defences for {team}, {works and #works:GetChildren()}`)
 	end
 end
+-- the helicopter, flown over level ground: it comes up, goes where it is sent, stops there and sets itself down
+do
+	local function fly(seconds: number, from: Vector3, attributes: any, ask: (Vector3, number, number) -> any, each: ((Vector3, Vector3) -> ())?)
+		local spec, now = Config.Heli, 100
+		local real = {}
+		local fake = { GetServerTimeNow = function() return now end }
+		function fake.Raycast(_, at, way) return { Distance = at.Y, Position = v3(at.X, 0, at.Z) } end
+		local Fly = load("src/shared/Fly.luau", { require = function() return Config end, script = { Parent = {} }, workspace = fake })
+		local move, turn = { VectorVelocity = v3() }, { CFrame = rbx.CFrame.identity }
+		real.Position, real.CFrame, real.AssemblyLinearVelocity = from, rbx.CFrame.new(from), v3()
+		real.Parent = { GetAttribute = function(_, name) return if name == "Kind" then "Heli" else attributes[name] end }
+		real.FindFirstChild = function(_, name) return if name == "Move" then move else turn end
+		local state = { Lean = v3() }
+		for _ = 1, seconds * 60 do
+			now += 1 / 60
+			Fly.step(real, state, ask(real.Position, state.Yaw or 0, now - 100, Fly), 1 / 60, nil)
+			real.AssemblyLinearVelocity = move.VectorVelocity
+			real.Position += move.VectorVelocity / 60
+			real.CFrame = rbx.CFrame.new(real.Position) * turn.CFrame
+			if each then each(real.Position, move.VectorVelocity, turn.CFrame) end
+		end
+		return real.Position, state
+	end
+	local spec, hot = Config.Heli, { Started = 0 }
+	local stand = v3(0, spec.Ride, 0)
+	local up = fly(Config.Air.Start - 0.5, stand, { Started = 100 }, function() return { Way = v3(), Up = 1, Yaw = 0 } end)
+	ok(up.Y < spec.Ride + 0.5, "it can't leave before the rotor is up to speed")
+	up = fly(6, stand, hot, function() return { Way = v3(), Up = 1, Yaw = 0 } end)
+	ok(up.Y > 90, "six seconds up, got " .. up.Y)
+	up = fly(40, stand, hot, function() return { Way = v3(), Up = 1, Yaw = 0 } end)
+	ok(up.Y < spec.Air.Ceiling + 1, "no higher than the ceiling, got " .. up.Y)
+	local out = fly(60, v3(0, 80, 0), hot, function() return { Way = v3(1, 0, 0), Up = 0, Yaw = 0 } end)
+	ok(out.X < Config.World.HalfX and math.abs(out.Y - 80) < 3, `it stays over the valley and keeps its height, got {out}`)
+	local goal, fast, touch, tilt, landed = v3(400, 0, 260), 0, 0, 0, nil
+	local there = fly(40, stand, hot, function(at, yaw, t, Fly)
+		return Fly.toward(spec, at, goal, 0, yaw)
+	end, function(at, v, turn)
+		fast = math.max(fast, v.Magnitude)
+		tilt = math.max(tilt, math.deg(math.acos(turn.UpVector.Y)))
+		if at.Y < spec.Ride + 1 and at.X > 300 then touch = math.max(touch, -v.Y) end
+	end)
+	ok((there - goal - stand).Magnitude < 4, `a bot lands where it wants to, got {there}`)
+	ok(fast > spec.Speed * 0.8, "and gets up to speed on the way, got " .. fast)
+	ok(touch < 5, "touches down softly, got " .. touch)
+	ok(tilt > 8 and tilt < 32, "leans into it, got " .. tilt)
+	local low = 0
+	up = fly(20, v3(0, 90, 0), { Started = 0, Engine = 0 }, function() return { Way = v3(), Up = 1, Yaw = 0 } end, function(_, v) low = math.min(low, v.Y) end)
+	ok(up.Y < spec.Ride + 1 and low > -Config.Air.Crash, `without engines it still comes down in one piece, at {low}`)
+	local turned = 0
+	fly(4, v3(0, 90, 0), { Started = 0, Tail = 0 }, function() return { Way = v3(), Up = 0, Yaw = 0 } end, function(_, _, turn) turned = math.max(turned, math.abs(math.atan2(-turn.LookVector.X, -turn.LookVector.Z))) end)
+	ok(turned > 2.5, "without its tail rotor it spins")
+end
 for kind, spec in Config.Vehicles do -- they stand side by side
 	for other, o in Config.Vehicles do
 		local a, b = Config.Base.Depot[kind], Config.Base.Depot[other]
-		ok(kind == other or math.abs(a[1] - b[1]) > (spec.Body.X + o.Body.X) / 2 + 4, `{kind} and {other} stand too close together`)
+		ok(kind == other or math.abs(a[2] - b[2]) > 50 or math.abs(a[1] - b[1]) > (spec.Body.X + o.Body.X) / 2 + 4, `{kind} and {other} stand too close together`)
 	end
 end
 -- a vehicle gets from the depot to the road without hitting anything, and so does everybody who deploys beside it
@@ -422,6 +474,18 @@ for _, side in { 1, -1 } do
 	for kind, spec in Config.Vehicles do
 		local half = spec.Body.X / 2 + 1.3
 		local x, z = (d.X + d[kind][1]) * side, d[kind][2] * side
+		if spec.Air then -- its rotor turns free of everything, and the ground is level
+			for _, w in walls do
+				local y = World.height(x, z) + 9
+				local near, size = w.Part.CFrame:PointToObjectSpace(v3(x, y, z)), w.Part.Size / 2
+				local gap = v3(math.max(0, math.abs(near.X) - size.X), math.max(0, math.abs(near.Y) - size.Y - 7), math.max(0, math.abs(near.Z) - size.Z))
+				ok(gap.Y > 0 or gap.Magnitude > 27, `{w.Part:GetFullName()} stands within reach of the {kind}'s rotor`)
+			end
+			local lo, hi = math.huge, -math.huge
+			for dx = -5, 5, 5 do for dz = -24, 24, 8 do local h = World.height(x + dx, z + dz) lo, hi = math.min(lo, h), math.max(hi, h) end end
+			ok(hi - lo < 1.2, `the {kind} stands on a slope, {hi - lo} from end to end`)
+			continue
+		end
 		for _ = 1, 200 do
 			local rx, rz = Rules.byRoad(Config.Road, x, z, 0, 0, 32)
 			local to = v3(rx - x, 0, rz - z)
@@ -451,6 +515,38 @@ for _, side in { 1, -1 } do
 		open += if clear then 1 else 0
 	end
 	ok(open >= 10, `only {open} of 16 places at headquarters are open`)
+end
+-- a helicopter finds room to land behind every sector
+for i, s in Config.Sectors do
+	for _, way in { -1, 1 } do
+		local home = Config.Sectors[i + way] or { X = s.X + way * 160, Z = s.Z }
+		local long = math.sqrt((home.X - s.X) ^ 2 + (home.Z - s.Z) ^ 2)
+		local cx, cz = s.X + (home.X - s.X) / long * 160, s.Z + (home.Z - s.Z) / long * 160
+		cx, cz = math.clamp(cx, -705, 705), math.clamp(cz, -465, 465)
+		local spot = nil
+		for ring = 0, 9 do
+			local count = math.max(1, ring * 5)
+			for k = 1, count do
+				local x, z = cx + math.cos(k / count * math.pi * 2) * ring * 14, cz + math.sin(k / count * math.pi * 2) * ring * 14
+				local y = World.height(x, z)
+				local fits = math.abs(x) < 660 and math.abs(z) < 420
+				for _, off in { { -12, 0 }, { 12, 0 }, { 0, -18 }, { 0, 18 } } do
+					fits = fits and math.abs(World.height(x + off[1], z + off[2]) - y) < 2.5
+				end
+				if fits then
+					for _, w in walls do
+						local near, size = w.Part.CFrame:PointToObjectSpace(v3(x, y + 13, z)), w.Part.Size / 2
+						local gap = v3(math.max(0, math.abs(near.X) - size.X), math.max(0, math.abs(near.Y) - size.Y - 10), math.max(0, math.abs(near.Z) - size.Z))
+						if gap.Y == 0 and gap.Magnitude < 25 then fits = false break end
+					end
+				end
+				if fits then spot = ring break end
+			end
+			if spot then break end
+		end
+		ok(spot, `nowhere to land behind {s.Name} on the {if way < 0 then "west" else "east"} side`)
+		if spot and spot > 4 then print(`landing {spot * 14} studs off behind {s.Name}, {if way < 0 then "west" else "east"}`) end
+	end
 end
 -- a bot tank keeps to the main road: it must pass every sector and have nothing in its way
 for _, s in Config.Sectors do

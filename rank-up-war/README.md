@@ -26,6 +26,9 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
   Also `Carrier`, `Ifv` (groups as the tank's) and `Lorry` (only `Hull`, attachment `DriverSeat`, and `Rider1Seat` for the
   man beside the driver), each `_A` and `_B`; these are on the battlefield only once their model is there. Size and places
   of the benches inside are in `Config` (`Hold`), the room around the passengers is drawn by `src/client/Hold.luau`.
+  `Heli`: `Hull`, `Rotor` and `TailRotor` with attachments `RotorHub TailHub` in the middle of each, and two door guns,
+  both pointing to the front in the model: `LeftMount` (turns) and `LeftGun` (tips) with attachments `LeftRing LeftPivot
+  LeftMuzzle`, the same with `Right`; attachments `DriverSeat GunnerSeat Gunner2Seat`, the gunners behind their guns.
 
 The maps use `EditableImage`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
 or they stay plain green.
@@ -50,6 +53,8 @@ In a vehicle: 1 to 3 change places, C other view (the commander opens his hatch)
 (an order to the bots of the crew). Driver W A S D; gunner left button main gun, Space machine gun, right button zoom,
 X other shell; commander left button the gun on the roof. Passengers get in at the back; a bot driver waits 8 seconds for
 them and sets off for the front.
+Helicopter: the nose follows the mouse, W A S D fly, Space up, Shift down, right button looks about without turning; F gets
+out, in the air by rope from a low hover or by parachute. A bot pilot takes passengers over the front and comes back.
 Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
 
 ## Check

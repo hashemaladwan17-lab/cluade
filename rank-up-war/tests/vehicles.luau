@@ -40,7 +40,7 @@ local assets = if process.args[1] then rbx.deserializeModel(fs.readFile(process.
 local boxes = rbx.Instance.new("Folder")
 local lot = rbx.Instance.new("Folder")
 lot.Name, lot.Parent = "Vehicles", boxes
-for _, kind in { "Carrier", "Ifv", "Lorry" } do
+for _, kind in { "Carrier", "Ifv", "Lorry", "Heli" } do
 	for _, army in { "A", "B" } do
 		local spec, m = Config.Vehicles[kind], rbx.Instance.new("Model")
 		local b, groups = spec.Body, {}
@@ -54,7 +54,24 @@ for _, kind in { "Carrier", "Ifv", "Lorry" } do
 			return p
 		end
 		local hull = add("Hull", v3(b.X, 7.5, b.Z), v3(0, 3.75, 0))
-		if next(spec.Mounts) then
+		if spec.Air then
+			add("Rotor", v3(3, 0.3, 50), v3(0, 13.5, 0))
+			add("TailRotor", v3(0.3, 9, 0.6), v3(1, 11, 22))
+			for name, at in { RotorHub = v3(0, 13.5, 0), TailHub = v3(1, 11, 22), DriverSeat = v3(1.6, 4, -14) } do
+				local a = rbx.Instance.new("Attachment")
+				a.Name, a.CFrame, a.Parent = name, rbx.CFrame.new(at - hull.CFrame.Position), hull
+			end
+			for side, x in { Left = -3.6, Right = 3.6 } do
+				add(side .. "Mount", v3(0.5, 2, 0.5), v3(x, 5, -7))
+				add(side .. "Gun", v3(0.4, 0.4, 5), v3(x, 6, -9))
+				for name, at in { Ring = v3(x, 5, -7), Pivot = v3(x, 6, -7), Muzzle = v3(x, 6, -12) } do
+					local a = rbx.Instance.new("Attachment")
+					a.Name, a.CFrame, a.Parent = side .. name, rbx.CFrame.new(at - hull.CFrame.Position), hull
+				end
+				local a = rbx.Instance.new("Attachment")
+				a.Name, a.CFrame, a.Parent = (if side == "Left" then "Gunner" else "Gunner2") .. "Seat", rbx.CFrame.new(v3(x, 2.6, -4.6) - hull.CFrame.Position), hull
+			end
+		elseif next(spec.Mounts) then
 			add("Turret", v3(5, 2, 5), v3(0, 8.5, -2))
 			add("Barrel", v3(0.4, 0.4, 6), v3(0, 8.5, -7))
 			for name, at in { TurretRing = v3(0, 7.5, -2), BarrelPivot = v3(0, 8.5, -4), Muzzle = v3(0, 8.5, -10), Hatch = v3(1.5, 9.5, -1) } do
@@ -84,11 +101,11 @@ for _, from in { assets or false, boxes } do
 				for _, door in rig.Doors do
 					ways += if table.find(door.Roles, role) then 1 else 0
 				end
-				ok(ways == 1, `{what}{ways} doors lead to the {role}`)
+				ok(ways == (if Config.Crew[role].Rides and spec.Hold.Sides then 2 else 1), `{what}{ways} doors lead to the {role}`)
 				local eye = if spec.Open or Config.Crew[role].Rides then role .. "Eye" else "Eye"
 				ok(rig.Model:FindFirstChild(eye), what .. "no eyes for the " .. role)
 			end
-			ok(rig.Mounts.Turret or not next(spec.Mounts), what .. "no gun that works")
+			ok(next(rig.Mounts) or not next(spec.Mounts), what .. "no gun that works")
 			for name in spec.Mounts do
 				if not rig.Mounts[name] then
 					print(what .. "has no " .. name .. " gun yet")

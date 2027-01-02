@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
+local Fly = require(ReplicatedStorage.War.Fly)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Gun = require(script.Parent.Gun)
 local Hold = require(script.Parent.Hold)
@@ -25,7 +26,7 @@ local V, V2, K = Vector3.new, Vector2.new, Enum.KeyCode
 ----------------------------------------------------------------------------------------------------
 -- Turrets
 ----------------------------------------------------------------------------------------------------
-type Seen = { Mounts: { Turning }, Body: BasePart, Wake: (number) -> () }
+type Seen = { Mounts: { Turning }, Body: BasePart, Wake: (number) -> (), Rotors: { { Motor: Motor6D, At: CFrame, Tail: boolean } }, Spun: number, Angle: number } -- Spun: how fast they turn now, 0 to 1
 type Turning = { Name: string, On: string?, Swing: number, Yaw: number, Pitch: number, Ring: Motor6D, Barrel: Motor6D, Ring0: CFrame, Barrel0: CFrame }
 local turning: { [Instance]: Seen } = {} -- not weak keys: a dropped entry would be read back mid-turn as the rest pose
 local mine: { Model: Instance, Mount: string, Yaw: number, Pitch: number }? = nil -- the gun you aim
@@ -52,17 +53,24 @@ local function find(model: Instance): Seen?
 		return nil
 	end
 	local list: { Turning } = {}
-	for _, name in { "Turret", "Roof" } do -- what is carried comes after what carries it
+	for _, name in Drive.Order do
 		if model:GetAttribute(name .. "Reach") then
 			local ring, barrel = body:FindFirstChild(name .. "Yaw"), body:FindFirstChild(name .. "Pitch")
 			if not (ring and barrel and ring:IsA("Motor6D") and barrel:IsA("Motor6D")) then
 				return nil -- not all of it is here yet
 			end
-			table.insert(list, { Name = name, On = spec.Mounts[name].On, Swing = spec.Mounts[name].Swing, Yaw = 0, Pitch = 0, Ring = ring, Barrel = barrel, Ring0 = ring.C0, Barrel0 = barrel.C0 })
+			table.insert(list, { Name = name, On = spec.Mounts[name].On, Swing = spec.Mounts[name].Swing, Yaw = (model:GetAttribute(name .. "Yaw") or 0) :: number, Pitch = 0, Ring = ring, Barrel = barrel, Ring0 = ring.C0, Barrel0 = barrel.C0 })
+		end
+	end
+	local rotors = {}
+	for _, name in { "Rotor", "TailRotor" } do
+		local m = body:FindFirstChild(name .. "Spin") :: Motor6D?
+		if m then
+			table.insert(rotors, { Motor = m, At = m.C0, Tail = name == "TailRotor" })
 		end
 	end
 	doors(model)
-	return { Mounts = list, Body = body, Wake = World.wake(body) }
+	return { Mounts = list, Body = body, Wake = if spec.Air then World.wash(body) else World.wake(body), Rotors = rotors, Spun = Fly.power(model), Angle = 0 }
 end
 local function yawOf(model: Instance, name: string?): number -- as this machine shows it now
 	local seen = turning[model]
@@ -80,7 +88,25 @@ RunService.PreSimulation:Connect(function(dt)
 			continue
 		end
 		turning[model] = seen
-		seen.Wake(seen.Body.AssemblyLinearVelocity.Magnitude)
+		if Config.Vehicles[model:GetAttribute("Kind") :: string].Air then
+			local power = Fly.power(model)
+			seen.Spun += math.clamp(power - seen.Spun, -dt / 9, dt / 2) -- runs down slowly
+			seen.Angle = (seen.Angle + seen.Spun * seen.Spun * 27 * dt) % (2 * math.pi)
+			for _, rotor in seen.Rotors do
+				if not rotor.Tail then
+					rotor.Motor.C0 = rotor.At * CFrame.Angles(0, seen.Angle, 0)
+				elseif model:GetAttribute("Tail") ~= 0 then
+					rotor.Motor.C0 = rotor.At * CFrame.Angles(seen.Angle * 4, 0, 0)
+				end
+			end
+			local motor = seen.Body:FindFirstChild("Motor") :: Sound?
+			if motor then
+				motor.PlaybackSpeed, motor.Volume = 0.35 + 0.65 * seen.Spun, Config.Sounds.Rotor.Volume * math.max(0.15, seen.Spun)
+			end
+			seen.Wake(seen.Spun)
+		else
+			seen.Wake(seen.Body.AssemblyLinearVelocity.Magnitude)
+		end
 		local own, since = mine, workspace:GetServerTimeNow() - ((model:GetAttribute("Fired") or 0) :: number)
 		for _, t in seen.Mounts do
 			if own and own.Model == model and own.Mount == t.Name then
@@ -110,7 +136,7 @@ local VIEWS: { [string]: { Fov: number, Zoom: number? } } = {
 	Hold = { Fov = 74, Zoom = 38 }, -- the same, shut in
 	Gun = { Fov = 74, Zoom = 24 },
 }
-local BINDS = { "Fire", "MG", "Zoom", "Leave", "Round", "View", "Smoke", "Fix", "Mark", "Seat" }
+local BINDS = { "Fire", "MG", "Down", "Look", "Zoom", "Leave", "Round", "View", "Smoke", "Fix", "Mark", "Seat" }
 local shotId = 1e6 -- well clear of the ids of your own gun
 local swapping = 0 -- until when you may be between two seats
 
@@ -142,6 +168,8 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 
 	local hold = if table.find(views, "Hold") then Hold.new(model, spec) else nil -- what a passenger sees around him
 	local zoom, sentAt, held, nextAt, last = false, 0, false, 0, os.clock()
+	local rise, sink, free, course = false, false, false, Fly.heading(body.CFrame) -- the pilot's: up, down, looking about, and where the nose goes
+	local pilots = steers and spec.Air ~= nil
 	local around = RaycastParams.new()
 	around.CollisionGroup = "Tank" -- what it crushes does not lift it
 	around.FilterDescendantsInstances = { vehicles, workspace:WaitForChild("Soldiers"), workspace:FindFirstChild("Fx") :: any }
@@ -201,7 +229,15 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			end
 		end
 	end
-	if steers then
+	if pilots then
+		table.insert(tips, "Mouse  steer      W A S D  fly")
+		bind("Down", "Shift  down", UDim2.new(1, -230, 1, -130), function(down)
+			sink = down
+		end, K.LeftShift, K.LeftControl, K.ButtonL2)
+		bind("Look", "Right mouse  look about", nil, function(down)
+			free = down
+		end, Enum.UserInputType.MouseButton2, K.ButtonL1)
+	elseif steers then
 		table.insert(tips, "W A S D  drive")
 	end
 	if own then
@@ -213,8 +249,8 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end, Enum.UserInputType.MouseButton1, K.ButtonR2)
 	end
 	-- Space would make you jump out of the seat, so every seat takes it
-	bind("MG", if main then "Space  machine gun" else nil, if main then UDim2.new(1, -230, 1, -210) else nil, function(down)
-		held = down and main
+	bind("MG", if main then "Space  machine gun" elseif pilots then "Space  up" else nil, if main or pilots then UDim2.new(1, -230, 1, -210) else nil, function(down)
+		held, rise = down and main, down and pilots
 	end, K.Space, K.ButtonR1)
 	if VIEWS[views[1]].Zoom then
 		bind("Zoom", "Right mouse  zoom", UDim2.new(1, -230, 1, -130), function(down)
@@ -258,7 +294,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			end
 		end
 	end), K.DPadLeft)
-	bind("Leave", "F  climb out", UDim2.new(1, -80, 1, -250), press(function()
+	bind("Leave", if spec.Air then "F  get out, in the air by rope or parachute" else "F  climb out", UDim2.new(1, -80, 1, -250), press(function()
 		combat:FireServer("TankLeave")
 	end), K.F, K.ButtonY)
 	local numbers = UserInputService.InputBegan:Connect(function(input, taken)
@@ -271,20 +307,27 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	ProximityPromptService.Enabled = false -- the doors are for those outside
 
 	local state: Drive.State = { Speed = 0, Yaw = nil }
+	local flight: Fly.State = { Speed = nil, Yaw = nil, Lean = Vector3.zero }
 	local motor = body:FindFirstChild("Motor") :: Sound?
 	local step = RunService.PreSimulation:Connect(function(dt)
 		if body.Anchored or not steers then
-			state.Speed = 0
+			state.Speed, flight.Speed = 0, nil
 			return
 		end
 		-- MoveDirection is relative to the camera, so take it back apart into stick forward and stick right
 		local look, right = cam.CFrame.LookVector * V(1, 0, 1), cam.CFrame.RightVector
 		local forward = if look.Magnitude > 0.01 then h.MoveDirection:Dot(look.Unit) else 0
+		if pilots then
+			course = if free then course else Fly.heading(cam.CFrame)
+			local way = CFrame.Angles(0, flight.Yaw or course, 0) * V(h.MoveDirection:Dot(right) * 0.55, 0, -forward * (if forward < 0 then 0.45 else 1))
+			Fly.step(body, flight, { Way = way, Up = (if rise then 1 else 0) - (if sink then 1 else 0), Yaw = course }, dt, around)
+			return
+		end
 		Drive.step(body, state, forward, h.MoveDirection:Dot(right), dt, around)
 	end)
 	RunService:BindToRenderStep("WarTank", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		local cf, speed = body.CFrame, (body.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude
-		if motor then
+		if motor and not spec.Air then
 			motor.PlaybackSpeed = 0.8 + speed / spec.Speed * 0.5
 		end
 		-- where you look from
@@ -293,8 +336,8 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		local look = cam.CFrame.Rotation
 		local eye = cam.CFrame.Position
 		if view == "Chase" then
-			local over = cf.Position + V(0, 5.5, 0)
-			local back = look.LookVector * -26 + V(0, 3, 0)
+			local over = cf.Position + V(0, if spec.Air then 8 else 5.5, 0)
+			local back = look.LookVector * (if spec.Air then -52 else -26) + V(0, if spec.Air then 6 else 3, 0)
 			local wall = workspace:Raycast(over, back, around)
 			eye = over + (if wall then back.Unit * math.max(2, wall.Distance - 1) else back)
 		elseif view == "Slit" then
@@ -361,7 +404,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 		if os.clock() - last > 0.05 then
 			last = os.clock()
-			Panel.show(model, role, speed, if role ~= "Driver" and not rides and hit then far else nil, guns, ready)
+			Panel.show(model, role, speed, if spec.Air then math.max(0, Fly.over(body, around)) else nil, if role ~= "Driver" and not rides and hit then far else nil, guns, ready)
 		end
 	end)
 
