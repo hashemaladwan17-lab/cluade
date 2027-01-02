@@ -514,7 +514,7 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 	local handle = gun and gun.PrimaryPart
 	for _, d in model:GetDescendants() do
 		if d:IsA("Motor6D") then
-			d.Enabled = d.Name == "Root"
+			d.Enabled = d.Name == "Root" or d.Name == "MagJoint" -- the magazine stays in his gun
 		elseif d:IsA("Constraint") then
 			d.Enabled = d.Name == "Limp" -- and not what turns a bot, or it would hold the hips upright
 		elseif d:IsA("BasePart") and (d.Parent == model or d == handle) then

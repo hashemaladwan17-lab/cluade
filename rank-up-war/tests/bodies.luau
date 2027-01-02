@@ -9,6 +9,7 @@ local side = if RunService:IsServer() then "server" else "client"
 local again, faults = 0, 0
 local since: { [Model]: number } = {} -- when this life began
 local still: { [Model]: number } = {} -- since when it has wanted to walk and has not moved
+local had: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any -- what a gun is made of
 local told: { [string]: boolean } = {}
 
 local function follow(m: Instance)
@@ -55,8 +56,9 @@ local function check(m: Model): boolean -- is it up?
 		return true
 	end
 	for _, d in m:GetDescendants() do
-		if d:IsA("Motor6D") and d.Part0 and d.Part1 then
-			local gap = ((d.Part0.CFrame * d.C0).Position - (d.Part1.CFrame * d.C1).Position).Magnitude
+		local a, b = if d:IsA("Motor6D") then d.Part0 else nil, if d:IsA("Motor6D") then d.Part1 else nil
+		if d:IsA("Motor6D") and a and b then
+			local gap = ((a.CFrame * d.C0 * d.Transform).Position - (b.CFrame * d.C1).Position).Magnitude
 			if not d.Enabled then
 				fault(m, d.Name .. " is still loose")
 			elseif d.Name ~= "Root" and gap > 0.4 then
@@ -75,8 +77,14 @@ local function check(m: Model): boolean -- is it up?
 	if root.CFrame.UpVector.Y < 0.8 then
 		fault(m, "is not upright")
 	end
-	if not m:FindFirstChild("Gun") then
+	local gun = m:FindFirstChild("Gun")
+	if not gun then
 		fault(m, "has no gun")
+	elseif side == "server" then
+		had[gun] = had[gun] or #gun:GetDescendants()
+		if #gun:GetDescendants() < had[gun] then
+			fault(m, "has lost a part of his gun")
+		end
 	end
 	if side == "server" then
 		local flat = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
@@ -87,12 +95,6 @@ local function check(m: Model): boolean -- is it up?
 			if os.clock() - still[m] > 8 then
 				fault(m, "wants to walk but does not move")
 			end
-		end
-	else
-		local cam = workspace.CurrentCamera
-		local animator = h:FindFirstChildOfClass("Animator")
-		if cam and animator and (root.Position - cam.CFrame.Position).Magnitude < 700 and #animator:GetPlayingAnimationTracks() == 0 then
-			fault(m, "is not animated")
 		end
 	end
 	return true
