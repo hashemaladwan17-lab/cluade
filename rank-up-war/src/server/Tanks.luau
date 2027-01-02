@@ -885,6 +885,15 @@ function requests.TankFix(unit)
 end
 function requests.TankLeave(unit)
 	local tank, role = mine(unit)
+	if tank and tank.Spec.Wing and aloft(tank) then -- there is nothing to come down on between the valley and the airfields
+		local p, w, f = tank.Body.Position, Config.World, Config.Field
+		if (math.abs(p.X) > w.HalfX - 30 or math.abs(p.Z) > w.HalfZ - 30) and (math.abs(math.abs(p.X) + f.X) > f.HalfX - 30 or math.abs(p.Z) > f.HalfZ - 30) then
+			if unit.Player then
+				Net.Fx:FireClient(unit.Player, "Toast", { Text = "Jump over the valley, there is nowhere to land out here" })
+			end
+			return
+		end
+	end
 	if tank then
 		leave(tank, role)
 	end
@@ -1419,7 +1428,7 @@ local function watch(tank: Tank, dt: number)
 	if spec.Wing and not body.Anchored and dt < 0.5 and tank.Health > 0 then
 		if was.Y < -20 and speed.Y > -4 and Fly.over(body, ground) < 2 then -- it came down too hard
 			wound(tank, (-was.Y - 20) * Config.Air.Hurt * 2, nil, "Crash", nil)
-		elseif math.abs(p.X) < Config.World.HalfX + 120 and speed.Magnitude > 30 and Fly.over(body, ground) < 1.5 then
+		elseif (math.abs(math.abs(p.X) + Config.Field.X) > Config.Field.HalfX or math.abs(p.Z) > Config.Field.HalfZ) and speed.Magnitude > 30 and Fly.over(body, ground) < 1.5 then
 			wound(tank, speed.Magnitude * dt * 2, nil, "Crash", nil) -- this is no runway
 		end
 	end

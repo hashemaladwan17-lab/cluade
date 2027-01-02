@@ -3,14 +3,16 @@
 -- rail yard and two bases with their gates and depots, joined by roads, bridges, trenches and shell craters. Everything is placed for the
 -- west half and turned 180 degrees for the east, so neither side has the better ground.
 -- Models come from ReplicatedStorage.Assets when present; the ruins themselves are built here.
-local Config = require(game:GetService("ReplicatedStorage").War.Config)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.War.Config)
+local Land = require(ReplicatedStorage.War.Land)
 
 local WorldBuilder = {}
 
 local V, CF, rgb = Vector3.new, CFrame.new, Color3.fromRGB
 local M = Enum.Material
 local HX, HZ = Config.World.HalfX, Config.World.HalfZ
-local EDGE = 120 -- mountains past the playable edge
+local EDGE = Land.Edge
 local CELL = 4
 local NX, NZ = (HX + EDGE) * 2 // CELL, (HZ + EDGE) * 2 // CELL
 local FLOOR, CEIL = -24, 156 -- voxel range in studs
@@ -47,16 +49,6 @@ end
 local function at(ix: number, iz: number): number
 	return math.clamp(iz, 0, NZ - 1) * NX + math.clamp(ix, 0, NX - 1) + 1
 end
-local function wild(x: number, z: number): number
-	return 15 * math.noise(x / 300 + 7.3, z / 300 + 1.7) + 6 * math.noise(x / 110 + 3.1, z / 110 + 9.2) + 1.6 * math.noise(x / 34, z / 34 + 4.4)
-end
-local function natural(x: number, z: number): number
-	local h = 14 + (wild(x, z) + wild(-x, -z)) / 2 * 1.5
-	local e = math.max(math.abs(x) - HX, math.abs(z) - HZ)
-	local ridge = smooth(-70, EDGE, e)
-	return h + ridge * (78 + 34 * math.noise(x / 70 + 0.5, z / 70 + 0.5) + 9 * math.noise(x / 30, z / 30))
-end
-
 function WorldBuilder.height(x: number, z: number): number
 	if math.abs(x) > HX + EDGE then -- the airfields
 		return Config.Field.Y
@@ -232,7 +224,7 @@ local function shapeGround()
 		for ix = 0, NX - 1 do
 			local x, z = (ix + 0.5) * CELL - HX - EDGE, (iz + 0.5) * CELL - HZ - EDGE
 			local i = iz * NX + ix + 1
-			height[i] = natural(x, z)
+			height[i] = Land.natural(x, z)
 			local n = math.noise(x / 46 + 2, z / 46 + 5)
 			ground[i] = if n > 0.28 then M.LeafyGrass elseif n < -0.38 then M.Ground else M.Grass
 			busy[i] = false

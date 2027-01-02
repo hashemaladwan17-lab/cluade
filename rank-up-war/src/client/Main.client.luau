@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage:WaitForChild("War"):WaitForChild("Config"))
 local Chart = require(script.Parent:WaitForChild("Chart"))
 local Down = require(script.Parent:WaitForChild("Down"))
+local Far = require(script.Parent:WaitForChild("Far"))
 local World = require(script.Parent:WaitForChild("World"))
 local Gun = require(script.Parent:WaitForChild("Gun"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
@@ -107,3 +108,5 @@ end
 	end
 end)
 ;(net:WaitForChild("Shot") :: UnreliableRemoteEvent).OnClientEvent:Connect(World.shot)
+
+task.delay(4, Far.build) -- while you look at the menu

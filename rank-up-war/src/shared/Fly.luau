@@ -3,6 +3,7 @@
 -- this every step. He says where to, the machine does the rest: it leans into its way, hovers when nobody asks for
 -- anything, and sets itself down gently. What it can't do is see a wall coming.
 local Config = require(script.Parent.Config)
+local Land = require(script.Parent.Land)
 
 export type State = { Speed: Vector3?, Yaw: number?, Lean: Vector3 }
 -- Way: where to, level, as a share of its top speed; Up: -1 to 1; Yaw: where its nose should point
@@ -21,7 +22,7 @@ function Fly.over(body: BasePart, params: RaycastParams): number
 		local hit = workspace:Raycast(body.Position + turn * p, V(0, -400, 0), params)
 		best = if hit then math.min(best, hit.Distance - t.Ride) else best
 	end
-	return best
+	return if best < 999 then best else body.Position.Y - Land.far(body.Position.X, body.Position.Z) - t.Ride -- far out, or not loaded yet
 end
 
 function Fly.heading(cf: CFrame): number

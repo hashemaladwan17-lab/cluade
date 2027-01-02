@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Bots = require(script.Parent.Bots)
 local Campaign = require(script.Parent.Campaign)
@@ -193,7 +194,7 @@ local function deploy(player: Player, where: unknown)
 	if where == -2 then
 		at, why = atBase(team), "The enemy is at headquarters"
 	elseif where == -3 then
-		at = atField(team)
+		at = if Models.hasVehicle(team, "Plane") or Models.hasVehicle(team, "Fighter") then atField(team) else nil
 	elseif where == -1 then
 		at, why = atSquad(player, team), "Nobody in your squad is in a safe place"
 	elseif type(where) == "number" and Config.Sectors[where] then

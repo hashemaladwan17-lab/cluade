@@ -29,9 +29,12 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
   `Heli`: `Hull`, `Rotor` and `TailRotor` with attachments `RotorHub TailHub` in the middle of each, and two door guns,
   both pointing to the front in the model: `LeftMount` (turns) and `LeftGun` (tips) with attachments `LeftRing LeftPivot
   LeftMuzzle`, the same with `Right`; attachments `DriverSeat GunnerSeat Gunner2Seat`, the gunners behind their guns.
+  `Plane`: `Hull`, `Prop1` to `Prop4` with attachments `Prop1Hub` and so on, `DriverSeat`, and `Gear` (wheels and legs, hidden
+  in flight). `Fighter`: `Hull`, `Gear`, `DriverSeat` and `NoseMuzzle`, where its gun fires from. Both stand on the airfields
+  behind the hills. The flak guns (`Flak`) and machine guns (`Nest`) are built from parts.
 
-The maps use `EditableImage`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
-or they stay plain green.
+The maps use `EditableImage`, the country around the valley `EditableMesh`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
+or both stay plain green.
 
 `rojo build default.project.json -o BlackRidge.rbxl`, add `Assets`, then run this once in the command bar so the
 battlefield is saved in the place (otherwise the server builds it at start-up):
@@ -39,12 +42,12 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
     require(game.ServerScriptService.War.WorldBuilder).build(workspace, workspace.Terrain, game.ReplicatedStorage.Assets)
 
 ## Where things are
-- `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
+- `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Land.luau` the shape of the land; `Drive`, `Fly` and `Wing` how vehicles, helicopters and planes move; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
 - `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery and rockets, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
-- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Far` (the country around the valley, for those who fly), `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
 
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
@@ -56,6 +59,8 @@ them and sets off for the front.
 The machine guns in the defence lines work the same way (F, then the mouse); a bot mans one nobody uses and can be shot.
 Helicopter: the nose follows the mouse, W A S D fly, Space up, Shift down, right button looks about without turning; F gets
 out, in the air by rope from a low hover or by parachute. A bot pilot takes passengers over the front and comes back.
+Planes (deploy at the airfield): the nose follows the mouse, W more power, S less and brakes on the ground, Space drops a bomb,
+left button fires, right button looks about; F jumps out. Too slow and it falls. Back on the runway it gets new bombs and repairs.
 Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
 
 ## Check
@@ -63,6 +68,7 @@ Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean
 `lune run tests/wear <Assets.rbxmx>`: every fighter dressed in every piece, with the body that gets hit unchanged; lists the equipment models still missing  
 `lune run tests/sights <Assets.rbxmx>`: every part on every gun model builds and none blocks the sights
 `lune run tests/vehicles <Assets.rbxmx>`: every vehicle put together, its seats, guns and views; says which guns and models are missing  
+`lune run tests/wings`: planes take off, turn, stall and land  
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war
 
 In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: choosing an army, taking a

@@ -192,7 +192,7 @@ for i, s in Config.Sectors do
 	Ui.text(points, s.Name, 15, { Position = UDim2.fromOffset(50, y - 18), FontFace = Ui.Head })
 	holding[i] = { Sign = sign, Text = Ui.text(points, "", 12, { Position = UDim2.fromOffset(50, y + 2), TextColor3 = C.Sub }) }
 end
-local rulesText = Ui.text(points, "", 13, { Position = UDim2.fromOffset(12, 286), Size = UDim2.new(1, -24, 0, 90), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+local rulesText = Ui.text(points, "", 12, { Position = UDim2.fromOffset(12, 282), Size = UDim2.new(1, -24, 0, 102), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 Ui.text(points, "YOUR SQUAD", 13, { Position = UDim2.fromOffset(12, 388), FontFace = Ui.Head })
 local squads: { TextButton } = {}
 for i, name in Config.Squads do
@@ -208,6 +208,11 @@ local withSquad = Ui.button(map.Frame, "DEPLOY WITH YOUR SQUAD", UDim2.fromOffse
 	World.sound("Click")
 end)
 withSquad.Position, withSquad.TextSize, withSquad.ZIndex = UDim2.fromOffset(10, 407), 13, 8
+local field = Ui.button(map.Frame, "AIRFIELD BEHIND THE HILLS", UDim2.fromOffset(190, 30), false, function()
+	Down.Where = -3
+	World.sound("Click")
+end)
+field.Position, field.TextSize, field.ZIndex = UDim2.fromOffset(200, 407), 13, 8
 local where = Ui.text(page, "", 24, { Position = UDim2.fromOffset(268, 606), Size = UDim2.fromOffset(560, 30), FontFace = Ui.Head })
 local whereSub = Ui.text(page, "DEPLOYING AT", 12, { Position = UDim2.fromOffset(268, 590), Size = UDim2.fromOffset(560, 16), TextColor3 = C.Sub })
 local whereEdge = Ui.new("Frame", { Size = UDim2.fromOffset(2, 48), Position = UDim2.fromOffset(256, 590), Parent = page })
@@ -223,7 +228,8 @@ local function updateMap()
 	spots[0].Position = UDim2.fromOffset(math.clamp((x + Config.World.HalfX) * map.Scale, 30, 640), (Config.Sectors[front].Z + Config.World.HalfZ) * map.Scale);
 	(spots[0]:FindFirstChild("Base") :: Frame).BackgroundColor3 = Ui.team(side)
 	home.Position = UDim2.fromOffset((Config.Base.X * (if side == "Red" then 1 else -1) + Config.World.HalfX) * map.Scale, (Config.Base.Z * (if side == "Red" then 1 else -1) + Config.World.HalfZ) * map.Scale)
-	ring.Visible = Down.Where ~= -1
+	field.Visible = Models.hasVehicle(side, "Plane") or Models.hasVehicle(side, "Fighter")
+	ring.Visible = spots[Down.Where] ~= nil
 	if ring.Visible then
 		ring.Position = spots[Down.Where].Position
 	end
@@ -232,6 +238,7 @@ local function updateMap()
 		b.TextColor3 = if on then C.Good else C.Text
 	end
 	lit(withSquad, Down.Where == -1)
+	lit(field, Down.Where == -3)
 	for i, b in squads do
 		lit(b, i == (me:GetAttribute("Squad") or 1))
 	end
@@ -255,7 +262,7 @@ local function updateMap()
 	end
 	table.sort(costs)
 	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "), Config.War.Cost.Artillery)
-	where.Text = if Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
+	where.Text = if Down.Where == -3 then "THE AIRFIELD, WITH THE PLANES" elseif Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
 

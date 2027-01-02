@@ -350,8 +350,9 @@ for name, s in Config.Sounds do
 		s.Id = "rbxassetid://1" -- so that what plays it gets built and checked too
 	end
 end
+local Land = load("src/shared/Land.luau", { require = function() return Config end, script = { Parent = {} } })
 local World = load("src/server/WorldBuilder.luau", {
-	game = { GetService = function() return { War = { Config = Config } } end },
+	game = { GetService = function() return { War = { Config = Config, Land = Land } } end },
 	require = function(x) return x end,
 })
 local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end, WriteVoxelChannels = function() end, FillBlock = function() end }
@@ -393,6 +394,46 @@ for i, s in Config.Sectors do
 		end
 		ok(open >= 8, `{s.Name}: only {open} of 40 arrival points are open on side {dir}`)
 	end
+end
+-- the country around it: meets the hills and the airfields without a step, and no mesh is larger than one may be
+do
+	local f, Far = Config.Field, load("src/client/Far.luau", { require = function(m) return m end, game = { GetService = function() return { War = { Config = Config, Land = Land } } end } })
+	for a = -600, 600, 40 do
+		for _, p in { { 841, a }, { -841, a }, { a, 601 }, { a, -601 } } do
+			if math.abs(p[1]) > 840 or math.abs(p[1] - Land.river(p[2])) > 150 then
+				local step = math.abs(Land.far(p[1], p[2]) - Land.natural(p[1], p[2]))
+				ok(step < 1, `a step of {step} at the edge of the valley, {p[1]}, {p[2]}`)
+			end
+		end
+		if math.abs(a) < f.HalfX then
+			ok(math.abs(Land.far(f.X + a, f.HalfZ + 1) - f.Y) < 0.1, "the airfield stands out of the country")
+		end
+	end
+	ok(Land.far(Land.river(-700), -700) < World.water(), "the stream runs out of the valley")
+	local xs, zs = Far.lines(Config.World.HalfX + Land.Edge, 5120, { -f.X - f.HalfX, -f.X + f.HalfX }), Far.lines(Config.World.HalfZ + Land.Edge, 3072, { f.HalfZ })
+	for tile = -2, 2 do
+		local c, r = 0, 0
+		for _, x in xs do c += if math.abs(x - tile * 2048) < 1025 then 1 else 0 end
+		for _, z in zs do r += if math.abs(z) < 1025 then 1 else 0 end
+		ok(c * r < 60000 and (c - 1) * (r - 1) * 2 < 20000, `a mesh of {c} by {r} points`)
+	end
+	local low, where = math.huge, ""
+	for i = 2, #xs do
+		for k = 2, #zs do
+			if math.max(math.abs(xs[i - 1]), math.abs(xs[i])) < 840 and math.max(math.abs(zs[k - 1]), math.abs(zs[k])) < 600 then
+				local a, b = Far.height(xs[i - 1], zs[k - 1]), Far.height(xs[i], zs[k])
+				for t = 0, 1, 0.25 do -- along the edge that both triangles share
+					local x, z = xs[i - 1] + (xs[i] - xs[i - 1]) * t, zs[k - 1] + (zs[k] - zs[k - 1]) * t
+					local over = World.height(x, z) - (a + (b - a) * t)
+					if over < low then low, where = over, `{x // 1}, {z // 1}` end
+				end
+			end
+		end
+	end
+	ok(low > 0.5, `the picture of the country comes up through the valley at {where}, by {-low}`)
+	for i = 2, #xs do ok(xs[i] > xs[i - 1] + 1, "two lines of the mesh at the same place") end
+	local paint = Far.paint(64, function() end)
+	ok(buffer.len(paint) == 64 * 64 * 4, "the picture of the country")
 end
 -- the airfields: nothing stands where a wing comes past or where men arrive, and both have their guns
 do
