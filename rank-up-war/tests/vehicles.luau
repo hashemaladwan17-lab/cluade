@@ -39,7 +39,7 @@ end)
 rbx.implementMethod("BasePart", "GetMass", function(p) return p.Size.X * p.Size.Y * p.Size.Z end)
 
 local function load(path, extra)
-	local env = { Color3 = rbx.Color3, UDim2 = rbx.UDim2, Vector2 = rbx.Vector2, NumberRange = rbx.NumberRange, NumberSequence = rbx.NumberSequence, ColorSequence = rbx.ColorSequence, PhysicalProperties = rbx.PhysicalProperties, Enum = rbx.Enum, Vector3 = rbx.Vector3, CFrame = rbx.CFrame, Instance = rbx.Instance, typeof = typeof }
+	local env = { Color3 = rbx.Color3, UDim2 = rbx.UDim2, UDim = rbx.UDim, Vector2 = rbx.Vector2, NumberRange = rbx.NumberRange, NumberSequence = rbx.NumberSequence, ColorSequence = rbx.ColorSequence, PhysicalProperties = rbx.PhysicalProperties, Enum = rbx.Enum, Vector3 = rbx.Vector3, CFrame = rbx.CFrame, Instance = rbx.Instance, typeof = typeof }
 	for k, v in extra or {} do env[k] = v end
 	return luau.load(fs.readFile(path), { debugName = path, environment = env })()
 end
@@ -93,7 +93,9 @@ for _, from in { assets or false, boxes } do
 	local war = { Config = Config, Drive = Drive, Guns = { plain = function() return nil end } }
 	local storage = { War = war, FindFirstChild = function() return from or nil end }
 	local function there(kind, team) return from and from.Vehicles:FindFirstChild(`{kind}_{Config.Teams[team].Gear}`) end
-	local Rig = load("src/server/Rig.luau", { game = { GetService = function() return storage end }, require = function(m) return m end })
+	local place = { game = { GetService = function() return storage end }, script = { Parent = war }, require = function(m) return m end }
+	war.Cockpit = load("src/server/Cockpit.luau", place)
+	local Rig = load("src/server/Rig.luau", place)
 	for kind, spec in Config.Vehicles do
 		for _, team in { "Red", "Blue" } do
 			local what = `{kind} {team}{if from ~= boxes then "" else ", stand-in"}: `
@@ -131,6 +133,13 @@ for _, from in { assets or false, boxes } do
 						local far = (hand - gunner - v3(x, 3.1, 0)).Magnitude -- his shoulder
 						ok(far < 2.8, `{what}{name}: his {side} hand is {far} studs off at {hand - gunner}`)
 					end
+				end
+			end
+			for side, x in { Right = 1, Left = -1 } do
+				local hand = rig.Model:GetAttribute("Driver" .. side)
+				if hand then
+					local far = (body.CFrame:PointToWorldSpace(hand) - rig.Seats.Driver.CFrame.Position - v3(x, 3.1, 0)).Magnitude
+					ok(far < 2.8, `{what}the driver's {side} hand is {far} studs off`)
 				end
 			end
 			for i = 1, if kind == "Plane" then 4 else 0 do

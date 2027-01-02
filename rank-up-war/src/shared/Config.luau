@@ -95,7 +95,7 @@ Config.Sectors = { -- Supply: what its command post brings in, a minute. Say: it
 	{ Name = "COALITION HQ", Say = "Coalition headquarters", X = 540, Z = 70, Supply = 8 },
 }
 -- Where an army comes from: tents, and the depot its vehicles leave from. The east is the same, turned half round.
-Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Heli = { 40, 104 }, Lorry = { 11, 18 }, Truck = { -2, 18 }, Tank = { -17, 18 }, Ifv = { -34, 18 }, Carrier = { -50, 18 } } }
+Config.Base = { X = -604, Z = 4, Radius = 14, Depot = { X = -632, Z = 34, Heli = { 40, 114 }, Lorry = { 11, 18 }, Truck = { -2, 18 }, Tank = { -17, 18 }, Ifv = { -34, 18 }, Carrier = { -50, 18 } } }
 
 -- The main road, west to centre. The east half is the same road turned half round.
 Config.Road = { { -720, -40 }, { -540, -30 }, { -430, 10 }, { -330, 62 }, { -230, 56 }, { -120, 14 }, { -40, 6 }, { 0, 0 } }
@@ -217,6 +217,8 @@ export type Vehicle = {
 	-- (attachment Rider3Seat) is not on a bench.
 	Hold: { At: Vector3, Size: Vector3, Sides: boolean?, Across: number? }?, -- Sides: the way in is through a door on either side, not the back. Across: so many men side by side on a bench at the front of it and one at the back instead
 	Scale: number?, -- the model is made so much bigger
+	Low: number?, -- and the driver sits so much lower in it than it says
+	Hands: { [string]: Vector3 }?, -- where he has his, from the ground under the vehicle: DriverRight and DriverLeft
 	Health: number, Speed: number, Accel: number, Turn: number,
 	Ride: number, -- the hull frame's height over the ground
 	Body: Vector3, -- what collides
@@ -287,7 +289,7 @@ Config.Lorry = {
 	Crew = { "Driver", "Rider1", "Rider2", "Rider3", "Rider4", "Rider5", "Rider6", "Rider7", "Rider8", "Rider9" },
 	Views = { Driver = { "Cab" }, Rider = { "Cab" } },
 	Health = 400, Speed = 44, Accel = 13, Turn = 0.8,
-	Ride = 2.8, Body = Vector3.new(8.4, 3.4, 25), Bullet = 0.3,
+	Ride = 2.8, Body = Vector3.new(8.4, 3.4, 25), Bullet = 0.3, Hands = { DriverRight = Vector3.new(-0.45, 7.1, -6), DriverLeft = Vector3.new(-1.95, 7.1, -6) },
 	Hold = { At = Vector3.new(0, 5.3, 4.7), Size = Vector3.new(7.8, 5, 13.2) },
 	First = 8, Respawn = 45, BotAfter = math.huge, BotStop = 130, BotSight = 0,
 	Hurt = { Mine = 400, Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90, Bomb = 400, Cannon = 50 },
@@ -299,12 +301,12 @@ Config.Heli = {
 	Crew = { "Driver", "Gunner", "Gunner2", "Rider1", "Rider2", "Rider3", "Rider4", "Rider5", "Rider6" },
 	Views = { Driver = { "Chase", "Cab" }, Gunner = { "Gun" }, Gunner2 = { "Gun" }, Rider = { "Cab", "Chase" } },
 	Mounts = {
-		Left = { By = "Gunner", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { math.pi / 2, 1.1 }, Seat = Vector3.new(0, -1.7, 2.5) },
-		Right = { By = "Gunner2", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { -math.pi / 2, 1.1 }, Seat = Vector3.new(0, -1.7, 2.5) },
+		Left = { By = "Gunner", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { math.pi / 2, 1.1 }, Seat = Vector3.new(0, -2.15, 2.5) },
+		Right = { By = "Gunner2", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { -math.pi / 2, 1.1 }, Seat = Vector3.new(0, -2.15, 2.5) },
 	},
 	Air = { Climb = 24, Sink = 20, Lift = 22, Ceiling = 165, Spin = 2.1 },
 	Health = 550, Speed = 82, Accel = 24, Turn = 1.3,
-	Ride = 4.6, Body = Vector3.new(9.6, 8, 54), Scale = 1.2, Bullet = 0.2,
+	Ride = 4.6, Body = Vector3.new(9.6, 8, 54), Scale = 1.2, Bullet = 0.2, Hands = { DriverRight = Vector3.new(-1.7, 5.4, -21.45), DriverLeft = Vector3.new(-2.75, 5, -21.1) },
 	Hold = { At = Vector3.new(0, 3.5, -10.5), Size = Vector3.new(7.4, 4.7, 12.6), Sides = true, Across = 3 },
 	First = 45, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 420,
 	Hurt = { Mine = 550, Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9, Bomb = 550, Cannon = 50, Flak = 60 },
@@ -332,7 +334,7 @@ Config.Fighter = {
 	Air = { Climb = 0, Sink = 0, Lift = 0, Ceiling = 900, Spin = 0 },
 	Wing = { Stall = 100, Steep = 1.25, Lean = 1.25, Roll = 2.6, Brake = 34 },
 	Health = 480, Speed = 310, Accel = 46, Turn = 1,
-	Ride = 4, Body = Vector3.new(7, 7, 48), Bullet = 0.2,
+	Ride = 4, Body = Vector3.new(7, 7, 48), Bullet = 0.2, Low = 1.1,
 	First = 90, Respawn = 180, BotAfter = 120, BotStop = 0, BotSight = 900,
 	Hurt = { Mine = 480, Rocket = 480, AP = 480, HE = 480, Drone = 480, Shell = 480, Bomb = 480, Frag = 130, Auto = 75, Flak = 55, Heavy = 17, Coax = 9, Cannon = 50 },
 	Parts = { Engine = 200 }, Shells = { Bomb = 2 }, Reload = 0.4, Smoke = 0,

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
 local Guns = require(ReplicatedStorage.War.Guns)
+local Cockpit = require(script.Parent.Cockpit)
 
 export type Door = { Prompt: ProximityPrompt, Roles: { string } } -- to the first of these that is free
 export type Rig = { Model: Model, Body: BasePart, Seats: { [string]: Seat }, Doors: { Door }, Repair: ProximityPrompt, Mounts: { [string]: Drive.Mounting } }
@@ -108,6 +109,27 @@ local function plainTruck(cloth: Color3): Model
 	end)
 end
 
+-- The machine gun of a tripod or a door, so that it tips on `pivot`. Its muzzle is 2.4 in front of that.
+local function machineGun(sleeve: Model, pivot: CFrame)
+	local gun = Guns.plain("Lmg")
+	if gun then
+		gun = gun:Clone()
+		gun.Name = "Gun"
+		gun:ScaleTo(gun:GetScale() * 1.25)
+		gun:PivotTo(pivot * C(0, -0.54, 0.7))
+		for _, d in gun:GetDescendants() do
+			if d:IsA("Attachment") and d.Name ~= "Grip" and d.Name ~= "Foregrip" then
+				d:Destroy() -- or the gun's own would be taken for those of the vehicle
+			end
+		end
+		gun.Parent = sleeve
+	else
+		local p = Instance.new("Part")
+		p.Size, p.CFrame, p.Color, p.Material = V(0.4, 0.55, 3), pivot * C(0, -0.09, -0.4), rgb(34, 34, 33), Enum.Material.Metal
+		p.Parent = sleeve
+	end
+end
+
 -- A machine gun on a tripod, a crate to sit on behind it and its ammunition.
 local function plainNest(cloth: Color3): Model
 	local model = plain({ TurretRing = V(0, 1.6, 0), BarrelPivot = V(0, 4.14, -0.2), Muzzle = V(0, 4.14, -2.6), GunSeat = V(0, 1.9, 2.3) }, function(group)
@@ -127,23 +149,7 @@ local function plainNest(cloth: Color3): Model
 		barrel(V(0.36, 0.22, 1.5), C(0, 3.62, -0.1), black)
 		barrel(V(0.7, 0.75, 1), C(-0.62, 3.75, 0), rgb(74, 80, 58))
 	end)
-	local gun, sleeve = Guns.plain("Lmg"), model:FindFirstChild("Barrel") :: Model
-	if gun then
-		gun = gun:Clone()
-		gun.Name = "Gun"
-		gun:ScaleTo(gun:GetScale() * 1.25)
-		gun:PivotTo(C(0, 3.6, 0.5))
-		for _, d in gun:GetDescendants() do
-			if d:IsA("Attachment") and d.Name ~= "Grip" and d.Name ~= "Foregrip" then
-				d:Destroy() -- or the gun's own would be taken for those of the tripod
-			end
-		end
-		gun.Parent = sleeve
-	else
-		local p = Instance.new("Part")
-		p.Size, p.CFrame, p.Color, p.Material = V(0.4, 0.55, 3), C(0, 4.05, -0.6), rgb(34, 34, 33), Enum.Material.Metal
-		p.Parent = sleeve
-	end
+	machineGun(model:FindFirstChild("Barrel") :: Model, C(0, 4.14, -0.2))
 	return model
 end
 
@@ -209,6 +215,9 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local mid = (if hull and hull:IsA("Model") then hull:GetBoundingBox() else box).Position -- the barrel must not pull the frame forward
 	local floor = CFrame.new(mid.X, box.Position.Y - size.Y / 2, mid.Z) * (if source then (source :: Model):GetPivot().Rotation else CFrame.identity)
 	local base = floor * CFrame.new(0, t.Ride + Rig.Chest, 0) -- from here on every spot is as seen from the middle of the body
+	if kind == "Heli" then
+		Cockpit.fit(model, floor, machineGun)
+	end
 	local function place(name: string): CFrame?
 		local a = model:FindFirstChild(name, true)
 		return if a and a:IsA("Attachment") then base:ToObjectSpace((a.Parent :: BasePart).CFrame * a.CFrame) else nil
@@ -240,6 +249,9 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	body.CollisionGroup = if t.Wing then "Plane" else "Tank"
 	body.CanCollide, body.CustomPhysicalProperties = true, PhysicalProperties.new(1.2, 0, 0, 100, 1)
 	model.PrimaryPart = body
+	for name, spot in t.Hands or {} do -- on the wheel or the stick, for whoever drives it
+		model:SetAttribute(name, above(spot.X, spot.Y, spot.Z))
+	end
 	local function weld(to: BasePart, p: BasePart)
 		local w = Instance.new("WeldConstraint")
 		w.Part0, w.Part1, w.Parent = to, p, p
@@ -387,7 +399,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 		end
 		if hold.Sides then
 			for _, x in { -0.6, 0.6 } do
-				door(prompt(V(x * t.Body.X, -1, above(0, 0, hold.At.Z).Z), "Get in", 0.4, 9), benches)
+				door(prompt(V(x * t.Body.X, -1, hold.At.Z + 2.5), "Get in", 0.4, 9), benches)
 			end
 		else
 			door(prompt(V(0, 0, long + 1), "Get in the back", 0.4, 9), benches)
@@ -407,9 +419,9 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 				local spot = if own then pivot + own else find("GunSeat") or above(0, 5.5, 5.8)
 				seat(role, C(spot), turns[gun])
 				eye(role, V(pivot.X, pivot.Y + 0.95, spot.Z - 0.9), turns[gun])
-				door(prompt(if arc then V(math.sign(-arc[1]) * t.Body.X * 0.6, -1, pivot.Z) else V(0, spot.Y, spot.Z + 3), Config.Crew[role].Verb, 0.4, 9), { role })
+				door(prompt(if arc then V(math.sign(-arc[1]) * t.Body.X * 0.6, -1, pivot.Z - 2.5) else V(0, spot.Y, spot.Z + 3), Config.Crew[role].Verb, 0.4, 9), { role })
 			elseif not armed or t.Wing then
-				local spot = find(role .. "Seat") or above(-1.5, 2.9, -1.2)
+				local spot = (find(role .. "Seat") or above(-1.5, 2.9, -1.2)) - V(0, t.Low or 0, 0)
 				seat(role, C(spot), body)
 				eye(role, spot + V(0, 3, -0.7), body)
 				door(prompt(V(spot.X * 2.4, spot.Y, spot.Z), Config.Crew[role].Verb, 0.4, 9), { role })

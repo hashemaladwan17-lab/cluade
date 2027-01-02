@@ -1516,7 +1516,7 @@ function Tanks.run()
 		for _, team in { "Red", "Blue" } do
 			for kind, spec in Config.Vehicles do
 				if not spec.Fixed and not tanks[team .. kind] and os.clock() > dueAt[team .. kind] and Models.hasVehicle(team, kind) and Tanks.buy(team, kind) then
-					Tanks.spawn(team, kind, team .. kind, Tanks.place(team, kind) + V(0, spec.Ride + 1, 0))
+					Tanks.spawn(team, kind, team .. kind, Tanks.place(team, kind) + V(0, spec.Ride, 0)) -- as it stands once it has been driven
 				end
 			end
 		end

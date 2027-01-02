@@ -749,7 +749,15 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 		local seat = if mount or want ~= "Sit" then nil else humanoid.SeatPart
 		local torso = body.Legs.Waist and body.Legs.Waist.Part1
-		if seat and seat.Parent and torso then -- behind the gun of a vehicle, with both hands on it
+		if seat and seat.Parent and torso then -- behind the gun or the wheel of a vehicle, with both hands on it
+			local hull = (seat.Parent :: Model).PrimaryPart
+			for _, side in if hull then { "Right", "Left" } else {} do
+				local spot = seat.Parent:GetAttribute(seat.Name .. side)
+				if hull and spot then
+					local aim = torso.CFrame:ToObjectSpace(hull.CFrame)
+					holdWith(body, side, aim * (spot :: Vector3), aim.Rotation)
+				end
+			end
 			for _, name in Drive.Order do
 				local pivot = seat.Parent:FindFirstChild(name .. "GunRoot")
 				local right, left = seat.Parent:GetAttribute(name .. "Right"), seat.Parent:GetAttribute(name .. "Left")

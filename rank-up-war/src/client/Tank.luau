@@ -188,6 +188,19 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	cam.CameraSubject = (model:FindFirstChild(if spec.Open or rides then role .. "Eye" else "Eye") or body) :: any
 
 	local hold = if table.find(views, "Hold") then Hold.new(model, spec) else nil -- what a passenger sees around him
+	local needles: { [string]: { Frame } } = {} -- of the instruments in front of a pilot, where the vehicle has any: see Cockpit
+	local sheet = model:FindFirstChild("Dials", true)
+	for _, d in if sheet then sheet:GetDescendants() else {} do
+		if d:IsA("Frame") and d.Name ~= "Frame" then
+			needles[d.Name] = needles[d.Name] or {}
+			table.insert(needles[d.Name], d)
+		end
+	end
+	local function needle(name: string, degrees: number)
+		for _, arm in needles[name] or {} do
+			arm.Rotation = degrees
+		end
+	end
 	local zoom, sentAt, held, nextAt, last = false, 0, false, 0, os.clock()
 	local rise, sink, free, course = false, false, false, Fly.heading(body.CFrame) -- the pilot's: up, down, looking about, and where the nose goes
 	local pilots = steers and spec.Air ~= nil
@@ -469,6 +482,23 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 		if os.clock() - last > 0.05 then
 			last = os.clock()
+			if sheet then
+				local spun = if turning[model] then turning[model].Spun else 0
+				needle("Speed", speed * 0.28 * 1.94 * 6)
+				needle("Height", math.max(0, Fly.over(body, around)) * 0.28 * 7.2)
+				needle("Rotor", spun * 300)
+				needle("Course", -math.deg(Fly.heading(cf)))
+				needle("Climb", math.clamp(body.AssemblyLinearVelocity.Y * 0.28 * 10, -170, 170) - 90)
+				needle("Bank", math.deg(math.asin(cf.RightVector.Y)))
+				for i, name in { "Oil", "Fuel", "Heat", "Volts" } do
+					needle(name, -120 + spun * (130 + i * 23))
+				end
+				for _, name in { "Engine", "Tail" } do
+					for _, lamp in needles[name .. "Out"] or {} do
+						lamp.BackgroundColor3 = if model:GetAttribute(name) == 0 and os.clock() % 0.6 < 0.4 then Color3.fromRGB(255, 52, 36) else Color3.fromRGB(48, 14, 12)
+					end
+				end
+			end
 			Panel.show(model, role, speed, if spec.Air then math.max(0, Fly.over(body, around)) else nil, if role ~= "Driver" and not rides and hit then far else nil, guns, ready)
 		end
 	end)
