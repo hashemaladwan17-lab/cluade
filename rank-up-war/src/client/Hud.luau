@@ -478,6 +478,53 @@ local function machine(eye: Vector3, look: Vector3): string
 	return ""
 end
 
+-- A diamond in your own colour over every teammate, nothing over an enemy; the name when you look at them. Ten times a
+-- second will do: it goes through every soldier there is.
+local looked = 0
+local function friends(cam: Camera, look: Vector3)
+	if os.clock() < looked + 0.1 then
+		return
+	end
+	looked = os.clock()
+	local nameText = ""
+	for _, m in field:GetChildren() do
+		if m ~= me.Character and m:GetAttribute("Team") == World.side() then
+			local head = m:FindFirstChild("Head") :: BasePart?
+			local h = m:FindFirstChildOfClass("Humanoid")
+			local mark = head and head:FindFirstChild("Friend")
+			if head and h and h.Health <= 0 then
+				local down = m:GetAttribute("Down")
+				if mark and (not down or mark:GetAttribute("Down") == nil) then
+					mark:Destroy()
+				end
+				if down and not (mark and mark:GetAttribute("Down")) then -- a cross: this one can still be saved
+					local cross = Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(22, 22), StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0), AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 260, Parent = head })
+					cross:SetAttribute("Down", true)
+					for _, size in { UDim2.fromOffset(16, 5), UDim2.fromOffset(5, 16) } do
+						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = size, BackgroundColor3 = C.Bad, Parent = cross })
+					end
+				end
+			elseif head then
+				if mark and mark:GetAttribute("Down") then -- back on their feet
+					mark:Destroy()
+					mark = nil
+				end
+				if not mark then
+					Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(18, 18), StudsOffsetWorldSpace = Vector3.new(0, 2.3, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = head }, {
+						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45, BackgroundColor3 = if m:GetAttribute("Squad") == (me:GetAttribute("Squad") or 1) then C.Good else teamColor(World.side()) }, { Ui.stroke(C.Ink, 1.5) }),
+					})
+				end
+				local d = head.Position - cam.CFrame.Position
+				if d.Magnitude < 160 and d.Unit:Dot(look) > 0.998 - 0.4 / d.Magnitude ^ 1.2 then
+					local is = Config.Fighters[(m:GetAttribute("Fighter") or "") :: string]
+					nameText = m.Name .. (if m:GetAttribute("Squad") == Config.Guard.Squad then ", gate guard" elseif is then ", " .. string.lower(is.Name) else "")
+				end
+			end
+		end
+	end
+	friend.Text = if nameText == "" and not Gun.Flying then machine(cam.CFrame.Position, look) else nameText
+end
+
 RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
 	local open = not Gun.Alive or Gun.Reading
@@ -585,44 +632,7 @@ RunService.RenderStepped:Connect(function(dt)
 		plan()
 	end
 
-	-- a diamond in your own colour over every teammate, nothing over an enemy; the name when you look at them
-	local nameText = ""
-	for _, m in field:GetChildren() do
-		if m ~= me.Character and m:GetAttribute("Team") == World.side() then
-			local head = m:FindFirstChild("Head") :: BasePart?
-			local h = m:FindFirstChildOfClass("Humanoid")
-			local mark = head and head:FindFirstChild("Friend")
-			if head and h and h.Health <= 0 then
-				local down = m:GetAttribute("Down")
-				if mark and (not down or mark:GetAttribute("Down") == nil) then
-					mark:Destroy()
-				end
-				if down and not (mark and mark:GetAttribute("Down")) then -- a cross: this one can still be saved
-					local cross = Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(22, 22), StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0), AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 260, Parent = head })
-					cross:SetAttribute("Down", true)
-					for _, size in { UDim2.fromOffset(16, 5), UDim2.fromOffset(5, 16) } do
-						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = size, BackgroundColor3 = C.Bad, Parent = cross })
-					end
-				end
-			elseif head then
-				if mark and mark:GetAttribute("Down") then -- back on their feet
-					mark:Destroy()
-					mark = nil
-				end
-				if not mark then
-					Ui.new("BillboardGui", { Name = "Friend", Size = UDim2.fromOffset(18, 18), StudsOffsetWorldSpace = Vector3.new(0, 2.3, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = head }, {
-						Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45, BackgroundColor3 = if m:GetAttribute("Squad") == (me:GetAttribute("Squad") or 1) then C.Good else teamColor(World.side()) }, { Ui.stroke(C.Ink, 1.5) }),
-					})
-				end
-				local d = head.Position - cam.CFrame.Position
-				if d.Magnitude < 160 and d.Unit:Dot(look) > 0.998 - 0.4 / d.Magnitude ^ 1.2 then
-					local is = Config.Fighters[(m:GetAttribute("Fighter") or "") :: string]
-					nameText = m.Name .. (if m:GetAttribute("Squad") == Config.Guard.Squad then ", gate guard" elseif is then ", " .. string.lower(is.Name) else "")
-				end
-			end
-		end
-	end
-	friend.Text = if nameText == "" and not Gun.Flying then machine(cam.CFrame.Position, look) else nameText
+	friends(cam, look)
 
 	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
 	if slot and w then

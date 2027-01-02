@@ -104,6 +104,22 @@ end)
 	count("shot")
 end)
 
+-- The map goes on arriving for a while after you deploy. That is not what a battle costs.
+local function settle()
+	local came, quiet, began = 0, 0, os.clock()
+	local map = workspace:WaitForChild("Map")
+	local watch = map.DescendantAdded:Connect(function()
+		came += 1
+	end)
+	while quiet < 8 and os.clock() < began + 150 do
+		came = 0
+		task.wait(1)
+		quiet = if came < 20 then quiet + 1 else 0
+	end
+	watch:Disconnect()
+	say(("the map had arrived after %d s: %d objects in it here"):format(os.clock() - began - quiet, #map:GetDescendants()))
+end
+
 local function battle()
 	frames = {}
 	local most = 0
@@ -185,11 +201,12 @@ local function measure(what: string)
 		table.insert(cpu, Stats.RenderCPUFrameTime)
 		table.insert(gpu, Stats.RenderGPUFrameTime)
 	end
-	local draw = {}
+	local draw, moves = {}, {}
 	for _, f in frames do
 		table.insert(draw, f.Cut[1])
+		table.insert(moves, f.Cut[3])
 	end
-	say(("%s: render CPU %.1f, GPU %.1f, draw step %.1f ms; scene %d calls %.2fM triangles; shadows %d calls %.2fM; interface %d + %d in the world"):format(what, mean(cpu), mean(gpu), mean(draw) * 1000, Stats.SceneDrawcallCount, Stats.SceneTriangleCount / 1e6, Stats.ShadowsDrawcallCount, Stats.ShadowsTriangleCount / 1e6, Stats.UI2DDrawcallCount, Stats.UI3DDrawcallCount))
+	say(("%s: render CPU %.1f, GPU %.1f, draw step %.1f, soldiers moved and physics %.1f ms; scene %d calls %.2fM triangles; shadows %d calls %.2fM; interface %d + %d in the world"):format(what, mean(cpu), mean(gpu), mean(draw) * 1000, mean(moves) * 1000, Stats.SceneDrawcallCount, Stats.SceneTriangleCount / 1e6, Stats.ShadowsDrawcallCount, Stats.ShadowsTriangleCount / 1e6, Stats.UI2DDrawcallCount, Stats.UI3DDrawcallCount))
 end
 
 local function hide(list: { Instance })
@@ -206,6 +223,30 @@ local function strip()
 	Lighting.GlobalShadows = false
 	measure("no shadows")
 	Lighting.GlobalShadows = true
+	for what, folder in { soldiers = field, vehicles = workspace:FindFirstChild("Vehicles"), map = workspace:FindFirstChild("Map") } :: { [string]: Instance } do
+		local cast: { BasePart } = {}
+		for _, p in folder:GetDescendants() do
+			if p:IsA("BasePart") and p.CastShadow then
+				p.CastShadow = false
+				table.insert(cast, p)
+			end
+		end
+		measure(("no shadows from the %s (%d parts)"):format(what, #cast))
+		for _, p in cast do
+			p.CastShadow = true
+		end
+		task.wait(1)
+	end
+	local vehicles = workspace:FindFirstChild("Vehicles")
+	if vehicles then
+		local all = vehicles:GetChildren()
+		hide(all)
+		measure(("without the %d vehicles"):format(#all))
+		for _, v in all do
+			v.Parent = vehicles
+		end
+		task.wait(1)
+	end
 	local zones = workspace:FindFirstChild("Zones")
 	if zones then
 		zones.Parent = nil
@@ -416,7 +457,7 @@ end
 repeat
 	task.wait(1)
 until me.Character and me.Character:IsDescendantOf(workspace)
-task.wait(10)
+settle()
 say("watching the battle for " .. WATCH .. " s")
 battle()
 strip()

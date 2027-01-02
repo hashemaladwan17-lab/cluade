@@ -142,7 +142,7 @@ Config.Climb = { Low = 2.4, High = 7.4, Time = 0.65 } -- walls you climb with th
 Config.Press = { Near = 9, Add = 0.1, Fade = 0.3, Blast = 0.6 }
 Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 }
 -- Anyone can get a fallen teammate back on their feet; a medic does it in half the time.
-Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 18 } -- Bodies: seconds a bot's body stays
+Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 30 } -- Bodies: seconds a bot's body stays, longer than any wait to come back, because it is used again then
 -- Each squad gets a different job from headquarters while its leader sets none. Places: the fighters of the bots in it;
 -- players take the first places, so what the last ones bring stays. Two fireteams: places 1 and 2, 3 and 4.
 Config.Squads = { "ALPHA", "BRAVO", "CHARLIE" }

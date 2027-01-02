@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
+local Gait = require(ReplicatedStorage.War.Gait)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 
@@ -478,9 +479,6 @@ function World.wet(at: Vector3): boolean -- are you standing in the stream
 	local hit = workspace:Raycast(at, V(0, -5, 0), underfoot)
 	return hit ~= nil and hit.Material == Enum.Material.Water
 end
-function World.stride(speed: number): number -- studs from one step to the next
-	return 2.6 + speed * 0.2
-end
 
 -- Another soldier fired.
 local count = 0
@@ -507,63 +505,75 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Everyone else's body: walk, run, crouch, and a gun that points where its owner is looking
 ----------------------------------------------------------------------------------------------------
-local ANIM: { [string]: string } = { Idle = "rbxassetid://507766388", Walk = "rbxassetid://913402848", Run = "rbxassetid://913376220", Fall = "rbxassetid://507767968", Sit = "rbxassetid://2506281703" }
-local clips: { [string]: Animation } = {}
-for name, id in ANIM do
-	local a = Instance.new("Animation")
-	a.AnimationId = id
-	clips[name] = a
-end
 type Body = {
-	Tracks: { [string]: AnimationTrack },
-	Now: string,
-	Legs: { [string]: Motor6D },
+	Root: BasePart,
+	Humanoid: Humanoid,
+	Joints: { [string]: Motor6D },
+	Rest: Vector3, -- the hips of an upright body
+	Build: Gait.Build,
+	Walk: Gait.Walk,
+	Wait: number, -- seconds since he was last moved, see `often`
 	Mount: Motor6D?,
 	Right: Vector3, -- where the hands hold the gun
 	Left: Vector3,
 	Low: number, -- 0 to 1: how far into a crouch
-	Flat: number, -- and into lying down
+	Flat: number, -- into lying down
+	Air: number, -- off the ground
+	Port: number, -- with his gun across his chest, as he runs
 	Pitch: number,
 	Said: string, -- the last sign he made, see Pose.Signs, and how far his arm is up for it
 	Arm: number,
 	Ahead: CFrame, -- straight ahead, for a chest that stands turned
 	Hips: CFrame, -- where the server put them, eased
 	Chest: CFrame,
-	Way: number, -- studs walked, and where the last step fell
-	Step: number,
-	From: { [string]: CFrame }, -- see `clip`
-	To: { [string]: CFrame },
+	Way: number, -- studs crawled
 }
 local bodies: { [Model]: Body } = {}
 
 local function adopt(model: Model)
-	if model.Name == "Drone" then
+	if model.Name == "Drone" or (model.Name == me.Name and not model:GetAttribute("Bot")) then
 		return
 	end
 	local humanoid = model:WaitForChild("Humanoid", 10) :: Humanoid?
-	local animator = humanoid and humanoid:WaitForChild("Animator", 10) :: Animator?
-	if not animator or (model.Name == me.Name and not model:GetAttribute("Bot")) then
-		return
-	end
-	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Right = Vector3.zero, Left = Vector3.zero, Low = 0, Flat = 0, Pitch = 0, Said = "", Arm = 0, Ahead = CFrame.identity, Hips = CFrame.identity, Chest = CFrame.identity, Way = 0, Step = 0, From = {}, To = {} }
-	for name, clip in clips :: { [string]: Animation } do
-		local ok, track = pcall(animator.LoadAnimation, animator, clip)
-		if ok then
-			track.Priority = Enum.AnimationPriority.Movement
-			track.Looped = true
-			body.Tracks[name] = track
-		end
-	end
+	local root = model:WaitForChild("HumanoidRootPart", 10) :: BasePart?
+	local joints: { [string]: Motor6D } = {}
 	for _, j in model:GetDescendants() do
 		if j:IsA("Motor6D") then
-			body.Legs[j.Name] = j
+			joints[j.Name] = j
 		end
 	end
-	local hips: Motor6D?, waist: Motor6D? = body.Legs.Root, body.Legs.Waist
-	if hips and waist then
-		body.Hips, body.Chest = hips.C0, waist.C0
+	if not (humanoid and root) then
+		return
 	end
-	bodies[model] = body
+	for _, name in { "Root", "Waist", "Neck", "LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle" } do
+		if not joints[name] or not joints[name].Part1 then
+			return -- not a body that can walk
+		end
+	end
+	local rest = ((joints.Root:GetAttribute("Rest") or joints.Root.C0) :: CFrame).Position
+	bodies[model] = {
+		Root = root,
+		Humanoid = humanoid,
+		Joints = joints,
+		Rest = rest,
+		Build = Gait.build(joints, rest, humanoid.HipHeight + root.Size.Y / 2, (joints.LeftAnkle.Part1 :: BasePart).Size.Y),
+		Walk = Gait.new(),
+		Wait = math.random(),
+		Mount = nil,
+		Right = Vector3.zero,
+		Left = Vector3.zero,
+		Low = 0,
+		Flat = 0,
+		Air = 0,
+		Port = 0,
+		Pitch = 0,
+		Said = "",
+		Arm = 0,
+		Ahead = CFrame.identity,
+		Hips = joints.Root.C0,
+		Chest = joints.Waist.C0,
+		Way = 0,
+	}
 end
 field.ChildAdded:Connect(function(m)
 	if m:IsA("Model") then
@@ -609,7 +619,7 @@ World.Busy = {} :: { [Model]: { Does: Pose.Busy?, Walk: Vector3 } }
 -- Bend one arm to the gun. The gun hangs from UpperTorso, so all of this is in UpperTorso's space and
 -- stays exact however fast the soldier moves. `aim` is the gun's own rotation there: -Z is the barrel.
 local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
-	local s, e, w = body.Legs[side .. "Shoulder"], body.Legs[side .. "Elbow"], body.Legs[side .. "Wrist"]
+	local s, e, w = body.Joints[side .. "Shoulder"], body.Joints[side .. "Elbow"], body.Joints[side .. "Wrist"]
 	local hand = w and w.Part1
 	if not (s and e and w and hand) then
 		return
@@ -631,182 +641,204 @@ local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
 	s.Transform, e.Transform, w.Transform = Arms.hand(s, e, w, wrist, point, back, pole)
 end
 
--- What the animation asks of a joint. Roblox skips frames for soldiers far away, and then the joint still
--- holds what was written here last time: turning that again would wind it up.
-local function clip(body: Body, name: string, j: Motor6D): CFrame
-	if j.Transform ~= body.To[name] then
-		body.From[name] = j.Transform
-	end
-	return body.From[name]
-end
-local function put(body: Body, name: string, j: Motor6D, to: CFrame)
-	j.Transform = to
-	body.To[name] = j.Transform
-end
 local A, rad = CFrame.Angles, math.rad
--- Kneeling when he stands still, bent knees under the walk when he moves, degrees.
-type Fold = { Still: number, Moving: number }
-local FOLD: { [string]: Fold } = {
-	LeftHip = { Still = 88, Moving = 71 },
-	LeftKnee = { Still = -100, Moving = -118 },
-	LeftAnkle = { Still = 24, Moving = 59 },
-	RightHip = { Still = 20, Moving = 71 },
-	RightKnee = { Still = -112, Moving = -118 },
-	RightAnkle = { Still = -20, Moving = 59 },
+-- Legs that are not walking: on one knee, on a seat, in the air.
+local BENT: { [string]: { [string]: CFrame } } = {
+	Kneel = { LeftHip = A(rad(88), 0, 0), LeftKnee = A(rad(-100), 0, 0), LeftAnkle = A(rad(24), 0, 0), RightHip = A(rad(20), 0, 0), RightKnee = A(rad(-112), 0, 0), RightAnkle = A(rad(-20), 0, 0) },
+	Sit = { LeftHip = A(rad(88), 0, rad(-5)), LeftKnee = A(rad(-88), 0, 0), LeftAnkle = CFrame.identity, RightHip = A(rad(88), 0, rad(5)), RightKnee = A(rad(-88), 0, 0), RightAnkle = CFrame.identity },
+	Air = { LeftHip = A(rad(38), 0, 0), LeftKnee = A(rad(-55), 0, 0), LeftAnkle = A(rad(-18), 0, 0), RightHip = A(rad(10), 0, 0), RightKnee = A(rad(-38), 0, 0), RightAnkle = A(rad(-28), 0, 0) },
 }
+local tread = RaycastParams.new() -- feet go through water
+tread.FilterDescendantsInstances = { field, fx }
+tread.IgnoreWater = true
+local function floor(at: Vector3): (number?, Vector3?)
+	local hit = workspace:Raycast(at + V(0, 2.8, 0), V(0, -5.8, 0), tread)
+	if hit then
+		return hit.Position.Y, hit.Normal
+	end
+	return nil, nil
+end
+local function level(): (number?, Vector3?) -- too far off to see what he treads on
+	return nil, nil
+end
 
-RunService.PreSimulation:Connect(function(dt)
-	local eye = World.eye()
-	for model, body in bodies :: { [Model]: Body } do
-		local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if not (root and humanoid) or (root.Position - eye).Magnitude > 800 then
-			continue
-		end
-		if humanoid.Health <= 0 then
-			if body.Now ~= "" then -- limp, until a bot's next life gets it up again
-				for _, t in body.Tracks do
-					t:Stop(0)
-				end
-				body.Now = ""
-			end
-			continue
-		end
-		local busy = World.Busy[model]
-		local vel = if busy then busy.Walk else root.AssemblyLinearVelocity
-		local speed = Vector2.new(vel.X, vel.Z).Magnitude
-		local pose = model:GetAttribute("Pose") :: string?
-		local want = if humanoid.Sit then "Sit" elseif pose == "Prone" then "Idle" elseif humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
-		if want ~= body.Now then
-			local old, new = body.Tracks[body.Now], body.Tracks[want]
-			if old then
-				old:Stop(0.18)
-			end
-			if new then
-				new:Play(0.18)
-			end
-			body.Now = want
-		end
-		local track = body.Tracks[want]
-		if track and (want == "Walk" or want == "Run") then
-			local back = if vel:Dot(root.CFrame.LookVector) < -1 then -1 else 1
-			track:AdjustSpeed(back * speed / (if want == "Run" then 17 else 9))
-		end
-		if speed > 1.5 and speed < 40 and want ~= "Sit" and math.abs(vel.Y) < 12 then
-			body.Way += speed * dt
-			if body.Way - body.Step > World.stride(speed) then
-				body.Step = body.Way
-				if (root.Position - eye).Magnitude < 120 then
-					World.step(root.Position, speed, Pose.Kinds[pose or "Stand"].Quiet, false)
-				end
-			end
-		end
+-- One soldier, `dt` seconds on. `frame`: seconds until this is seen. `near`: how many studs away he looks to be.
+local function move(model: Model, body: Body, dt: number, frame: number, near: number)
+	local root, humanoid, joints, walk = body.Root, body.Humanoid, body.Joints, body.Walk
+	if humanoid.Health <= 0 then -- limp, until a bot's next life gets it up again
+		walk.Placed, body.Air, body.Port = false, 0, 0
+		return
+	end
+	local busy = World.Busy[model]
+	local vel = if busy then busy.Walk else root.AssemblyLinearVelocity
+	local speed = Vector2.new(vel.X, vel.Z).Magnitude
+	local pose = model:GetAttribute("Pose") :: string?
+	local sits = humanoid.Sit
+	local build = body.Build
+	local aloft = not sits and math.abs(vel.Y) > (if near < 90 then 4 else 16) and (near >= 90 or not workspace:Raycast(root.Position, V(0, -build.Stand - 0.9, 0), tread))
 
-		local soon = math.min(1, dt * 9)
-		body.Low += ((if pose == "Crouch" then 1 else 0) - body.Low) * soon
-		body.Flat += ((if pose == "Prone" then 1 else 0) - body.Flat) * soon
-		body.Pitch += (((model:GetAttribute("Pitch") or 0) :: number) - body.Pitch) * math.min(1, dt * 12)
-		local low, flat = body.Low, body.Flat
-		local hips: Motor6D?, waist: Motor6D? = body.Legs.Root, body.Legs.Waist
-		local tilt = 0 -- of the chest, which head and gun make up for
-		if hips and waist then -- the server puts these two into a posture at once; here they get there smoothly
-			body.Hips, body.Chest = body.Hips:Lerp(hips.C0, soon), body.Chest:Lerp(waist.C0, soon)
-			put(body, "Root", hips, hips.C0:Inverse() * body.Hips * clip(body, "Root", hips))
-			tilt = math.asin(math.clamp((body.Hips.Rotation * body.Chest.Rotation).LookVector.Y, -1, 1))
+	local soon = math.min(1, dt * 9)
+	body.Low += ((if pose == "Crouch" then 1 else 0) - body.Low) * soon
+	body.Flat += ((if pose == "Prone" then 1 else 0) - body.Flat) * soon
+	body.Air += ((if aloft then 1 else 0) - body.Air) * soon
+	body.Pitch += (((model:GetAttribute("Pitch") or 0) :: number) - body.Pitch) * math.min(1, dt * 12)
+	local low, flat, air = body.Low, body.Flat, body.Air
+	local hips, waist, neck = joints.Root, joints.Waist, joints.Neck
+	-- the server puts hips and chest into a posture at once; here they get there smoothly, and move with his steps
+	body.Hips, body.Chest = body.Hips:Lerp(hips.C0, soon), body.Chest:Lerp(waist.C0, soon)
+	local walks = not sits and flat < 0.97 and air < 0.97
+	local hipsGo: CFrame, chestGoes: CFrame = CFrame.identity, CFrame.identity
+	local here = root.CFrame + (if busy then Vector3.zero else vel * frame)
+	if walks then
+		Gait.walk(walk, build, dt, here, vel, low, body.Rest.Y - body.Hips.Y, if near < 90 then floor else level)
+		local on = (1 - flat) * (1 - air)
+		hipsGo, chestGoes = CFrame.identity:Lerp(walk.Hips, on), CFrame.identity:Lerp(walk.Chest, on)
+		if walk.Landed and speed > 1.5 and near < 120 then
+			World.step(walk.Landed + V(0, 1, 0), speed, Pose.Kinds[pose or "Stand"].Quiet, false)
 		end
-		if low > 0.02 then
-			local moving = math.clamp(speed / 3, 0, 1)
-			for name, fold in FOLD :: { [string]: Fold } do
-				local j = body.Legs[name]
-				if j then
-					put(body, name, j, clip(body, name, j):Lerp(A(rad(fold.Still), 0, 0), low * (1 - moving)) * A(rad(fold.Moving) * low * moving, 0, 0))
-				end
-			end
+	else
+		walk.Placed = false
+	end
+	local breath = math.sin(os.clock() * 1.5 + body.Rest.X * 1e4) * 0.012 * (1 - flat)
+	local pelvis = body.Hips * hipsGo
+	local chest = body.Chest * chestGoes * A(breath, 0, 0)
+	local tilt = math.asin(math.clamp((pelvis.Rotation * chest.Rotation).LookVector.Y, -1, 1)) -- of the chest, which head and gun make up for
+	hips.Transform = hips.C0:Inverse() * pelvis
+
+	if sits then
+		for name, to in BENT.Sit do
+			joints[name].Transform = to
 		end
+	else
+		local still = low * (1 - flat) * (1 - math.clamp(walk.Speed / 3, 0, 1))
+		local under = here * pelvis * hips.C1:Inverse()
+		local crawl = 0
 		if flat > 0.02 then
-			local crawl = math.sin(body.Way * 1.6) * math.clamp(speed, 0, 1)
-			for side, sign in { Left = -1, Right = 1 } :: { [string]: number } do
+			body.Way += speed * dt
+			crawl = math.sin(body.Way * 1.6) * math.clamp(speed, 0, 1)
+			if speed > 1.5 and near < 120 and (body.Way % 3) < speed * dt then
+				World.step(root.Position, speed, Pose.Kinds.Prone.Quiet, false)
+			end
+		end
+		for _, side in { "Left", "Right" } do
+			local h, k, a = joints[side .. "Hip"], joints[side .. "Knee"], joints[side .. "Ankle"]
+			local hip, knee, ankle = CFrame.identity, CFrame.identity, CFrame.identity
+			if walks then
+				local foot = if side == "Left" then walk.Left else walk.Right
+				hip, knee, ankle = Gait.leg(h, k, a, under, Gait.ankle(foot, build), Gait.knee(foot, under))
+			end
+			for shape, by in { Kneel = still, Air = air } :: { [string]: number } do
+				if by > 0.02 then
+					local to = BENT[shape]
+					hip = hip:Lerp(to[side .. "Hip"], by)
+					knee = knee:Lerp(to[side .. "Knee"], by)
+					ankle = ankle:Lerp(to[side .. "Ankle"], by)
+				end
+			end
+			if flat > 0.02 then
+				local sign = if side == "Left" then -1 else 1
 				local up = math.max(0, -crawl * sign)
-				for name, to in { Hip = A(0, 0, rad(12 + 16 * up) * sign), Knee = A(rad(-8 - 40 * up), 0, 0), Ankle = A(rad(-60), 0, 0) } :: { [string]: CFrame } do
-					local j = body.Legs[side .. name]
-					if j then
-						put(body, side .. name, j, clip(body, side .. name, j):Lerp(to, flat))
+				hip = hip:Lerp(A(0, 0, rad(12 + 16 * up) * sign), flat)
+				knee = knee:Lerp(A(rad(-8 - 40 * up), 0, 0), flat)
+				ankle = ankle:Lerp(A(rad(-60), 0, 0), flat)
+			end
+			h.Transform, k.Transform, a.Transform = hip, knee, ankle
+		end
+	end
+
+	local mount = body.Mount
+	if not mount or not mount.Parent then
+		local gun = model:FindFirstChild("Gun")
+		mount = gun and gun:FindFirstChild("GunMount", true) :: Motor6D?
+		body.Mount = mount
+		local handle = mount and mount.Part1
+		if gun and handle then
+			local function hold(name: string): Vector3
+				for _, a in gun:GetDescendants() do
+					if a.Name == name and a:IsA("Attachment") then
+						return (handle.CFrame:PointToObjectSpace(a.WorldPosition))
 					end
 				end
+				return Vector3.zero
+			end
+			local grip, fore = hold("Grip"), hold("Foregrip")
+			local far = fore - grip
+			-- no arm reaches the end of a long pump or rifle stock, so take it where the hand can get to
+			body.Right, body.Left = grip, grip + far * math.min(1, 1.35 / math.max(far.Magnitude, 0.01))
+		end
+	end
+	local torso = waist.Part1 :: BasePart
+	local blade, look: CFrame = 0, A(body.Pitch * 0.6 - tilt * 0.85, 0, 0)
+	if mount then
+		local reloading = model:GetAttribute("Reloading") ~= nil
+		-- stand side-on behind a long gun: torso turned right, gun and head turned back to the front
+		blade = if Config.Weapons[(model:GetAttribute("Weapon") or "Rifle") :: string].Class == "Sidearm" then 0 else 0.42 * (1 - flat)
+		body.Port += ((if speed > 13 and flat < 0.5 and vel:Dot(root.CFrame.LookVector) > speed * 0.5 then 1 else 0) - body.Port) * math.min(1, dt * 7)
+		local port = body.Port
+		-- lying down, the gun is held out in front of the face instead of against the chest
+		mount.Transform = CFrame.new(0, 0.74 * flat, 0.26 * flat) * A(0, blade, 0) * A(body.Pitch * (1 - port) - tilt - (if reloading then 0.35 else 0) - 0.18 * port, 0.5 * port, if reloading then 0.4 else 0)
+		local sign = model:GetAttribute("Sign") :: string?
+		body.Said, body.Arm = sign or body.Said, body.Arm + ((if sign then 1 else 0) - body.Arm) * math.min(1, dt * 8)
+		body.Ahead = A(0, blade, 0) * A((if body.Said == "Point" then body.Pitch else 0) - tilt, 0, 0)
+		local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
+		holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
+		holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)
+	elseif busy and busy.Does then
+		local does = busy.Does
+		local aim = torso.CFrame:ToObjectSpace(root.CFrame)
+		for side, at in { Right = aim * does.Right, Left = aim * does.Left } :: { [string]: CFrame } do
+			holdWith(body, side, at.Position, at.Rotation)
+		end
+		look = does.Look
+	end
+	local seat = if sits and not mount then humanoid.SeatPart else nil
+	if seat and seat.Parent then -- behind the gun or the wheel of a vehicle, with both hands on it
+		local hull = (seat.Parent :: Model).PrimaryPart
+		for _, side in if hull then { "Right", "Left" } else {} do
+			local spot = seat.Parent:GetAttribute(seat.Name .. side)
+			if hull and spot then
+				local aim = torso.CFrame:ToObjectSpace(hull.CFrame)
+				holdWith(body, side, aim * (spot :: Vector3), aim.Rotation)
 			end
 		end
-		local mount = body.Mount
-		if not mount or not mount.Parent then
-			local gun = model:FindFirstChild("Gun")
-			mount = gun and gun:FindFirstChild("GunMount", true) :: Motor6D?
-			body.Mount = mount
-			local handle = mount and mount.Part1
-			if gun and handle then
-				local function hold(name: string): Vector3
-					for _, a in gun:GetDescendants() do
-						if a.Name == name and a:IsA("Attachment") then
-							return (handle.CFrame:PointToObjectSpace(a.WorldPosition))
-						end
-					end
-					return Vector3.zero
-				end
-				local grip, fore = hold("Grip"), hold("Foregrip")
-				local far = fore - grip
-				-- no arm reaches the end of a long pump or rifle stock, so take it where the hand can get to
-				body.Right, body.Left = grip, grip + far * math.min(1, 1.35 / math.max(far.Magnitude, 0.01))
+		for _, name in Drive.Order do
+			local pivot = seat.Parent:FindFirstChild(name .. "GunRoot")
+			local right, left = seat.Parent:GetAttribute(name .. "Right"), seat.Parent:GetAttribute(name .. "Left")
+			local gun = Config.Vehicles[seat.Parent:GetAttribute("Kind") :: string].Mounts[name]
+			if pivot and pivot:IsA("BasePart") and right and left and gun.By == seat.Name then
+				local aim = torso.CFrame:ToObjectSpace(pivot.CFrame)
+				holdWith(body, "Right", aim * (right :: Vector3), aim.Rotation)
+				holdWith(body, "Left", aim * (left :: Vector3), aim.Rotation)
 			end
 		end
-		local seat = if mount or want ~= "Sit" then nil else humanoid.SeatPart
-		local torso = body.Legs.Waist and body.Legs.Waist.Part1
-		if seat and seat.Parent and torso then -- behind the gun or the wheel of a vehicle, with both hands on it
-			local hull = (seat.Parent :: Model).PrimaryPart
-			for _, side in if hull then { "Right", "Left" } else {} do
-				local spot = seat.Parent:GetAttribute(seat.Name .. side)
-				if hull and spot then
-					local aim = torso.CFrame:ToObjectSpace(hull.CFrame)
-					holdWith(body, side, aim * (spot :: Vector3), aim.Rotation)
-				end
-			end
-			for _, name in Drive.Order do
-				local pivot = seat.Parent:FindFirstChild(name .. "GunRoot")
-				local right, left = seat.Parent:GetAttribute(name .. "Right"), seat.Parent:GetAttribute(name .. "Left")
-				local gun = Config.Vehicles[seat.Parent:GetAttribute("Kind") :: string].Mounts[name]
-				if pivot and pivot:IsA("BasePart") and right and left and gun.By == seat.Name then
-					local aim = torso.CFrame:ToObjectSpace(pivot.CFrame)
-					holdWith(body, "Right", aim * (right :: Vector3), aim.Rotation)
-					holdWith(body, "Left", aim * (left :: Vector3), aim.Rotation)
-				end
-			end
-		end
-		local does = busy and busy.Does
-		if does and torso then
-			local aim = torso.CFrame:ToObjectSpace(root.CFrame)
-			for side, at in { Right = aim * does.Right, Left = aim * does.Left } :: { [string]: CFrame } do
-				holdWith(body, side, at.Position, at.Rotation)
-			end
-			local neck = body.Legs.Neck
-			if neck then
-				put(body, "Neck", neck, clip(body, "Neck", neck) * does.Look)
-			end
-		end
-		if mount then
-			local reloading = model:GetAttribute("Reloading") ~= nil
-			local neck = body.Legs.Neck
-			-- stand side-on behind a long gun: torso turned right, gun and head turned back to the front
-			local blade = if Config.Weapons[(model:GetAttribute("Weapon") or "Rifle") :: string].Class == "Sidearm" then 0 else 0.42 * (1 - flat)
-			if waist then
-				put(body, "Waist", waist, waist.C0:Inverse() * body.Chest * clip(body, "Waist", waist) * A(0, -blade, 0))
-			end
-			-- lying down, the gun is held out in front of the face instead of against the chest
-			mount.Transform = CFrame.new(0, 0.74 * flat, 0.26 * flat) * A(0, blade, 0) * A(body.Pitch - tilt - (if reloading then 0.35 else 0) - (if want == "Run" then 0.18 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
-			local sign = model:GetAttribute("Sign") :: string?
-			body.Said, body.Arm = sign or body.Said, body.Arm + ((if sign then 1 else 0) - body.Arm) * math.min(1, dt * 8)
-			body.Ahead = A(0, blade, 0) * A((if body.Said == "Point" then body.Pitch else 0) - tilt, 0, 0)
-			local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
-			holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
-			holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)
-			if neck then
-				put(body, "Neck", neck, clip(body, "Neck", neck) * A(0, blade, 0) * A(body.Pitch * 0.6 - tilt * 0.85, 0, 0))
+	end
+	waist.Transform = waist.C0:Inverse() * chest * A(0, -blade, 0)
+	neck.Transform = A(0, blade, 0) * look
+end
+
+-- Nobody can tell whether a soldier 200 studs away moves his legs 60 times a second or 15, or what those behind you do.
+local function often(near: number, ahead: boolean): number -- seconds between two looks at him
+	if near < 30 then
+		return 0
+	elseif not ahead then
+		return 0.2
+	end
+	return if near < 80 then 0 elseif near < 160 then 1 / 30 elseif near < 320 then 1 / 15 else 1 / 8
+end
+RunService.PreSimulation:Connect(function(dt)
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local eye, look, zoom = cam.CFrame.Position, cam.CFrame.LookVector, cam.FieldOfView / 70
+	for model, body in bodies :: { [Model]: Body } do
+		local away = body.Root.Position - eye
+		local far = away.Magnitude
+		if far < 800 then
+			body.Wait += dt
+			if body.Wait >= often(far * zoom, away:Dot(look) > far * 0.45) then
+				move(model, body, math.min(body.Wait, 0.25), dt, far * zoom)
+				body.Wait = 0
 			end
 		end
 	end

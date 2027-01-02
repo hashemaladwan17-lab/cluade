@@ -74,12 +74,14 @@ local function prepare(model: Model): Model
 		return model
 	end
 	model:SetAttribute("Ready", true)
-	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- a body that comes and goes with the distance is built anew each time
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.MaxHealth, humanoid.Health = Config.Health.Max, Config.Health.Max
 	humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
 	humanoid.UseJumpPower, humanoid.JumpHeight = false, 4.6
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) -- nobody swims in knee-deep water
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) -- nor trips over
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	if not humanoid:FindFirstChildOfClass("Animator") then
@@ -146,6 +148,48 @@ function Soldiers.figure(team: string): Model
 	return rig(team, "Rifle"):Clone()
 end
 
+-- A gun made ready to be copied into a soldier's hands, so that putting it there builds nothing. What is drawn for every
+-- soldier adds up: only a gun's three largest parts cast a shadow, and on a bot's the screws and levers are left out,
+-- which nobody sees on somebody else.
+local armed: { [string]: Model } = {}
+local function ready(code: string, bot: boolean): Model?
+	local key = if bot then "Bot " .. code else code
+	local source = if armed[key] then nil elseif bot then Guns.plain(code) else Guns.model(code)
+	if source and source.PrimaryPart then
+		local gun = source:Clone()
+		gun.Name = "Gun"
+		local handle, parts = gun.PrimaryPart :: BasePart, {} :: { BasePart }
+		for _, p in gun:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless, p.CastShadow = false, false, false, false, true, false
+				if p ~= handle then
+					table.insert(parts, p)
+				end
+			end
+		end
+		local function face(p: BasePart): number -- the largest side of it
+			local a, b, c = p.Size.X, p.Size.Y, p.Size.Z
+			return math.max(a * b, b * c, a * c)
+		end
+		table.sort(parts, function(a, b)
+			return face(a) > face(b)
+		end)
+		for i, p in parts do
+			if bot and i > 3 and p.Size.X * p.Size.Y * p.Size.Z < 0.0025 and not p.Name:find("Sight") and not p.Name:find("Muzzle") and not p:FindFirstChildWhichIsA("Attachment") then
+				p:Destroy()
+				continue
+			end
+			p.CastShadow = i <= 3
+			if not p:FindFirstChildWhichIsA("JointInstance") and not p:FindFirstChildWhichIsA("WeldConstraint") then
+				local w = Instance.new("WeldConstraint")
+				w.Part0, w.Part1, w.Parent = handle, p, p
+			end
+		end
+		armed[key] = gun
+	end
+	return armed[key]
+end
+
 function Soldiers.holdGun(unit: Unit)
 	local old = unit.Model:FindFirstChild("Gun")
 	if old then
@@ -154,26 +198,20 @@ function Soldiers.holdGun(unit: Unit)
 	local slot = unit.Slots[unit.Slot]
 	unit.Model:SetAttribute("Weapon", slot.Id)
 	unit.Model:SetAttribute("Code", slot.Code)
-	local source = if unit.Player then Guns.model(slot.Code) else Guns.plain(slot.Id) -- a bot's stays as it came: fewer parts
+	local source = ready(if unit.Player then slot.Code else slot.Id, unit.Player == nil) -- a bot's stays as it came: fewer parts
 	local torso = unit.Model:FindFirstChild("UpperTorso") :: BasePart?
 	if not (source and source.PrimaryPart and torso) then
 		return
 	end
 	local gun = source:Clone()
-	gun.Name = "Gun"
 	local handle = gun.PrimaryPart :: BasePart
 	local finish = if unit.Player then unit.Player:GetAttribute("Skin") :: string else "Standard"
 	local skin = Config.Skins[finish]
 	unit.Model:SetAttribute("Finish", finish)
-	for _, p in gun:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, false, true
-			if skin and skin.Price ~= 0 then
+	if skin and skin.Price ~= 0 then
+		for _, p in gun:GetDescendants() do
+			if p:IsA("BasePart") then
 				p.Color = p.Color:Lerp(skin.Tint, 0.55)
-			end
-			if p ~= handle and not p:FindFirstChildWhichIsA("JointInstance") and not p:FindFirstChildWhichIsA("WeldConstraint") then
-				local w = Instance.new("WeldConstraint")
-				w.Part0, w.Part1, w.Parent = handle, p, p
 			end
 		end
 	end

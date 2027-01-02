@@ -405,6 +405,10 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, 
 	p.Parent = parent
 	return p
 end
+-- Lies against a wall or in the ground, where its own shadow would not be seen.
+local function flush(p: Part)
+	p.CastShadow = false
+end
 local function shade(c: Color3, k: number): Color3
 	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
 end
@@ -447,6 +451,10 @@ local function place(group: string, name: string, x: number, z: number, yaw: num
 			end
 		end
 	end
+	local handle = m.PrimaryPart -- the invisible cube the models are held by; thousands of them on the map are no use
+	if handle and handle.Transparency == 1 and handle.Size.Magnitude < 0.5 then
+		handle:Destroy()
+	end
 	m.Parent = root
 	return true
 end
@@ -480,8 +488,8 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 	local H, T = 11, 1
 	local trim = rgb(150, 146, 136)
 	local wood = rgb(92, 72, 54)
-	part(model, V(w + 1.6, 9, d + 1.6), base * CF(0, -4.1, 0), rgb(120, 116, 108), M.Concrete) -- footing
-	part(model, V(w - 1, 0.3, d - 1), base * CF(0, 0.5, 0), shade(wood, 0.9), M.WoodPlanks)
+	flush(part(model, V(w + 1.6, 9, d + 1.6), base * CF(0, -4.1, 0), rgb(120, 116, 108), M.Concrete)) -- footing
+	flush(part(model, V(w - 1, 0.3, d - 1), base * CF(0, 0.5, 0), shade(wood, 0.9), M.WoodPlanks))
 	local bite = rnd(0, 6.28) -- the corner that took the shell
 	for side = 0, 3 do
 		local long = if side % 2 == 0 then w else d
@@ -509,9 +517,9 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 				local hurt = damage * (f / floors) * (0.45 + 0.75 * math.max(0, math.cos(angle - bite)))
 				if i == doorAt and f == 1 then
 					fill(3, lx - 2, lx + 2)
-					part(model, V(4.5, 0.5, 1.5), face * CF(lx, y + 8.3, 0.1), trim, M.Concrete)
+					flush(part(model, V(4.5, 0.5, 1.5), face * CF(lx, y + 8.3, 0.1), trim, M.Concrete))
 					for _, s in { -1, 1 } do
-						part(model, V(0.35, 8.2, 1.3), face * CF(lx + s * 1.95, y + 4.1, 0), wood, M.Wood)
+						flush(part(model, V(0.35, 8.2, 1.3), face * CF(lx + s * 1.95, y + 4.1, 0), wood, M.Wood))
 					end
 				elseif rnd() < hurt then -- blown out: the wall falls away in a slope on either side
 					gaps[lx - 2], gaps[lx + 2] = true, true
@@ -525,8 +533,8 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 					fill(3, lx - 2, lx + 2)
 					fill(2, lx - 2, lx - 1.3)
 					fill(2, lx + 1.3, lx + 2)
-					part(model, V(3.4, 0.35, 1.7), face * CF(lx, y + 3.45, 0.25), trim, M.Concrete)
-					part(model, V(3.2, 0.5, 1.4), face * CF(lx, y + 8.05, 0.1), trim, M.Concrete)
+					flush(part(model, V(3.4, 0.35, 1.7), face * CF(lx, y + 3.45, 0.25), trim, M.Concrete))
+					flush(part(model, V(3.2, 0.5, 1.4), face * CF(lx, y + 8.05, 0.1), trim, M.Concrete))
 					if rnd() < 0.55 then
 						part(model, V(0.18, 4.7, 0.2), face * CF(lx, y + 5.8, 0), wood, M.Wood, true)
 						part(model, V(2.6, 0.18, 0.2), face * CF(lx, y + 6.4, 0), wood, M.Wood, true)
@@ -551,15 +559,15 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 					local from = r.From + (if gaps[r.From] then rnd(0.4, 2.2) else 0)
 					local to = r.To - (if gaps[r.To] then rnd(0.4, 2.2) else 0)
 					if to - from > 0.3 then
-						part(model, V(to - from, tall, 0.28), face * CF((from + to) / 2, mid, T / 2 + 0.12), plaster, M.Plaster)
+						flush(part(model, V(to - from, tall, 0.28), face * CF((from + to) / 2, mid, T / 2 + 0.12), plaster, M.Plaster))
 					end
 					if band == 1 and f == 1 then
-						part(model, V(wide, 1.7, 0.4), face * CF(cx, y + 0.65, T / 2 + 0.2), rgb(112, 108, 100), M.Concrete) -- plinth
+						flush(part(model, V(wide, 1.7, 0.4), face * CF(cx, y + 0.65, T / 2 + 0.2), rgb(112, 108, 100), M.Concrete)) -- plinth
 					end
 				end
 			end
 			if rnd() > damage * 0.6 then
-				part(model, V(long + 0.7, 0.55, 1.6), face * CF(0, y + H, 0.12), trim, M.Concrete)
+				flush(part(model, V(long + 0.7, 0.55, 1.6), face * CF(0, y + H, 0.12), trim, M.Concrete))
 			end
 		end
 	end
@@ -578,7 +586,7 @@ local function house(x: number, z: number, yaw: number, w: number, d: number, fl
 			end
 		end
 		for s = 1, 11 do
-			part(model, V(4.4, 1, 1.5), base * CF(-w / 2 + 3.6, y - H + s - 0.4, -d / 2 + 1.6 + (12 - s) * 1.28), shade(wood, 0.85), M.WoodPlanks)
+			flush(part(model, V(4.4, 1, 1.5), base * CF(-w / 2 + 3.6, y - H + s - 0.4, -d / 2 + 1.6 + (12 - s) * 1.28), shade(wood, 0.85), M.WoodPlanks))
 		end
 	end
 	-- roof
@@ -622,7 +630,7 @@ local function hall(x: number, z: number, yaw: number, w: number, d: number, h: 
 	model.Name = "Hall"
 	local base = onGround(x, z, yaw)
 	local steel, sheet = rgb(92, 90, 86), pick({ rgb(120, 122, 116), rgb(126, 106, 88), rgb(104, 116, 120) })
-	part(model, V(w + 2, 9, d + 2), base * CF(0, -4.2, 0), rgb(128, 126, 120), M.Concrete)
+	flush(part(model, V(w + 2, 9, d + 2), base * CF(0, -4.2, 0), rgb(128, 126, 120), M.Concrete))
 	for side = 0, 3 do
 		local long = if side % 2 == 0 then w else d
 		local out = if side % 2 == 0 then d / 2 else w / 2
@@ -631,7 +639,7 @@ local function hall(x: number, z: number, yaw: number, w: number, d: number, h: 
 		local gate = if side % 2 == 1 then n // 2 + 1 else (if side == 0 then 2 else n - 1)
 		for i = 1, n do
 			local lx = (i - (n + 1) / 2) * 6
-			part(model, V(0.7, h, 0.7), face * CF(lx - 3, h / 2, -0.4), steel, M.CorrodedMetal)
+			flush(part(model, V(0.7, h, 0.7), face * CF(lx - 3, h / 2, -0.4), steel, M.CorrodedMetal))
 			local isGate = i == gate or (side % 2 == 1 and i == gate - 1)
 			part(model, V(6, 3.4, 0.9), face * CF(lx, if isGate then h - 1.7 else 1.9, 0), if isGate then sheet else rgb(136, 132, 126), if isGate then M.CorrodedMetal else M.Concrete)
 			if not isGate then
@@ -644,7 +652,7 @@ local function hall(x: number, z: number, yaw: number, w: number, d: number, h: 
 				part(model, V(0.2, 3.4, 0.2), face * CF(lx, h - 3.3, 0), steel, M.Metal, true) -- clerestory window bars
 			end
 		end
-		part(model, V(long, 0.6, 0.6), face * CF(0, h, -0.4), steel, M.CorrodedMetal)
+		flush(part(model, V(long, 0.6, 0.6), face * CF(0, h, -0.4), steel, M.CorrodedMetal))
 	end
 	for i = 0, w // 12 do
 		local lx = -w / 2 + i * 12

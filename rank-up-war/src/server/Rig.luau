@@ -276,6 +276,8 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
 			table.insert(parts, p)
+			local long, thin = math.max(p.Size.X, p.Size.Y, p.Size.Z), math.min(p.Size.X, p.Size.Y, p.Size.Z)
+			p.CastShadow = p.CastShadow and p.Transparency < 1 and long * (p.Size.X + p.Size.Y + p.Size.Z - long - thin) > 2 -- its largest side: bolts and hooks cast none
 		elseif p:IsA("JointInstance") or p:IsA("Constraint") or p:IsA("WeldConstraint") then
 			p:Destroy()
 		end

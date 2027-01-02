@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
+local Gait = require(ReplicatedStorage.War.Gait)
 local Guns = require(ReplicatedStorage.War.Guns)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
@@ -688,7 +689,7 @@ local function update(dt: number)
 	end
 	if h.FloorMaterial ~= Enum.Material.Air and speed > 1.5 then
 		strode += speed * dt
-		if strode > World.stride(speed) then
+		if strode > Gait.stride(speed) then
 			strode = 0
 			World.step(root.Position, speed, kind.Quiet, true)
 		end
