@@ -355,7 +355,7 @@ Config.Plane = {
 	Ride = 5.6, Body = Vector3.new(12, 11, 88), Bullet = 0.15,
 	Hold = { At = Vector3.new(0, 3.3, -9), Size = Vector3.new(8, 7.4, 40) },
 	First = 20, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 0,
-	Hurt = { Mine = 700, Rocket = 700, AP = 900, HE = 900, Drone = 700, Shell = 900, Bomb = 900, Frag = 130, Auto = 70, Flak = 60, Heavy = 15, Coax = 8, Cannon = 45 },
+	Hurt = { Mine = 700, Rocket = 700, AP = 900, HE = 900, Drone = 700, Shell = 900, Bomb = 900, Frag = 130, Auto = 70, Flak = 45, Heavy = 15, Coax = 8, Cannon = 45 },
 	Parts = { Engine = 320 }, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- One man, a gun that points where the plane does, and two bombs. Then it has to go home for more.
@@ -555,7 +555,7 @@ Config.Weapons = {
 	Auto = weapon({ Name = "30 mm cannon", Class = "Vehicle", Level = 1, Damage = 95, MinDamage = 85, Range = 700, MaxRange = 1600, Velocity = 2600, Rpm = 210, Auto = true, Mag = 40, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.72 }),
 	Cannon = weapon({ Name = "20 mm cannon", Class = "Vehicle", Level = 1, Damage = 70, MinDamage = 55, Range = 700, MaxRange = 1600, Velocity = 2900, Rpm = 900, Auto = true, Mag = 90, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.5, AimSpread = 0.5, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Lmg", Pitch = 0.7 }),
 	Flak = weapon({ Name = "23 mm twin cannon", Class = "Vehicle", Level = 1, Damage = 60, MinDamage = 50, Range = 900, MaxRange = 1600, Velocity = 2700, Rpm = 420, Auto = true, Mag = 50, Spare = 0, Reload = 6, Pellets = 1, Spread = 0.6, AimSpread = 0.6, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.9 }),
-	Sniper = weapon({ Name = "LR-308", Class = "Sniper rifle", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
+	Sniper = weapon({ Name = "LR-308", Class = "Sniper rifle", Level = 8, Damage = 110, MinDamage = 88, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
 	-- second guns: each trades something for what it gains
 	Battle = weapon({ Name = "B7 Battle Rifle", Class = "Battle rifle", Level = 3, Damage = 50, MinDamage = 36, Range = 340, MaxRange = 1300, Velocity = 2800, Rpm = 520, Auto = true, Mag = 20, Spare = 5, Reload = 2.8, Pellets = 1, Spread = 4.2, AimSpread = 0.05, Kick = 1.5, Drift = 0.45, AimFov = 44, AimTime = 0.3, Weight = 0.96, Length = 3.5, Sound = "Rifle", Pitch = 0.88 }),
 	Compact = weapon({ Name = "K4 Compact", Class = "Compact carbine", Level = 3, Damage = 32, MinDamage = 20, Range = 170, MaxRange = 800, Velocity = 2300, Rpm = 760, Auto = true, Mag = 30, Spare = 5, Reload = 2.4, Pellets = 1, Spread = 3, AimSpread = 0.12, Kick = 0.85, Drift = 0.4, AimFov = 52, AimTime = 0.2, Weight = 1.02, Length = 2.6, Sound = "Rifle", Pitch = 1.1 }),

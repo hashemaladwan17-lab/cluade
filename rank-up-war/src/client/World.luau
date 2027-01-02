@@ -247,6 +247,9 @@ local blasts = ring(8, function() -- six artillery shells land within ten second
 		Fire = emitter(at, { Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(110, 60, 36)), Transparency = fade(0.1), Lifetime = NumberRange.new(0.08, 0.2), Speed = NumberRange.new(8, 24), SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, LightInfluence = 0 }),
 		Smoke = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 68, 60)), Transparency = fade(0.15), Lifetime = NumberRange.new(1.8, 4.2), Speed = NumberRange.new(8, 34), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = V(0, 2, 0) }),
 		Dirt = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(50, 42, 34)), Size = grow(0.45, 0.25), Transparency = grow(0, 0.2), Lifetime = NumberRange.new(0.8, 1.8), Speed = NumberRange.new(36, 82), SpreadAngle = Vector2.new(48, 48), Acceleration = V(0, -62, 0) }),
+		-- what the blast drives along the ground, and the column that is still there when everything has come down
+		Ground = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(112, 100, 82)), Transparency = fade(0.35), Lifetime = NumberRange.new(0.7, 1.6), Speed = NumberRange.new(30, 66), SpreadAngle = Vector2.new(88, 88), Drag = 6 }),
+		Column = emitter(at, { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(58, 54, 50), Color3.fromRGB(104, 100, 94)), Transparency = fade(0.45), Lifetime = NumberRange.new(5, 10), Speed = NumberRange.new(3, 13), SpreadAngle = Vector2.new(16, 16), Drag = 0.6, Acceleration = V(0, 1.2, 0), WindAffectsDrag = true }),
 		Light = glow(at, Color3.fromRGB(255, 176, 100), 50, 8),
 	}
 end)
@@ -256,11 +259,19 @@ function World.blast(at: Vector3, size: number?)
 	local b = blasts()
 	b.At.WorldCFrame = CFrame.lookAlong(at, V(0, 1, 0))
 	b.Fire.Size, b.Smoke.Size = grow(3 * k, 8 * k), grow(4 * k, 17 * k)
+	local d = (at - World.eye()).Magnitude
 	b.Fire:Emit(10)
 	b.Smoke:Emit(26)
-	b.Dirt:Emit(34)
+	if d < 500 then -- beyond that it is a few pixels
+		b.Ground.Size = grow(2 * k, 9 * k)
+		b.Ground:Emit(16)
+		b.Dirt:Emit(34)
+	end
+	if k >= 0.9 then
+		b.Column.Size = grow(5 * k, 20 * k)
+		b.Column:Emit(9)
+	end
 	blink(b.Light, 0.1)
-	local d = (at - World.eye()).Magnitude
 	World.jolt(math.clamp(1.4 * k - d / 130, 0, 1.6))
 	World.Pressed = Rules.pressure(World.Pressed, 0, 0, Config.Press.Blast * math.clamp(1 - d / (70 * k), 0, 1))
 end

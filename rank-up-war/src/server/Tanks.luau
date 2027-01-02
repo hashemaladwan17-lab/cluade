@@ -555,6 +555,12 @@ local function destroy(tank: Tank, by: Unit?, weapon: string) -- by: nobody, whe
 	local fire = Instance.new("Smoke")
 	fire.Color, fire.Opacity, fire.Size, fire.RiseVelocity = rgb(30, 28, 26), 0.35, 14, 12
 	fire.Parent = tank.Body
+	local flames = Instance.new("Fire")
+	flames.Color, flames.SecondaryColor, flames.Size, flames.Heat = rgb(255, 150, 60), rgb(120, 50, 20), 11, 14
+	flames.Parent = tank.Body
+	local lit = Instance.new("PointLight")
+	lit.Color, lit.Range, lit.Brightness, lit.Shadows = rgb(255, 150, 80), 32, 2.5, false
+	lit.Parent = tank.Body
 	for _, unit in riders do
 		Combat.hurt(unit, 999, by, weapon, false, 0, V(0, 1, 0))
 	end
@@ -1127,8 +1133,8 @@ local function gunner(tank: Tank, m: Mount, unit: Unit): (number) -> ()
 			if m.Belt % 9 == 0 then
 				burst = os.clock() + (if armed then 1.4 else 0.8) + math.random() -- short bursts
 			end
-			local wide = if flak then 0.1 else 0.06
-			local at = muzzle(tank, m, true, yaw + (math.random() - 0.5) * wide, pitch + (math.random() - 0.5) * (if flak then 0.06 else 0.03))
+			local wide = if flak then 0.2 else 0.06 -- three of them bring down one transport plane in four over the front, and nearly all behind it
+			local at = muzzle(tank, m, true, yaw + (math.random() - 0.5) * wide, pitch + (math.random() - 0.5) * (if flak then 0.12 else 0.03))
 			Combat.botRound(unit, m.Spec.Gun, at.Position, at.LookVector)
 		end
 	end
