@@ -5,8 +5,9 @@ no rounds and no clock. Players choose an army and keep it. The front runs throu
 a new server takes it up where the last save left it. Every sector has a command post: while it works its owner can
 deploy there and gets supplies, and the enemy can blow it up, also far behind the front. Supplies pay for tanks, trucks
 and artillery. An army that has all five wins the operation, and the war goes on. With revives, supply crates, FPV
-drones, artillery, tanks, gun trucks and three squads a side (spawn on your squad, V marks a spot its bots go to);
-bots fill empty places and are labelled `[BOT]`.
+drones, artillery, tanks, gun trucks, helicopters, planes, seven classes and three squads a side. The player longest in a
+squad leads it: its bots do what he orders, in two fireteams, and he sets its objective. Bots fill empty places and are
+labelled `[BOT]`.
 
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
@@ -28,7 +29,7 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
   of the benches inside are in `Config` (`Hold`), the room around the passengers is drawn by `src/client/Hold.luau`.
   `Heli`: `Hull`, `Rotor` and `TailRotor` with attachments `RotorHub TailHub` in the middle of each, and two door guns,
   both pointing to the front in the model: `LeftMount` (turns) and `LeftGun` (tips) with attachments `LeftRing LeftPivot
-  LeftMuzzle`, the same with `Right`; attachments `DriverSeat GunnerSeat Gunner2Seat`, the gunners behind their guns.
+  LeftMuzzle`, the same with `Right`; attachment `DriverSeat`. The gunners go round with their guns; where they sit is in `Config.Heli.Mounts`.
   `Plane`: `Hull`, `Prop1` to `Prop4` with attachments `Prop1Hub` and so on, `DriverSeat`, and `Gear` (wheels and legs, hidden
   in flight). `Fighter`: `Hull`, `Gear`, `DriverSeat` and `NoseMuzzle`, where its gun fires from. Both stand on the airfields
   behind the hills. The flak guns (`Flak`) and machine guns (`Nest`) are built from parts.
@@ -44,14 +45,16 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 ## Where things are
 - `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Land.luau` the shape of the land; `Drive`, `Fly` and `Wing` how vehicles, helicopters and planes move; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
 - `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
-  drones, artillery and rockets, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
+  drones, artillery, rockets and smoke, `Tools` mines and ammunition boxes, `Squads` leaders, fireteams, orders, calls and objectives, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
   `Progress` pay, levels, Robux, `Profile` saves
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
-- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Far` (the country around the valley, for those who fly), `Lasers`, `Hud`, `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Far` (the country around the valley, for those who fly), `Lasers`, `Hud`, `Squad` (its list, the wheel of calls and their marks), `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
 
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
-R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, V mark, F use, K laser, L light, M map, Tab soldiers.
+R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, F use, K laser, L light, M map, Tab soldiers. V marks what you look at; hold it for the wheel of orders
+and calls and let go over one. The leader of a squad clicks a sector on the map (M) to set its objective.
+T, by class: FPV drone, rocket launcher, smoke (G is the hand grenade), anti-tank mine, ammunition box, recon drone, artillery.
 In a vehicle: 1 to 3 change places, C other view (the commander opens his hatch), F climb out, R repair, G smoke, V mark
 (an order to the bots of the crew). Driver W A S D; gunner left button main gun, Space machine gun, right button zoom,
 X other shell; commander left button the gun on the roof. Passengers get in at the back; a bot driver waits 8 seconds for
@@ -72,6 +75,6 @@ Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war
 
 In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: choosing an army, taking a
-sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/crew.luau` (one player and the tank: every seat, guns, armour, repairs, smoke), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames), `tests/rack.luau` (all guns with all parts on a wall, for pictures). Each says at its top how to run it.
+sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/crew.luau` (one player and the tank: every seat, guns, armour, repairs, smoke), `tests/squad.luau` (one player and the squad: orders, calls, objectives, chat channels, what T does), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames), `tests/rack.luau` (all guns with all parts on a wall, for pictures). Each says at its top how to run it.
 
 Robux ids in `Config.Passes` and `Config.Products` are 0 until the items exist; players don't see those offers.

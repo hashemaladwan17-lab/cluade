@@ -190,7 +190,7 @@ export type Wing = { Stall: number, Steep: number, Lean: number, Roll: number, B
 
 -- What turns on a vehicle: how far its gun tips and how fast it swings (radians), who aims it, the machine gun in it,
 -- and the mount that carries it. Views: where each man looks from; the second one is a key away.
-export type Mount = { By: string, Low: number, High: number, Swing: number, Lift: number, Gun: string, Coax: Vector3?, On: string?, Eye: Vector3?, Arc: { number }?, Stiff: boolean? } -- Stiff: built in, the whole plane points it. Arc: for a gun in a door, the middle of what it can turn through and how far to either side. Coax: where the muzzle of that machine gun is, from the pivot, when it sits beside a bigger gun. Eye: where the gunner's sight is, from the pivot
+export type Mount = { By: string, Low: number, High: number, Swing: number, Lift: number, Gun: string, Coax: Vector3?, On: string?, Eye: Vector3?, Arc: { number }?, Stiff: boolean?, Seat: Vector3? } -- Seat: where the man behind it sits, from the pivot, with the gun pointing forward. Stiff: built in, the whole plane points it. Arc: for a gun in a door, the middle of what it can turn through and how far to either side. Coax: where the muzzle of that machine gun is, from the pivot, when it sits beside a bigger gun. Eye: where the gunner's sight is, from the pivot
 export type Air = { Climb: number, Sink: number, Lift: number, Ceiling: number, Spin: number } -- studs a second up and down, and how fast that changes; how high it may go; how fast it turns without its tail rotor
 export type Vehicle = {
 	Name: string,
@@ -208,7 +208,8 @@ export type Vehicle = {
 	-- Room for the passengers: two benches along the sides of a space this big, its floor in the middle at At, as seen from
 	-- the ground under the vehicle. A closed one is drawn for those who sit in it. A place with its own spot in the model
 	-- (attachment Rider3Seat) is not on a bench.
-	Hold: { At: Vector3, Size: Vector3, Sides: boolean? }?, -- Sides: the way in is through a door on either side, not the back
+	Hold: { At: Vector3, Size: Vector3, Sides: boolean?, Across: number? }?, -- Sides: the way in is through a door on either side, not the back. Across: so many men side by side on a bench at the front of it and one at the back instead
+	Scale: number?, -- the model is made so much bigger
 	Health: number, Speed: number, Accel: number, Turn: number,
 	Ride: number, -- the hull frame's height over the ground
 	Body: Vector3, -- what collides
@@ -254,7 +255,7 @@ Config.Carrier = {
 	Views = { Driver = { "Chase", "Slit" }, Gunner = { "Sight", "Roof" }, Rider = { "Hold", "Chase" } },
 	Mounts = { Turret = { By = "Gunner", Low = -0.1, High = 0.9, Swing = 1.6, Lift = 1.2, Gun = "Heavy", Eye = Vector3.new(0.7, 0.5, -0.4) } },
 	Health = 600, Speed = 42, Accel = 13, Turn = 0.8,
-	Ride = 2.8, Body = Vector3.new(9.6, 4.6, 25), Slit = Vector3.new(-1.8, 2.6, -8), Bullet = 0,
+	Ride = 2.8, Body = Vector3.new(10, 4.6, 24.8), Slit = Vector3.new(-1.8, 2.6, -8), Bullet = 0,
 	Hold = { At = Vector3.new(0, 2.3, 4.5), Size = Vector3.new(7, 5, 9) },
 	First = 60, Respawn = 90, BotAfter = 60, BotStop = 85, BotSight = 400,
 	Hurt = { Mine = 450, Rocket = 600, AP = 600, HE = 350, Drone = 600, Shell = 600, Frag = 60, Auto = 40, Heavy = 7, Bomb = 600, Cannon = 24 },
@@ -267,8 +268,8 @@ Config.Ifv = {
 	Views = { Driver = { "Chase", "Slit" }, Gunner = { "Sight", "Roof" }, Commander = { "Scope", "Hatch" }, Rider = { "Hold", "Chase" } },
 	Mounts = { Turret = { By = "Gunner", Low = -0.12, High = 0.7, Swing = 1.1, Lift = 0.9, Gun = "Auto", Eye = Vector3.new(-1, 0.8, -1.2) } },
 	Health = 750, Speed = 36, Accel = 14, Turn = 0.8,
-	Ride = 2.7, Body = Vector3.new(10.4, 4.2, 22), Slit = Vector3.new(-1.8, 2, -7), Bullet = 0,
-	Hold = { At = Vector3.new(0, 2.1, 6), Size = Vector3.new(6.6, 4.8, 6.6) },
+	Ride = 2.7, Body = Vector3.new(10.8, 4.2, 23), Slit = Vector3.new(-1.8, 2, -7), Bullet = 0,
+	Hold = { At = Vector3.new(0, 2.1, 7.9), Size = Vector3.new(6.6, 4.8, 6.4) },
 	First = 150, Respawn = 120, BotAfter = 60, BotStop = 90, BotSight = 420,
 	Hurt = { Mine = 560, Rocket = 500, AP = 650, HE = 300, Drone = 600, Shell = 600, Frag = 50, Auto = 26, Heavy = 2, Bomb = 650, Cannon = 12 },
 	Parts = { TrackL = 120, TrackR = 120, Engine = 250, Turret = 300, Gun = 300 }, Shells = {}, Reload = 0, Smoke = 2,
@@ -280,24 +281,24 @@ Config.Lorry = {
 	Views = { Driver = { "Cab" }, Rider = { "Cab" } },
 	Health = 400, Speed = 44, Accel = 13, Turn = 0.8,
 	Ride = 2.8, Body = Vector3.new(8.4, 3.4, 25), Bullet = 0.3,
-	Hold = { At = Vector3.new(0, 4.4, 5), Size = Vector3.new(7.6, 5, 13) },
+	Hold = { At = Vector3.new(0, 5.3, 4.7), Size = Vector3.new(7.8, 5, 13.2) },
 	First = 8, Respawn = 45, BotAfter = math.huge, BotStop = 130, BotSight = 0,
 	Hurt = { Mine = 400, Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90, Bomb = 400, Cannon = 50 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
--- Takes eight men over the front, and two guns in its doors cover them. Rifles wear it down, heavy guns make short work of it.
+-- Takes six men over the front, and two guns in its doors cover them. Rifles wear it down, heavy guns make short work of it.
 Config.Heli = {
 	Name = "Transport helicopter", Pilot = "Pilot", Tracks = false, Open = true, Sound = "Rotor",
-	Crew = { "Driver", "Gunner", "Gunner2", "Rider1", "Rider2", "Rider3", "Rider4", "Rider5", "Rider6", "Rider7", "Rider8" },
+	Crew = { "Driver", "Gunner", "Gunner2", "Rider1", "Rider2", "Rider3", "Rider4", "Rider5", "Rider6" },
 	Views = { Driver = { "Chase", "Cab" }, Gunner = { "Gun" }, Gunner2 = { "Gun" }, Rider = { "Cab", "Chase" } },
 	Mounts = {
-		Left = { By = "Gunner", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { math.pi / 2, 1.1 } },
-		Right = { By = "Gunner2", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { -math.pi / 2, 1.1 } },
+		Left = { By = "Gunner", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { math.pi / 2, 1.1 }, Seat = Vector3.new(0, -1.7, 2.5) },
+		Right = { By = "Gunner2", Low = -1, High = 0.35, Swing = 2.4, Lift = 2, Gun = "Heavy", Arc = { -math.pi / 2, 1.1 }, Seat = Vector3.new(0, -1.7, 2.5) },
 	},
 	Air = { Climb = 24, Sink = 20, Lift = 22, Ceiling = 165, Spin = 2.1 },
 	Health = 550, Speed = 82, Accel = 24, Turn = 1.3,
-	Ride = 4.6, Body = Vector3.new(8.6, 8, 46), Bullet = 0.2,
-	Hold = { At = Vector3.new(0, 2.4, 1), Size = Vector3.new(7.4, 5.4, 12), Sides = true },
+	Ride = 4.6, Body = Vector3.new(9.6, 8, 54), Scale = 1.2, Bullet = 0.2,
+	Hold = { At = Vector3.new(0, 3.5, -10.5), Size = Vector3.new(7.4, 4.7, 12.6), Sides = true, Across = 3 },
 	First = 45, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 420,
 	Hurt = { Mine = 550, Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9, Bomb = 550, Cannon = 50, Flak = 60 },
 	Parts = { Engine = 200, Tail = 130 }, Shells = {}, Reload = 0, Smoke = 0,
@@ -311,7 +312,7 @@ Config.Plane = {
 	Wing = { Stall = 78, Steep = 0.6, Lean = 0.7, Roll = 0.9, Brake = 24 },
 	Health = 900, Speed = 170, Accel = 24, Turn = 0.5,
 	Ride = 5.6, Body = Vector3.new(12, 11, 88), Bullet = 0.15,
-	Hold = { At = Vector3.new(0, 4.6, 2), Size = Vector3.new(9, 8, 34) },
+	Hold = { At = Vector3.new(0, 3.3, -9), Size = Vector3.new(8, 7.4, 40) },
 	First = 20, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 0,
 	Hurt = { Mine = 700, Rocket = 700, AP = 900, HE = 900, Drone = 700, Shell = 900, Bomb = 900, Frag = 130, Auto = 70, Flak = 60, Heavy = 15, Coax = 8, Cannon = 45 },
 	Parts = { Engine = 320 }, Shells = {}, Reload = 0, Smoke = 0,
@@ -633,9 +634,9 @@ Config.Sounds = {
 	Drone = { Id = id(126833629049087), Volume = 0.6 },
 	Shell = { Id = id(121988421012553), Volume = 1 },
 	TankEngine = { Id = id(101816818437264), Volume = 0.7 },
-	Rotor = { Id = "", Volume = 0.9, Near = 60, Far = 1100 },
-	Propeller = { Id = "", Volume = 0.9, Near = 70, Far = 1300 },
-	Jet = { Id = "", Volume = 1, Near = 80, Far = 2000 },
+	Rotor = { Id = id(9113417561), Volume = 0.9, Near = 60, Far = 1100, Part = NumberRange.new(4.5, 13.5) },
+	Propeller = { Id = id(9113536629), Volume = 0.9, Near = 70, Far = 1300, Part = NumberRange.new(67, 79) },
+	Jet = { Id = id(9119413602), Volume = 1, Near = 80, Far = 2000 },
 	Cannon = { Id = id(70858440279746), Volume = 1.4 },
 	Rocket = { Id = id(153230666), Volume = 1 },
 	Wind = { Id = id(5516579371), Volume = 0.25 },

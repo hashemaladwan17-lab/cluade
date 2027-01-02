@@ -200,6 +200,9 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local source = vehicles and vehicles:FindFirstChild(kind .. "_" .. side.Gear)
 	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) elseif kind == "Nest" then plainNest(side.Cloth) elseif kind == "Flak" then plainFlak(side.Cloth) else plainTank(side.Cloth)
 	model.Name = kind
+	if source and t.Scale then
+		model:ScaleTo(model:GetScale() * t.Scale)
+	end
 	local box, size = model:GetBoundingBox()
 	-- work in a frame that sits on the ground under the hull, facing the way the model faces
 	local hull = model:FindFirstChild("Hull")
@@ -369,7 +372,14 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local hold = t.Hold
 	if hold and #benches > 0 then
 		local rows, room = math.ceil(#benches / 2), hold.Size
-		for i, role in benches do -- left, right, left: across from each other
+		local wide = hold.Across or 0
+		for i, role in if wide > 0 then benches else {} do -- the first bench with its back to the pilot, the second against the rear wall
+			local off, way = (i - 1) % wide - (wide - 1) / 2, if i > wide then 1 else -1
+			local spot = above(hold.At.X + off * 2.2, hold.At.Y + 1.2, hold.At.Z + way * (room.Z / 2 - 1.2))
+			seat(role, CFrame.lookAt(spot, spot - V(0, 0, way)), body)
+			eye(role, spot + V(0, 2.8, -way * 0.5), body)
+		end
+		for i, role in if wide > 0 then {} else benches do -- left, right, left: across from each other
 			local way = if i % 2 == 1 then -1 else 1
 			local spot = above(hold.At.X + way * (room.X / 2 - 1), hold.At.Y + 1.2, hold.At.Z + room.Z * ((i + 1) // 2 - 0.5) / rows - room.Z / 2)
 			seat(role, CFrame.lookAt(spot, spot - V(way, 0, 0)), body)
@@ -393,7 +403,8 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 			end
 			if gun and not t.Mounts[gun].Stiff then -- he goes round with it
 				local pivot, arc = mounts[gun].Pivot, t.Mounts[gun].Arc
-				local spot = find(if gun == "Turret" then "GunSeat" else role .. "Seat") or above(0, 5.5, 5.8)
+				local own = t.Mounts[gun].Seat
+				local spot = if own then pivot + own else find("GunSeat") or above(0, 5.5, 5.8)
 				seat(role, C(spot), turns[gun])
 				eye(role, V(pivot.X, pivot.Y + 0.95, spot.Z - 0.9), turns[gun])
 				door(prompt(if arc then V(math.sign(-arc[1]) * t.Body.X * 0.6, -1, pivot.Z) else V(0, spot.Y, spot.Z + 3), Config.Crew[role].Verb, 0.4, 9), { role })
@@ -436,6 +447,9 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 		engine.Name = "Motor"
 		engine.SoundId, engine.Volume, engine.Looped = noise.Id, noise.Volume, true
 		engine.RollOffMinDistance, engine.RollOffMaxDistance = noise.Near or 25, noise.Far or 600
+		if noise.Part then -- the steady stretch of a longer recording
+			engine.PlaybackRegionsEnabled, engine.PlaybackRegion, engine.LoopRegion = true, noise.Part, noise.Part
+		end
 		engine.Parent = body
 	end
 	model:SetAttribute("Kind", kind)

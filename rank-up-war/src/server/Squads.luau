@@ -191,7 +191,7 @@ function Squads.call(player: Player, unit: Unit, what: unknown, dir: unknown)
 		end
 		local params = RaycastParams.new()
 		local drone = Support.drone(unit)
-		params.FilterDescendantsInstances = { unit.Model, unit.Riding :: any, drone :: any }
+		params.FilterDescendantsInstances = { unit.Model :: Instance, unit.Riding or drone or unit.Model } -- no gaps: a list ends at the first nil
 		local from = if drone then drone:GetPivot().Position else unit.Head.Position + Vector3.new(0, if Soldiers.inside(unit) then 4 else 0, 0) -- through the sights on the roof
 		local hit = workspace:Raycast(from, (dir :: Vector3) * Config.Mark.Range, params)
 		if not hit then

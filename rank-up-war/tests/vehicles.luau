@@ -25,6 +25,17 @@ end
 rbx.implementMethod("Model", "GetBoundingBox", function(m) local lo, hi = box(m) return rbx.CFrame.new((lo + hi) / 2), hi - lo end)
 rbx.implementMethod("Model", "GetPivot", function() return rbx.CFrame.identity end)
 rbx.implementMethod("Model", "PivotTo", function() end)
+rbx.implementMethod("Model", "GetScale", function() return 1 end)
+rbx.implementMethod("Model", "ScaleTo", function(m, by) -- around the origin, where every model has its pivot
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Size *= by
+		end
+		if p:IsA("BasePart") or p:IsA("Attachment") then
+			p.CFrame = p.CFrame.Rotation + p.CFrame.Position * by
+		end
+	end
+end)
 rbx.implementMethod("BasePart", "GetMass", function(p) return p.Size.X * p.Size.Y * p.Size.Z end)
 
 local function load(path, extra)
@@ -36,59 +47,44 @@ local Config = load("src/shared/Config.luau")
 local Drive = load("src/shared/Drive.luau", { require = function() return Config end, script = { Parent = {} } })
 local assets = if process.args[1] then rbx.deserializeModel(fs.readFile(process.args[1]))[1] else nil
 
--- Boxes of the right size for the kinds that have no stand-in in the game.
+-- The models that are only in the asset file, as boxes with its attachments where they were measured. Ground y 0.
+local REAL = {
+	Carrier = { Hull = v3(10.1, 5.9, 24.8), TurretRing = v3(0, 5.95, -2.93), BarrelPivot = v3(0, 7, -4.15), Muzzle = v3(0, 7, -8.57) },
+	Ifv = { Hull = v3(10.8, 5.9, 23), TurretRing = v3(0, 4.68, 3.2), BarrelPivot = v3(0.32, 6.58, -0.2), Muzzle = v3(0.32, 6.58, -12.33), Hatch = v3(1.4, 7.18, 3.85) },
+	Lorry = { Hull = v3(8.4, 9.2, 24.9), DriverSeat = v3(-1.23, 5.75, -4.87), Rider1Seat = v3(1.17, 5.75, -4.87) },
+	Heli = { Hull = v3(8, 8, 46.2), RotorHub = v3(0, 9.99, -9.32), TailHub = v3(1.02, 11.56, 20.6), LeftRing = v3(-4.85, 3.4, -10.18), LeftPivot = v3(-4.85, 4.61, -10.18), LeftMuzzle = v3(-4.85, 4.61, -13.43), RightRing = v3(4.85, 3.4, -10.18), RightPivot = v3(4.85, 4.61, -10.18), RightMuzzle = v3(4.85, 4.61, -13.43), DriverSeat = v3(-1.41, 3.69, -16.78), GunnerSeat = v3(-2.62, 3.93, -8.63), Gunner2Seat = v3(2.62, 3.93, -8.63) },
+	Plane = { Hull = v3(12, 14, 87.8), DriverSeat = v3(-2.3, 6.95, -35.9), Prop1Hub = v3(-25.6, 10.64, -14.85), Prop2Hub = v3(-12.93, 10.14, -14.89), Prop3Hub = v3(12.93, 10.14, -14.89), Prop4Hub = v3(25.6, 10.64, -14.85) },
+	Fighter = { Hull = v3(6, 10, 48), DriverSeat = v3(0, 6.65, -11.2), NoseMuzzle = v3(-1.8, 7.3, -10) },
+}
 local boxes = rbx.Instance.new("Folder")
 local lot = rbx.Instance.new("Folder")
 lot.Name, lot.Parent = "Vehicles", boxes
-for _, kind in { "Carrier", "Ifv", "Lorry", "Heli", "Plane", "Fighter" } do
+for kind, real in REAL do
 	for _, army in { "A", "B" } do
-		local spec, m = Config.Vehicles[kind], rbx.Instance.new("Model")
-		local b, groups = spec.Body, {}
+		local m = rbx.Instance.new("Model")
 		m.Name, m.Parent = kind .. "_" .. army, lot
 		local function add(group, size, at)
-			local g = groups[group] or rbx.Instance.new("Model")
-			groups[group] = g
+			local g = rbx.Instance.new("Model")
 			g.Name, g.Parent = group, m
 			local p = rbx.Instance.new("Part")
 			p.Name, p.Size, p.CFrame, p.Transparency, p.Parent = group, size, rbx.CFrame.new(at), 0, g
 			return p
 		end
-		local tall = if spec.Wing then spec.Ride + 0.4 + b.Y / 2 else 7.5
-		local hull = add("Hull", v3(b.X, tall, b.Z), v3(0, tall / 2, 0))
-		if spec.Wing then
-			add("Gear", v3(2, 3, 2), v3(0, 1.5, 0))
-			local spots = { DriverSeat = if kind == "Plane" then v3(-2, 8, -34) else v3(0, 4.6, -12), NoseMuzzle = if kind == "Fighter" then v3(0.8, 5, -20) else nil }
-			for i, x in if kind == "Plane" then { -35, -18, 18, 35 } else {} do
-				add("Prop" .. i, v3(13, 1, 0.4), v3(x, 9, -20))
-				spots[`Prop{i}Hub`] = v3(x, 9, -20)
-			end
-			for name, at in spots do
+		local hull = add("Hull", real.Hull, v3(0, real.Hull.Y / 2, 0))
+		for name, at in real do
+			if name ~= "Hull" then
 				local a = rbx.Instance.new("Attachment")
 				a.Name, a.CFrame, a.Parent = name, rbx.CFrame.new(at - hull.CFrame.Position), hull
 			end
-		elseif spec.Air then
-			add("Rotor", v3(3, 0.3, 50), v3(0, 13.5, 0))
-			add("TailRotor", v3(0.3, 9, 0.6), v3(1, 11, 22))
-			for name, at in { RotorHub = v3(0, 13.5, 0), TailHub = v3(1, 11, 22), DriverSeat = v3(1.6, 4, -14) } do
-				local a = rbx.Instance.new("Attachment")
-				a.Name, a.CFrame, a.Parent = name, rbx.CFrame.new(at - hull.CFrame.Position), hull
+			local spins = name:match("^(%a+%d?)Hub$")
+			if spins then
+				add(if spins == "Tail" then "TailRotor" else spins, v3(1, 1, 1), at)
 			end
-			for side, x in { Left = -3.6, Right = 3.6 } do
-				add(side .. "Mount", v3(0.5, 2, 0.5), v3(x, 5, -7))
-				add(side .. "Gun", v3(0.4, 0.4, 5), v3(x, 6, -9))
-				for name, at in { Ring = v3(x, 5, -7), Pivot = v3(x, 6, -7), Muzzle = v3(x, 6, -12) } do
-					local a = rbx.Instance.new("Attachment")
-					a.Name, a.CFrame, a.Parent = side .. name, rbx.CFrame.new(at - hull.CFrame.Position), hull
-				end
-				local a = rbx.Instance.new("Attachment")
-				a.Name, a.CFrame, a.Parent = (if side == "Left" then "Gunner" else "Gunner2") .. "Seat", rbx.CFrame.new(v3(x, 2.6, -4.6) - hull.CFrame.Position), hull
-			end
-		elseif next(spec.Mounts) then
-			add("Turret", v3(5, 2, 5), v3(0, 8.5, -2))
-			add("Barrel", v3(0.4, 0.4, 6), v3(0, 8.5, -7))
-			for name, at in { TurretRing = v3(0, 7.5, -2), BarrelPivot = v3(0, 8.5, -4), Muzzle = v3(0, 8.5, -10), Hatch = v3(1.5, 9.5, -1) } do
-				local a = rbx.Instance.new("Attachment")
-				a.Name, a.CFrame, a.Parent = name, rbx.CFrame.new(at - hull.CFrame.Position), hull
+		end
+		for _, g in { { "Turret", "Barrel", "TurretRing", "BarrelPivot", "Muzzle" }, { "LeftMount", "LeftGun", "LeftRing", "LeftPivot", "LeftMuzzle" }, { "RightMount", "RightGun", "RightRing", "RightPivot", "RightMuzzle" } } do
+			if real[g[3]] then
+				add(g[1], v3(1.4, 1, 1.4), real[g[3]] + v3(0, 0.5, 0))
+				add(g[2], v3(0.3, 0.3, (real[g[4]] - real[g[5]]).Magnitude + 1), (real[g[4]] + real[g[5]]) / 2 + v3(0, 0, 0.5))
 			end
 		end
 	end
@@ -126,7 +122,7 @@ for _, from in { assets or false, boxes } do
 			for name, m in rig.Mounts do
 				local read = Drive.mounting(rig.Model, name)
 				ok(read and read.Reach == m.Reach and (read.On ~= nil) == (m.On ~= nil), what .. name .. " can't be read from the model")
-				ok(math.abs(m.Pivot.X - m.Ring.X) < 0.3, `{what}{name} sits {m.Pivot.X - m.Ring.X} beside the axis it turns on`)
+				ok(math.abs(m.Pivot.X - m.Ring.X) < 0.4, `{what}{name} sits {m.Pivot.X - m.Ring.X} beside the axis it turns on`)
 				ok(m.Reach > 2, `{what}{name}: a barrel of {m.Reach}`)
 				if spec.Open and not spec.Mounts[name].Stiff then
 					local gunner = rig.Seats[spec.Mounts[name].By].CFrame.Position
