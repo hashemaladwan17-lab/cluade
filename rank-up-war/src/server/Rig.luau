@@ -134,7 +134,7 @@ local function plainNest(cloth: Color3): Model
 		gun:ScaleTo(gun:GetScale() * 1.25)
 		gun:PivotTo(C(0, 3.6, 0.5))
 		for _, d in gun:GetDescendants() do
-			if d:IsA("Attachment") then
+			if d:IsA("Attachment") and d.Name ~= "Grip" and d.Name ~= "Foregrip" then
 				d:Destroy() -- or the gun's own would be taken for those of the tripod
 			end
 		end
@@ -235,6 +235,25 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 			model:SetAttribute(name .. "Yaw", if spec.Arc then spec.Arc[1] else 0)
 			model:SetAttribute(name .. "Pitch", 0)
 			model:SetAttribute(name .. "Belt", Config.Weapons[spec.Gun].Mag)
+			if t.Open then -- where the man behind it has his hands, from the pivot: two grips at its back, unless the model says otherwise
+				local grip, fore, back = gun:FindFirstChild("Grip", true), gun:FindFirstChild("Foregrip", true), -math.huge
+				for _, p in gun:GetDescendants() do
+					if p:IsA("BasePart") then
+						local c = base:ToObjectSpace(p.CFrame)
+						back = math.max(back, c.Z - pivot.Z + (math.abs(c.RightVector.Z) * p.Size.X + math.abs(c.UpVector.Z) * p.Size.Y + math.abs(c.LookVector.Z) * p.Size.Z) / 2)
+					end
+				end
+				if grip and fore and grip:IsA("Attachment") and fore:IsA("Attachment") then
+					local function spot(a: Attachment): Vector3
+						return base:PointToObjectSpace(((a.Parent :: BasePart).CFrame * a.CFrame).Position) - pivot
+					end
+					model:SetAttribute(name .. "Right", spot(grip))
+					model:SetAttribute(name .. "Left", spot(fore))
+				else
+					model:SetAttribute(name .. "Right", V(0.28, 0, back))
+					model:SetAttribute(name .. "Left", V(-0.28, 0, back))
+				end
+			end
 		end
 	end
 	for _, r in { { "Rotor", "RotorHub" }, { "TailRotor", "TailHub" } } do -- each machine spins them for itself, see client Tank

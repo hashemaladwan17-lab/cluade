@@ -24,7 +24,7 @@ local PLACES: { [string]: Place } = {
 	Head = { Left = true, Row = 1, On = "Head", Off = V(0, 0.9, 0), Tall = 2.6, Turn = 0.35 },
 	Eyes = { Left = true, Row = 2, On = "Head", Off = V(0.3, 0.1, -1), Tall = 2, Turn = 0.25 },
 	Face = { Left = true, Row = 3, On = "Head", Off = V(0, -0.5, -1), Tall = 2, Turn = 0.25 },
-	Gloves = { Left = true, Row = 4, On = "RightHand", Off = V(0.6, 0, 0), Tall = 4, Turn = 0.3 },
+	Gloves = { Left = true, Row = 4, On = "RightHand", Off = V(0.6, 0, 0), Tall = 3.4, Turn = 0.15 },
 	Belt = { Left = true, Row = 5, On = "RightUpperLeg", Off = V(0.8, 0.3, 0), Tall = 4.4, Turn = 0.7 },
 	Ears = { Left = false, Row = 1, On = "Head", Off = V(-1, 0, 0), Tall = 2.2, Turn = -0.7 },
 	Vest = { Left = false, Row = 2, On = "UpperTorso", Off = V(-0.3, 0.1, -0.9), Tall = 4, Turn = -0.3 },
@@ -63,7 +63,7 @@ local function point(of: Model, id: string): Vector3
 	return if p and p:IsA("BasePart") then p.CFrame * (p.Size / 2 * place.Off) else Vector3.zero
 end
 local function focus(of: Model, id: string): Vector3 -- all of him: he stands on his pivot, a stud into it
-	return if id == "Uniform" then V(0, 1.95, 0) else point(of, id) * V(0.4, 1, 0)
+	return if id == "Uniform" then V(0, 1.95, 0) else point(of, id) * V(if id == "Gloves" then 0 else 0.4, 1, 0) -- both hands
 end
 local function stand(vf: ViewportFrame, team: string, fighter: string, wears: Dress.Look, vest: string): Model?
 	local m = Dress.figure(team, fighter, wears, vest)

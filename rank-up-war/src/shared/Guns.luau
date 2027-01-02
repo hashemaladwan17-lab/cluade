@@ -315,7 +315,7 @@ function make.Light(k, f, _, hand, id)
 	k.rod(0.09, at - V(0, 0, long + 0.09), 0.004, rgb(214, 222, 226), M.Glass)
 	k.bit(V(0.05, 0.07, 0.12), CF(at + V(if small then 0 else 0.045, if small then 0.045 else 0, -long / 2)), STEEL)
 	local lamp = Instance.new("SpotLight")
-	lamp.Name, lamp.Enabled, lamp.Range, lamp.Angle, lamp.Brightness, lamp.Shadows, lamp.Face, lamp.Color = "Lamp", false, 60, 46, 5, true, Enum.NormalId.Front, rgb(255, 250, 236)
+	lamp.Name, lamp.Enabled, lamp.Range, lamp.Angle, lamp.Brightness, lamp.Shadows, lamp.Face, lamp.Color = "Lamp", false, 60, 46, 1.8, true, Enum.NormalId.Front, rgb(255, 250, 236)
 	lamp.Parent = k.mark("LightPoint", CF(at - V(0, 0, long + 0.12)))
 end
 

@@ -109,7 +109,7 @@ Config.Weather = {
 	Cloudy = { Cover = 0.78, Thick = 0.75, Density = 0.31, Haze = 1.6, Sun = 0.62, Rain = 0, Wind = 12, Sight = 0.95, Next = { "Clear", "Rain", "Rain", "Clear" } },
 	Rain = { Cover = 0.92, Thick = 0.95, Density = 0.38, Haze = 2.1, Sun = 0.38, Rain = 0.65, Wind = 16, Sight = 0.75, Next = { "Cloudy", "Storm", "Clear" } },
 	Storm = { Cover = 1, Thick = 1, Density = 0.42, Haze = 2.5, Sun = 0.26, Rain = 1, Wind = 26, Sight = 0.65, Next = { "Rain" } },
-	Fog = { Cover = 1, Thick = 0.6, Density = 0.74, Haze = 9, Sun = 0.55, Rain = 0, Wind = 3, Sight = 0.45, Next = { "Clear", "Cloudy" } },
+	Fog = { Cover = 1, Thick = 0.6, Density = 0.86, Haze = 9, Sun = 0.55, Rain = 0, Wind = 3, Sight = 0.45, Next = { "Clear", "Cloudy" } },
 } :: { [string]: { Cover: number, Thick: number, Density: number, Haze: number, Sun: number, Rain: number, Wind: number, Sight: number, Next: { string } } }
 Config.WeatherLasts = { 4, 8 } -- minutes
 -- The light through the day; the hours between are mixed. Sun: Lighting.Brightness. Sky and Room: ambient light outdoors

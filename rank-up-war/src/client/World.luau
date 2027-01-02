@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
 local Config = require(ReplicatedStorage.War.Config)
+local Drive = require(ReplicatedStorage.War.Drive)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 
@@ -724,6 +725,20 @@ RunService.PreSimulation:Connect(function(dt)
 				local far = fore - grip
 				-- no arm reaches the end of a long pump or rifle stock, so take it where the hand can get to
 				body.Right, body.Left = grip, grip + far * math.min(1, 1.35 / math.max(far.Magnitude, 0.01))
+			end
+		end
+		local seat = if mount or want ~= "Sit" then nil else humanoid.SeatPart
+		local torso = body.Legs.Waist and body.Legs.Waist.Part1
+		if seat and seat.Parent and torso then -- behind the gun of a vehicle, with both hands on it
+			for _, name in Drive.Order do
+				local pivot = seat.Parent:FindFirstChild(name .. "GunRoot")
+				local right, left = seat.Parent:GetAttribute(name .. "Right"), seat.Parent:GetAttribute(name .. "Left")
+				local gun = Config.Vehicles[seat.Parent:GetAttribute("Kind") :: string].Mounts[name]
+				if pivot and pivot:IsA("BasePart") and right and left and gun.By == seat.Name then
+					local aim = torso.CFrame:ToObjectSpace(pivot.CFrame)
+					holdWith(body, "Right", aim * (right :: Vector3), aim.Rotation)
+					holdWith(body, "Left", aim * (left :: Vector3), aim.Rotation)
+				end
 			end
 		end
 		if mount then

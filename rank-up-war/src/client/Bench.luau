@@ -66,7 +66,7 @@ local LOW = { Mag = true, Grip = true, Stock = true, Light = true } -- tags unde
 local function build()
 	local root = Bench.Frame
 	stage = Ui.new("TextButton", { Size = UDim2.fromOffset(WIDE, HIGH), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, ClipsDescendants = true, Parent = root }, { Ui.stroke(C.Line) })
-	Ui.text(stage, "DRAG TO TURN", 11, { Position = UDim2.new(0, 10, 1, -20), Size = UDim2.fromOffset(120, 14), TextColor3 = C.Sub, ZIndex = 4 })
+	Ui.text(stage, "DRAG TO TURN", 11, { Position = UDim2.new(0, 10, 1, -64), Size = UDim2.fromOffset(120, 14), TextColor3 = C.Sub, ZIndex = 4 }) -- over the tags
 	shelf = Ui.new("Frame", { Size = UDim2.fromOffset(WIDE, 148), Position = UDim2.fromOffset(0, HIGH + 8), BackgroundTransparency = 1, Parent = root })
 	local card = Ui.new("Frame", { Size = UDim2.fromOffset(318, 456), Position = UDim2.fromOffset(WIDE + 10, 0), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, Parent = root }, { Ui.stroke(C.Line) })
 	name = Ui.text(card, "", 20, { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(200, 24), FontFace = Ui.Head })

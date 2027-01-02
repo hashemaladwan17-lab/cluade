@@ -52,6 +52,7 @@ local function light()
 	grade.TintColor = l.Tint
 	grade.Saturation = 0.06 - (1 - now.Sun) * 0.16 -- grey weather, grey colours
 	air.Density, air.Haze = now.Density, now.Haze
+	air.Offset = 0.15 * math.clamp((0.7 - now.Density) * 4, 0, 1) -- in fog nothing stands out against the sky
 	local grey = Color3.new(l.Air.R * 0.9, l.Air.G * 0.9, l.Air.B * 0.9):Lerp(Color3.new(l.Sky.B, l.Sky.B, l.Sky.B):Lerp(l.Air, 0.5), 1 - now.Sun)
 	air.Color, air.Decay = l.Air:Lerp(grey, 1 - now.Sun), l.Far
 	clouds.Cover, clouds.Density = now.Cover, now.Thick

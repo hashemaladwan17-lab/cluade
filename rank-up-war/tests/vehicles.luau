@@ -116,6 +116,14 @@ for _, from in { assets or false, boxes } do
 				ok(read and read.Reach == m.Reach and (read.On ~= nil) == (m.On ~= nil), what .. name .. " can't be read from the model")
 				ok(math.abs(m.Pivot.X - m.Ring.X) < 0.3, `{what}{name} sits {m.Pivot.X - m.Ring.X} beside the axis it turns on`)
 				ok(m.Reach > 2, `{what}{name}: a barrel of {m.Reach}`)
+				if spec.Open then
+					local gunner = rig.Seats[spec.Mounts[name].By].CFrame.Position
+					for side, x in { Right = 1, Left = -1 } do
+						local hand = (body.CFrame * rbx.CFrame.new(m.Pivot + rig.Model:GetAttribute(name .. side))).Position
+						local far = (hand - gunner - v3(x, 3.1, 0)).Magnitude -- his shoulder
+						ok(far < 2.8, `{what}{name}: his {side} hand is {far} studs off at {hand - gunner}`)
+					end
+				end
 			end
 			-- in or on the vehicle, and those inside are inside
 			local lo, hi = box(rig.Model)
