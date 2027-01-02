@@ -61,6 +61,8 @@ export type Tank = {
 	Ahead: number, -- how many studs too far it has come since
 	Last: { By: Unit, At: number }?, -- who hit it last, and when
 	Eyes: RaycastParams, -- what the crew can't see through
+	Hush: number, -- until then the bots at the guns don't notice it
+	Sent: ((Tank) -> Wing.Ask?)?, -- where it goes, when headquarters flies it; see Tanks.send
 }
 
 local V, rgb = Vector3.new, Color3.fromRGB
@@ -77,6 +79,7 @@ local Tanks = {
 	end) :: (string) -> Vector3,
 	objective = Vector3.zero,
 	All = {} :: { [string]: Tank },
+	Radar = { Red = true, Blue = true } :: { [string]: boolean }, -- whose works: it tells the flak guns where to look, see Command
 }
 local tanks: { [string]: Tank } = Tanks.All -- by team and kind, "RedTank", and which one for the machine guns: "RedNest3"
 local dueAt: { [string]: number } = {}
@@ -218,7 +221,7 @@ local function settle(tank: Tank)
 	if tank.Health <= 0 then
 		return
 	end
-	local manned, full = next(tank.Riders) ~= nil, true
+	local manned, full = next(tank.Riders) ~= nil, next(tank.Seats) ~= nil
 	for role in tank.Seats do
 		full = full and (rides(role) or tank.Riders[role] ~= nil)
 	end
@@ -698,7 +701,11 @@ local function feed(tank: Tank)
 	tank.Fed = os.clock()
 	local at, d, sign = tank.Body.Position, Config.Base.Depot, if tank.Team == "Red" then 1 else -1
 	local home = if tank.Spec.Wing then math.abs(at.X - Config.Field.X * sign) < Config.Field.HalfX else (V(d.X * sign, at.Y, d.Z * sign) - at).Magnitude < Config.Repair.Supply
-	local near = home
+	local near, free = home, false -- free: paid for already
+	for _, crate in Support.Crates do
+		free = free or (crate - at).Magnitude < Config.Crate.Near
+	end
+	near = near or free
 	for i, owner in Campaign.Owner do
 		local post = Net.Battle:GetAttribute("PostAt" .. i)
 		near = near or (owner == tank.Team and Posts.Up[i] and typeof(post) == "Vector3" and (post - at).Magnitude < Config.Repair.Supply)
@@ -727,7 +734,7 @@ local function feed(tank: Tank)
 		show(tank)
 		got += 1
 	end
-	Campaign.Stock[tank.Team] = math.max(0, Campaign.Stock[tank.Team] - got * 0.5)
+	Campaign.Stock[tank.Team] = math.max(0, Campaign.Stock[tank.Team] - (if free then 0 else got * 0.5))
 end
 
 function Tanks.spawn(team: string, kind: string, key: string, at: CFrame)
@@ -745,6 +752,7 @@ function Tanks.spawn(team: string, kind: string, key: string, at: CFrame)
 		Riders = {}, Dummies = {}, Health = spec.Health, Parts = table.clone(spec.Parts), Shells = table.clone(spec.Shells), Round = "HE", Loaded = 0, Smoke = spec.Smoke,
 		Fixing = false, Held = false, Fed = 0, Checked = -math.huge, Order = nil, Crew = nil, Empty = os.clock(), Boarded = 0, Home = rig.Body.CFrame, Eyes = eyes,
 		Away = false, Was = Vector3.zero, Spot = rig.Body.Position, Good = rig.Body.Position, Ahead = 0, Last = nil,
+		Hush = os.clock() + (spec.Quiet or 0), Sent = nil,
 	}
 	rig.Model:SetAttribute("Round", tank.Round)
 	tanks[key] = tank
@@ -1063,9 +1071,10 @@ local function gunner(tank: Tank, m: Mount, unit: Unit): (number) -> ()
 		local body, order = tank.Body, tank.Order
 		if os.clock() > thought then
 			thought, target, armour = os.clock() + 0.5, nil, nil
-			local far = spec.BotSight * Sky.Sight
+			local radar = Tanks.Radar[tank.Team]
+			local far = spec.BotSight * (if not flak then Sky.Sight elseif radar then 1 else Sky.Sight * Config.Radar.Blind)
 			for _, o in tanks do
-				if o.Team ~= tank.Team and (armed or bites(m, o)) and (not flak or aloft(o)) and (o.Body.Position - body.Position).Magnitude < far and covers(tank, m, o.Body.Position) and sees(tank, o.Body.Position + V(0, 8, 0)) then
+				if o.Team ~= tank.Team and (armed or bites(m, o)) and (not flak or aloft(o)) and os.clock() > o.Hush - (if flak and radar then o.Spec.Quiet or 0 else 0) * 0.3 and (o.Body.Position - body.Position).Magnitude < far and covers(tank, m, o.Body.Position) and sees(tank, o.Body.Position + V(0, 8, 0)) then
 					armour = o
 				end
 			end
@@ -1183,7 +1192,8 @@ local function driver(tank: Tank): (number) -> ()
 end
 
 -- Somewhere to set an aircraft down near a spot: level, and with nothing within reach of its rotor.
-local function landing(near: Vector3): Vector3?
+local function landing(near: Vector3, room: Vector3?): Vector3?
+	local space = room or V(46, 20, 50)
 	local over = OverlapParams.new()
 	over.FilterDescendantsInstances, over.RespectCanCollide = { folder, workspace:WaitForChild("Soldiers"), workspace.Terrain }, true
 	local function floor(x: number, z: number): RaycastResult?
@@ -1200,13 +1210,14 @@ local function landing(near: Vector3): Vector3?
 				local side = floor(x + off[1], z + off[2])
 				level = level and side ~= nil and math.abs(side.Position.Y - (hit :: RaycastResult).Position.Y) < 2.5
 			end
-			if hit and level and #workspace:GetPartBoundsInBox(CFrame.new(hit.Position + V(0, 13, 0)), V(46, 20, 50), over) == 0 then
+			if hit and level and #workspace:GetPartBoundsInBox(CFrame.new(hit.Position + V(0, 3 + space.Y / 2, 0)), space, over) == 0 then
 				return hit.Position
 			end
 		end
 	end
 	return nil
 end
+Tanks.landing = landing
 
 -- At the stick: up, over the front by the straight way, down where there is room, and home again when they are out.
 local function flier(tank: Tank): (number) -> ()
@@ -1301,7 +1312,7 @@ local function aviator(tank: Tank): (number) -> ()
 		local best, at, v, what = math.huge, nil :: Vector3?, Vector3.zero, ""
 		for _, o in tanks do
 			local d = (o.Body.Position - body.Position).Magnitude
-			local worth = if o.Team == tank.Team or o.Health <= 0 then math.huge elseif o.Spec.Air and aloft(o) then d * 0.3 elseif o.Spec.Air then math.huge elseif o.Spec.Fixed then d * 2 else d
+			local worth = if o.Team == tank.Team or o.Health <= 0 then math.huge elseif o.Spec.Air and aloft(o) and os.clock() > o.Hush then d * 0.3 elseif o.Spec.Air then math.huge elseif o.Spec.Fixed then d * 2 else d
 			if worth < best then
 				best, at, v, what = worth, o.Body.Position, o.Body.AssemblyLinearVelocity, if o.Spec.Air then "Air" else "Vehicle"
 			end
@@ -1362,9 +1373,7 @@ local function aviator(tank: Tank): (number) -> ()
 					Combat.botRound(tank.Crew, nose.Spec.Gun, gun.Position, gun.LookVector)
 				end
 				if what == "Vehicle" and tank.Crew then
-					local down, fall = body.AssemblyLinearVelocity, Config.Shells.Bomb.Drop
-					local time = (down.Y + math.sqrt(math.max(0, down.Y * down.Y + 2 * fall * (at.Y - aim.Y)))) / fall
-					if ((at + down * time - aim) * flat).Magnitude < 16 then
+					if ((Wing.falls(at, body.AssemblyLinearVelocity, aim.Y) - aim) * flat).Magnitude < 16 then
 						bomb(tank, tank.Crew)
 					end
 				end
@@ -1439,12 +1448,42 @@ local function aviator(tank: Tank): (number) -> ()
 	end
 end
 
+-- One that headquarters sent: it does as it is told until it is out of sight, and is gone.
+local function pilot(tank: Tank, sent: (Tank) -> Wing.Ask?): (number) -> ()
+	local s, body, began = Wing.new(), tank.Body, os.clock()
+	local speed = body.CFrame.LookVector * (tank.Model:GetAttribute("Sent") :: number)
+	return function(dt: number)
+		local ask = sent(tank)
+		if not ask then
+			tank.Health, tank.Crew, tanks[tank.Key] = 0, nil, nil
+			tank.Model:Destroy()
+			return
+		end
+		if os.clock() < began + 0.25 then -- it was on its way already when it appeared
+			body.AssemblyLinearVelocity = speed
+		end
+		Wing.step(body, s, ask, dt, ground)
+	end
+end
+-- at: where it comes from, in the air already. sent: asked all the time where it goes; nil when it is done.
+function Tanks.send(team: string, kind: string, key: string, at: CFrame, speed: number, sent: (Tank) -> Wing.Ask?)
+	if tanks[key] or not Combat.Live then
+		return
+	end
+	Tanks.spawn(team, kind, key, at)
+	local tank = tanks[key]
+	tank.Sent, tank.Away = sent, true
+	tank.Model:SetAttribute("Sent", speed)
+	tank.Model:SetAttribute("Started", workspace:GetServerTimeNow() - 60) -- its engine has long been running
+	task.spawn(crew, tank)
+end
+
 -- Does what the players in it don't: everything, or just the driving or the gun.
 crew = function(tank: Tank)
 	local unit = ({ Name = "[BOT] " .. tank.Spec.Name .. " crew", Team = tank.Team, Model = tank.Model, Root = tank.Body, Head = tank.Body, Alive = true, Stats = { Kills = 0, Deaths = 0 }, Hurt = {} } :: any) :: Unit
 	tank.Crew, tank.Nerve = unit, Config.Health.Max
 	settle(tank)
-	local drives = if tank.Spec.Wing then aviator(tank) elseif tank.Spec.Air then flier(tank) elseif tank.Spec.Fixed then nil else driver(tank)
+	local drives = if tank.Sent then pilot(tank, tank.Sent) elseif tank.Spec.Wing then aviator(tank) elseif tank.Spec.Air then flier(tank) elseif tank.Spec.Fixed then nil else driver(tank)
 	local shoots: { [Mount]: (number) -> () } = {}
 	while tank.Crew == unit and tank.Health > 0 and Combat.Live and (next(tank.Riders) or tank.Spec.BotAfter < math.huge or tank.Away) do
 		local dt = RunService.Heartbeat:Wait()
@@ -1542,7 +1581,7 @@ function Tanks.run()
 		end
 		for _, team in { "Red", "Blue" } do
 			for kind, spec in Config.Vehicles do
-				if not spec.Fixed and not tanks[team .. kind] and os.clock() > dueAt[team .. kind] and Models.hasVehicle(team, kind) and Tanks.buy(team, kind) then
+				if not (spec.Fixed or spec.Called) and not tanks[team .. kind] and os.clock() > dueAt[team .. kind] and Models.hasVehicle(team, kind) and Tanks.buy(team, kind) then
 					Tanks.spawn(team, kind, team .. kind, Tanks.place(team, kind) + V(0, spec.Ride, 0)) -- as it stands once it has been driven
 				end
 			end

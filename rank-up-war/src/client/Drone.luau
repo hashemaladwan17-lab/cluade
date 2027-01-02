@@ -70,7 +70,9 @@ local function fly(model: Model)
 	end
 	local K = Enum.KeyCode
 	bind("Fire", UDim2.new(1, -150, 1, -190), function(down)
-		if down and scouts then
+		if Gun.Choosing then
+			return
+		elseif down and scouts then
 			combat:FireServer("Call", "Mark", cam.CFrame.LookVector.Unit)
 		elseif down then
 			detonate(body.Position)

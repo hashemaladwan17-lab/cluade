@@ -17,7 +17,7 @@ local field = Config.Field
 
 for kind, t in Config.Vehicles do
 	local w = t.Wing
-	if not w then continue end
+	if not w or t.Called then continue end -- the one that headquarters flies has no wheels; see tests/command
 	local floor = field.Y
 	-- flies it for so many seconds; ask says what for, each sees every step
 	local function fly(s, at, seconds, ask, each)

@@ -179,6 +179,9 @@ local function click(root, text)
 end
 
 -- in the field
+battle:SetAttribute("RadarAtRed", V3.new(-636, 60, -190))
+battle:SetAttribute("RadarAtBlue", V3.new(636, 60, 190))
+battle:SetAttribute("RadarRed", true)
 Hud.briefing()
 for _, i in me.PlayerGui:GetDescendants() do if i._p.MaxVisibleGraphemes then i.TextTransparency = 0 end end
 Hud.kill({ By = "Hashem", ByTeam = "Red", Who = "[BOT] Hale", Team = "Blue", Weapon = "Rifle", Head = true, Metres = 84 })
@@ -195,6 +198,10 @@ input.InputBegan:Fire({ KeyCode = enums.KeyCode.M }, false)
 Squad.key(true)
 shot("wheel")
 Squad.key(false)
+battle:SetAttribute("ReadyDropRed", unix + 84)
+Squad.request(true)
+shot("support")
+Squad.request(false)
 Gun.more(true)
 shot("more")
 Gun.more(false)

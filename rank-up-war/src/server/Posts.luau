@@ -31,7 +31,7 @@ function Posts.tell(team: string, text: string, good: boolean, say: string?, ran
 	end
 end
 
-local function reward(p: Player, text: string)
+function Posts.reward(p: Player, text: string)
 	Progress.count(p, "Posts")
 	local paid = Progress.pay(p, Config.Coins.Post)
 	Progress.addXp(p, Config.Xp.Post)
@@ -61,7 +61,7 @@ local function repaired(i: number, by: Unit?)
 		Posts.tell(owner, (if by then by.Name .. " repaired" else "Engineers have repaired") .. " the command post at " .. Config.Sectors[i].Name, true, ("The command post at %s is working again."):format(Config.Sectors[i].Say), 1)
 	end
 	if by and by.Player then
-		reward(by.Player, "COMMAND POST REPAIRED")
+		Posts.reward(by.Player, "COMMAND POST REPAIRED")
 	end
 end
 
@@ -83,7 +83,7 @@ local function blow(i: number, by: Unit)
 	Posts.tell(owner, "The command post at " .. name .. " was blown up. Repair it, or nobody can deploy there", false, ("We have lost the command post at %s. Engineers, get it working."):format(Config.Sectors[i].Say), 3)
 	Posts.tell(by.Team, by.Name .. " blew up the command post at " .. name, true, ("Their command post at %s is down. Good work."):format(Config.Sectors[i].Say), 2)
 	if by.Player and by.Player.Parent then
-		reward(by.Player, "COMMAND POST DESTROYED")
+		Posts.reward(by.Player, "COMMAND POST DESTROYED")
 	end
 end
 

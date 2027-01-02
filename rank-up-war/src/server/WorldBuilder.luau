@@ -218,6 +218,8 @@ local TRACK_D = { { -632, -34 }, { -632, 14 } } -- into the depot
 local PAD = { DEPOT[1] + Config.Base.Depot.Heli[1], Config.Base.Depot.Heli[2] } -- where the helicopter stands
 local PATH_H = { { -574, 14 }, { -568, 56 }, { PAD[1] + 6, PAD[2] - 24 } } -- the way to it on foot
 local HUT, YARD, STORE, LINE, POST, FIRE = { -586, 27 }, { -606, 27 }, { -624.5, 54 }, { -540, 92 }, { -585, 9 }, { -566, 22 } -- at headquarters: armoury, inspection, supplies, firing line, signpost, fireside
+local RADAR = { -636, -190 } -- the army's radar, out of the way behind headquarters
+local TRACK_G = { { -632, -34 }, { -640, -92 }, { RADAR[1] + 2, RADAR[2] + 24 } } -- up to it
 local PATH_R = { { -568, 56 }, { -556, 78 }, { LINE[1] - 14, LINE[2] - 7 } } -- to the firing line
 -- Something still burning: x, z, height over the ground, size, flames
 local BURNING: { { any } } = { { -142, 56, 5, 1.1, true }, { -52, 88, 9, 0.9, false }, { -24, 9, 2.5, 0.7, true }, { -228, 142, 12, 1.4, false }, { 24, -160, 38, 1.5, false } }
@@ -241,6 +243,7 @@ local function shapeGround()
 	pad(PAD[1], PAD[2], 37, M.Ground)
 	pad(-548, 14, 11) -- the command tent
 	pad(LINE[1], LINE[2], 15)
+	pad(RADAR[1], RADAR[2], 24)
 	for _, r in RUINS do
 		pad(r.X, r.Z, 56, M.Ground)
 		reserve(r.X, r.Z, 64)
@@ -249,6 +252,7 @@ local function shapeGround()
 	road(TRACK_N, 6, M.Sand)
 	road(TRACK_S, 6, M.Sand)
 	road(TRACK_D, 6, M.Sand)
+	road(TRACK_G, 4, M.Sand)
 	road(PATH_H, 3, M.Sand)
 	road(PATH_R, 2.5, M.Sand)
 	road(MAIN_ROAD, 9, M.Sand)
@@ -1551,6 +1555,23 @@ local function desk(m: Model, cf: CFrame)
 	part(m, V(2, 0.04, 1.5), cf * CF(2.2, 3.07, 2) * CFrame.Angles(0, -0.12, 0), rgb(206, 200, 178), M.SmoothPlastic, true) -- map sheet
 end
 
+-- A generator: a housing on skids with a radiator, a panel and an exhaust.
+local function generator(m: Model, cf: CFrame)
+	local dark = rgb(46, 47, 44)
+	for _, s in { -1, 1 } do
+		part(m, V(0.3, 0.35, 4.6), cf * CF(s * 0.9, 0.15, 0), dark, M.Metal)
+	end
+	part(m, V(2.2, 1.5, 3.9), cf * CF(0, 1.05, 0), rgb(84, 86, 62), M.Metal)
+	part(m, V(1.9, 0.5, 3.4), cf * CF(0, 2, 0), rgb(76, 78, 57), M.Metal)
+	for k = 0, 5 do -- louvres
+		part(m, V(0.06, 0.1, 1.5), cf * CF(-1.12, 0.65 + k * 0.17, 0.7) * CFrame.Angles(0, 0, 0.5), dark, M.Metal, true)
+	end
+	part(m, V(1.7, 1.1, 0.06), cf * CF(0, 1.05, -1.97), dark, M.DiamondPlate, true)
+	part(m, V(0.06, 0.7, 0.9), cf * CF(-1.12, 1.2, -1), rgb(128, 128, 118), M.Metal, true)
+	part(m, V(0.05, 0.2, 0.2), cf * CF(-1.16, 1.32, -0.8), rgb(190, 60, 44), M.SmoothPlastic, true)
+	tube(m, cf * CF(0.5, 2.1, 1.3), 1.2, 0.26, rgb(58, 50, 46), M.CorrodedMetal, true)
+end
+
 -- A sector's command post: a radio under a camouflage net, a mast, a generator and the owner's flag. The server puts
 -- the prompts on it and lights the fire when it is blown up (Posts). The open side is -z.
 local function post(cf: CFrame, i: number)
@@ -1559,20 +1580,8 @@ local function post(cf: CFrame, i: number)
 	desk(m, cf)
 	part(m, V(3, 1.8, 2), cf * CF(-5.6, 0.8, -1.4), green, M.WoodPlanks).Name = "Crate"
 	part(m, V(3, 1.8, 2), cf * CF(-5.4, 2.6, -1.3) * CFrame.Angles(0, 0.2, 0), green, M.WoodPlanks).Name = "Crate"
-	-- generator: a housing on skids with a radiator, a panel, an exhaust and the cable to the set
+	generator(m, cf * CF(6.6, 0, 1.4))
 	local dark = rgb(46, 47, 44)
-	for _, s in { -1, 1 } do
-		part(m, V(0.3, 0.35, 4.6), cf * CF(6.6 + s * 0.9, 0.15, 1.4), dark, M.Metal)
-	end
-	part(m, V(2.2, 1.5, 3.9), cf * CF(6.6, 1.05, 1.4), rgb(84, 86, 62), M.Metal)
-	part(m, V(1.9, 0.5, 3.4), cf * CF(6.6, 2, 1.4), rgb(76, 78, 57), M.Metal)
-	for k = 0, 5 do -- louvres
-		part(m, V(0.06, 0.1, 1.5), cf * CF(5.48, 0.65 + k * 0.17, 2.1) * CFrame.Angles(0, 0, 0.5), dark, M.Metal, true)
-	end
-	part(m, V(1.7, 1.1, 0.06), cf * CF(6.6, 1.05, -0.57), dark, M.DiamondPlate, true)
-	part(m, V(0.06, 0.7, 0.9), cf * CF(5.48, 1.2, 0.4), rgb(128, 128, 118), M.Metal, true)
-	part(m, V(0.05, 0.2, 0.2), cf * CF(5.44, 1.32, 0.6), rgb(190, 60, 44), M.SmoothPlastic, true)
-	tube(m, cf * CF(7.1, 2.1, 2.7), 1.2, 0.26, rgb(58, 50, 46), M.CorrodedMetal, true)
 	local plug, set = V(5.4, 0.9, 0.2), V(0.6, 3.1, 2.4)
 	local bend = V(3.6, 0.05, 0.9)
 	for _, leg in { { plug, bend }, { bend, V(2.6, 0.05, 1.9) }, { V(2.6, 0.05, 1.9), set } } do
@@ -1619,6 +1628,91 @@ local function post(cf: CFrame, i: number)
 		part(m, V(1.35, 3.4, 0.08), cf * CF(9.4 + k * 1.25, 14 - k * 0.15, -3 + math.sin(k * 1.4) * 0.25) * CFrame.Angles(0, math.cos(k * 1.4) * 0.3, 0), rgb(176, 172, 160), M.Fabric, true).Name = "Cloth"
 	end
 	burning((cf * CF(1, 2, 1)).Position, 0.9, true, m)
+end
+
+-- An army's radar: a trailer with a mast and the cabin of its crew, a generator, sandbags. It looks toward -z. Each machine
+-- turns the antenna for itself (client Base); the server puts the prompts on the panel and sees to what it finds (Command).
+local function radar(cf: CFrame)
+	local m = model("Radar")
+	local paint, dark, steel = rgb(104, 106, 84), rgb(46, 47, 44), rgb(122, 124, 118)
+	slabs(m, cf, -8, -8, 8, 9.5, 8, 8.75)
+	-- the trailer, jacked up level
+	part(m, V(5.2, 0.6, 15), cf * CF(0, 2.5, 0.6), dark, M.Metal)
+	part(m, V(1.1, 0.4, 3.4), cf * CF(0, 2.3, -8.3), dark, M.Metal, true)
+	tube(m, cf * CF(0, 0.2, -9.6), 2.3, 0.3, steel, M.Metal, true)
+	for _, x in { -2.5, 2.5 } do
+		for _, z in { 2.6, 5.6 } do
+			for _, w in { { 0.95, 2.7, dark }, { 1, 1.3, steel } } :: { { any } } do
+				tube(m, cf * CF(x, 1.6, z) * CFrame.Angles(0, 0, math.pi / 2) * CF(0, -w[1] / 2, 0), w[1], w[2], w[3], M.Metal)
+			end
+		end
+		part(m, V(1.2, 0.16, 7), cf * CF(x, 3.1, 4.1), paint, M.Metal, true)
+		for _, z in { -6, 0, 7.7 } do
+			part(m, V(1.6, 0.3, 0.35), cf * CF(x * 1.25, 2.3, z), steel, M.Metal, true)
+			tube(m, cf * CF(x * 1.5, 0.2, z), 2.4, 0.3, steel, M.Metal, true)
+			part(m, V(1.1, 0.16, 1.1), cf * CF(x * 1.5, 0.32, z), steel, M.Metal, true)
+		end
+	end
+	-- the crew's cabin
+	part(m, V(5.2, 4.8, 6.6), cf * CF(0, 5.2, 4.7), paint, M.Metal)
+	part(m, V(5.4, 0.2, 6.8), cf * CF(0, 7.7, 4.7), shade(paint, 0.85), M.Metal)
+	for k = -2, 2 do
+		for _, x in { -2.66, 2.66 } do
+			part(m, V(0.14, 4.6, 0.24), cf * CF(x, 5.2, 4.7 + k * 1.5), shade(paint, 0.88), M.Metal, true)
+		end
+	end
+	part(m, V(2.2, 3.7, 0.12), cf * CF(-0.9, 4.9, 8.05), shade(paint, 0.78), M.Metal, true) -- its door
+	part(m, V(0.7, 0.5, 0.06), cf * CF(-0.9, 6, 8.13), rgb(30, 36, 40), M.Glass, true)
+	part(m, V(0.1, 0.5, 0.14), cf * CF(-0.05, 4.8, 8.16), steel, M.Metal, true)
+	for k = 0, 2 do -- steps
+		part(m, V(2, 0.16, 0.6), cf * CF(-0.9, 0.8 + k * 0.75, 9.8 - k * 0.6), steel, M.DiamondPlate)
+	end
+	local panel = part(m, V(1.5, 2.1, 0.5), cf * CF(1.5, 4.6, 8.2), shade(paint, 0.7), M.Metal) -- where its cables come out
+	panel.Name = "Panel"
+	for k = 0, 3 do
+		tube(m, cf * CF(1.05 + k * 0.3, 5.1, 8.42) * CFrame.Angles(math.pi / 2, 0, 0), 0.14, 0.2, rgb(178, 166, 120), M.Metal, true)
+	end
+	part(m, V(1.5, 1.4, 1.2), cf * CF(3.2, 6, 4.2), rgb(150, 152, 144), M.Metal, true) -- cooling
+	part(m, V(0.06, 1, 0.9), cf * CF(3.98, 6, 4.2), dark, M.DiamondPlate, true)
+	-- the mast
+	part(m, V(3.6, 0.8, 3.6), cf * CF(0, 3.2, -3.4), paint, M.Metal)
+	tube(m, cf * CF(0, 3.4, -3.4), 7, 1.5, paint, M.Metal)
+	tube(m, cf * CF(0, 10, -3.4), 5.6, 1, steel, M.Metal)
+	for _, x in { -1, 1 } do
+		local foot, top = (cf * CF(x * 2.2, 2.9, -6.6)).Position, (cf * CF(x * 0.5, 10, -3.6)).Position
+		tube(m, CFrame.lookAt(foot, top) * CFrame.Angles(-math.pi / 2, 0, 0), (top - foot).Magnitude, 0.24, steel, M.Metal, true)
+	end
+	local hub = part(m, V(2, 1.1, 2), cf * CF(0, 15.9, -3.4), dark, M.Metal, true)
+	hub.Name = "Hub"
+	m.PrimaryPart = hub
+	local antenna = Instance.new("Model")
+	antenna.Name = "Antenna"
+	antenna.Parent = m
+	local face = cf * CF(0, 19.3, -4.6) * CFrame.Angles(0.16, 0, 0)
+	part(antenna, V(1.1, 3.2, 1.1), cf * CF(0, 17.9, -3.4), paint, M.Metal, true)
+	part(antenna, V(15, 5.2, 0.5), face, paint, M.Metal, true).CastShadow = true
+	part(antenna, V(15.3, 0.25, 0.8), face * CF(0, 2.6, 0), shade(paint, 0.8), M.Metal, true)
+	part(antenna, V(15.3, 0.25, 0.8), face * CF(0, -2.6, 0), shade(paint, 0.8), M.Metal, true)
+	for k = -4, 4 do -- what stiffens it behind, and the rows of elements in front
+		part(antenna, V(0.16, 5.1, 0.5), face * CF(k * 1.8, 0, 0.45), shade(paint, 0.8), M.Metal, true)
+		part(antenna, V(0.5, 4.8, 0.1), face * CF(k * 1.62, 0, -0.29), rgb(176, 174, 160), M.SmoothPlastic, true)
+	end
+	part(antenna, V(11, 0.7, 0.4), face * CF(0, 3.3, 0), steel, M.Metal, true)
+	part(antenna, V(2.6, 1, 1.5), cf * CF(0, 17.2, -1.7), dark, M.Metal, true)
+	-- around it
+	generator(m, beside(cf, -12.5, 4))
+	local a, b = beside(cf, -11.4, 3) * V(0, 0.07, 0), cf * V(-2.6, 0.3, 7.4)
+	part(m, V(0.16, 0.16, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), dark, M.SmoothPlastic, true)
+	desk(m, beside(cf, -13, 11.5) * CFrame.Angles(0, math.pi / 2, 0))
+	local _, yaw = cf:ToOrientation()
+	for _, w in { { 0, -13.5, 0, 16 }, { -13.5, -6, math.pi / 2, 12 }, { 13.5, -7, math.pi / 2, 11 } } do
+		local p = cf * V(w[1], 0, w[2])
+		sandbags(p.X, p.Z, yaw + w[3], w[4])
+	end
+	sign(beside(cf, 15, 7.5) * CFrame.Angles(0, -math.pi / 2, 0), 6.4, 2.4, 4.2, "RADAR STATION\nKEEP CLEAR OF THE ANTENNA", rgb(206, 196, 160), rgb(34, 34, 32))
+	lamp(beside(cf, 9.5, 12) * CFrame.Angles(0, 0.9, 0), 12)
+	spot("Guard", beside(cf, 16, -1) * CFrame.Angles(0, -math.pi / 2, 0))
+	burning((cf * CF(0, 4.5, 3)).Position, 1.1, true, m)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1973,6 +2067,10 @@ local function furnish()
 	reserve(-566, 4, 6)
 	both(-566, 4, 0, function(x, z, yaw)
 		mast(onGround(x, z, yaw), 58)
+	end)
+	reserve(RADAR[1], RADAR[2], 22)
+	both(RADAR[1], RADAR[2], -pi / 2, function(x, z, yaw)
+		radar(onGround(x, z, yaw))
 	end)
 	reserve(PAD[1], PAD[2], 36)
 	both(PAD[1], PAD[2], 0, function(x, z, yaw)

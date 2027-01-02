@@ -63,6 +63,22 @@ function Wing.to(at: Vector3, goal: Vector3, steep: number): (number, number)
 	return math.atan2(-way.X, -way.Z), math.clamp(math.atan2(way.Y, (way * V(1, 0, 1)).Magnitude), -steep, steep)
 end
 
+-- Along a level line over a spot, or round one the way the sun goes: where the nose belongs. high: over the sea.
+function Wing.along(at: Vector3, goal: Vector3, way: Vector3, high: number): (number, number)
+	local on = goal + way * ((at - goal):Dot(way) + 400)
+	return Wing.to(at, V(on.X, high, on.Z), 0.3)
+end
+function Wing.round(at: Vector3, goal: Vector3, radius: number, high: number): (number, number)
+	local a = math.atan2(at.Z - goal.Z, at.X - goal.X) + 0.6
+	return Wing.to(at, V(goal.X + math.cos(a) * radius, high, goal.Z + math.sin(a) * radius), 0.3)
+end
+-- Where a bomb hits ground of that height when it is let go here at this speed.
+function Wing.falls(at: Vector3, v: Vector3, floor: number): Vector3
+	local drop = Config.Shells.Bomb.Drop
+	local time = (v.Y + math.sqrt(math.max(0, v.Y * v.Y + 2 * drop * (at.Y - floor)))) / drop
+	return V(at.X + v.X * time, floor, at.Z + v.Z * time)
+end
+
 -- Coming in: down a shallow line that ends where the runway begins, then along its middle until it stands.
 function Wing.land(t: Config.Vehicle, at: Vector3, speed: number, start: Vector3, way: Vector3): Ask
 	local w = t.Wing :: Config.Wing

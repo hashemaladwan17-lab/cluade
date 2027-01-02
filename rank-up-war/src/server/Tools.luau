@@ -132,12 +132,7 @@ function Tools.box(unit: Unit, hit: RaycastResult)
 			return
 		end
 		thing.Left -= 1
-		local giver = thing.By.Player
-		if giver and giver ~= player and giver.Parent then
-			Progress.count(giver, "Supplies")
-			Progress.addXp(giver, Config.Xp.Supply)
-			Net.Fx:FireClient(giver, "Pay", { Text = "RESUPPLIED " .. string.upper(taker.Name), Coins = Progress.pay(giver, Config.Coins.Supply) })
-		end
+		Support.thanks(thing.By.Player, taker)
 		if thing.Left <= 0 then
 			drop(boxes, thing)
 		end

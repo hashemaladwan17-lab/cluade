@@ -23,6 +23,7 @@ local Support = {
 		return nil
 	end) :: (Unit, CFrame) -> Unit?,
 	gadgets = {} :: { [string]: (Unit, Player, Vector3) -> boolean }, -- what the T key does; false when it could not be done
+	Crates = {} :: { [Model]: Vector3 }, -- those that came by parachute, see Command: vehicles load up beside them too
 }
 
 function Support.prompt(parent: Instance, action: string, object: string, hold: number, reach: number): ProximityPrompt
@@ -157,7 +158,17 @@ function Support.resupply(player: Player, keep: boolean): boolean
 	return true
 end
 
-local function crate(at: Vector3, yaw: number): Model
+-- Who gave it to him gets something for it.
+function Support.thanks(giver: Player?, taker: Unit)
+	if giver and giver ~= taker.Player and giver.Parent then
+		Progress.count(giver, "Supplies")
+		Progress.addXp(giver, Config.Xp.Supply)
+		Net.Fx:FireClient(giver, "Pay", { Text = "RESUPPLIED " .. string.upper(taker.Name), Coins = Progress.pay(giver, Config.Coins.Supply) })
+	end
+end
+
+-- use: what happens when somebody takes something out of it.
+function Support.crate(at: Vector3, yaw: number, use: (Player) -> ()): Model
 	local model = Instance.new("Model")
 	model.Name = "Supply"
 	local function box(size: Vector3, offset: CFrame, color: Color3, material: Enum.Material): Part
@@ -189,7 +200,10 @@ local function crate(at: Vector3, yaw: number): Model
 	text.Parent = sign
 	sign.Parent = main
 	Support.prompt(main, "Resupply", "Supplies", Config.Supply.Time, Config.Supply.Reach).Triggered:Connect(function(player)
-		Support.resupply(player, false)
+		local unit = Soldiers.forPlayer(player)
+		if unit and (unit.Root.Position - main.Position).Magnitude < Config.Supply.Reach + 6 then
+			use(player)
+		end
 	end)
 	return model
 end
@@ -207,7 +221,9 @@ function Support.supplies()
 				local from = V(s.X + side * rng:NextNumber(14, 44), 220, s.Z + rng:NextNumber(-34, 34))
 				local hit = Combat.land(from, 400)
 				if hit and hit.Instance == workspace.Terrain and hit.Normal.Y > 0.95 and #workspace:GetPartBoundsInBox(CFrame.new(hit.Position + V(0, 3.5, 0)), V(9, 5, 8), solid) == 0 then
-					crate(hit.Position, rng:NextNumber(0, math.pi)).Parent = folder
+					Support.crate(hit.Position, rng:NextNumber(0, math.pi), function(player)
+						Support.resupply(player, false)
+					end).Parent = folder
 					break
 				end
 			end
@@ -218,6 +234,24 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Artillery
 ----------------------------------------------------------------------------------------------------
+-- What he looks at, or what the drone he flies does. dir comes from his machine.
+function Support.aimed(unit: Unit, dir: unknown, reach: number): RaycastResult?
+	if not Rules.finite(dir) or math.abs((dir :: Vector3).Magnitude - 1) > 0.01 then
+		return nil
+	end
+	local params = RaycastParams.new()
+	local drone = Support.drone(unit)
+	params.FilterDescendantsInstances = { unit.Model :: Instance, unit.Riding or drone or unit.Model } -- no gaps: a list ends at the first nil
+	local from = if drone then drone:GetPivot().Position else unit.Head.Position + V(0, if Soldiers.inside(unit) then 4 else 0, 0) -- through the sights on the roof
+	return workspace:Raycast(from, (dir :: Vector3) * reach, params)
+end
+
+-- Is that where the other army deploys? Nothing is dropped on men who have only just arrived.
+function Support.spared(at: Vector3, team: string): boolean
+	local b, sign = Config.Base, if team == "Red" then -1 else 1
+	return ((at - V(b.X * sign, at.Y, b.Z * sign)) * V(1, 0, 1)).Magnitude < Config.Strike.Spared
+end
+
 -- A tank shell or a rocket: slow enough to see, so the server flies it itself.
 type Shot = { Velocity: number, Drop: number, Range: number, Radius: number, Damage: number, Size: number }
 function Support.shoot(by: Unit, weapon: string, from: Vector3, dir: Vector3, spec: Shot, ignore: { Instance })
@@ -257,6 +291,9 @@ function Support.gadgets.Radio(unit, player, dir)
 	local hit = workspace:Raycast(unit.Head.Position, dir * a.Range, Combat.Cover)
 	if not hit or hit.Distance < a.Near then
 		Net.Fx:FireClient(player, "Toast", { Text = if hit then "Too close to call artillery" else "Look at the ground you want hit" })
+		return false
+	elseif Support.spared(hit.Position, unit.Team) then
+		Net.Fx:FireClient(player, "Toast", { Text = "Not on the tents where they deploy" })
 		return false
 	end
 	if Campaign.Stock[unit.Team] < Calendar.cost("Artillery") then

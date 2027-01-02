@@ -543,6 +543,21 @@ function Rules.hidden(clouds: { Cloud }, from: Vector3, to: Vector3): boolean
 	return false
 end
 
+-- The one of these who has the most of the others around him, when they are that many together.
+function Rules.crowd(men: { Vector3 }, within: number, least: number): Vector3?
+	local best, most = nil :: Vector3?, least - 1
+	for _, a in men do
+		local n = 0
+		for _, b in men do
+			n += if ((a - b) * Vector3.new(1, 0, 1)).Magnitude < within then 1 else 0
+		end
+		if n > most then
+			best, most = a, n
+		end
+	end
+	return best
+end
+
 function Rules.finite(v: any): boolean
 	return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e5 and math.abs(v.Y) < 1e5 and math.abs(v.Z) < 1e5
 end

@@ -189,6 +189,41 @@ local function plainFlak(cloth: Color3): Model
 	end)
 end
 
+-- Small, slim and grey: long wings, two booms to a tail like a roof, a propeller that pushes, and the camera under its nose.
+local function plainUav(cloth: Color3): Model
+	return plain({ Prop1Hub = V(0, 3.3, 5.5) }, function(group)
+		local hull, prop, gear = group("Hull"), group("Prop1"), group("Gear")
+		local grey, dark = rgb(168, 172, 174):Lerp(cloth, 0.18), rgb(52, 54, 56)
+		hull(V(9.5, 2, 2), C(0, 3.3, -1.2) * ACROSS, grey, TUBE)
+		hull(V(2, 2, 2), C(0, 3.3, -5.95), grey, Enum.PartType.Ball)
+		hull(V(2.3, 1.5, 1.5), C(0, 3.3, 4.2) * ACROSS, dark, TUBE) -- its engine
+		hull(V(1.9, 1.9, 1.9), C(0, 3.9, -4.3), grey, Enum.PartType.Ball) -- the dish that talks to headquarters
+		hull(V(0.9, 0.7, 2.4), C(0, 4.5, 1.6), grey) -- its air
+		hull(V(1, 1, 1), C(0, 2.2, -4.9) * ACROSS, dark, TUBE)
+		hull(V(1.5, 1.5, 1.5), C(0, 1.65, -4.9), dark, Enum.PartType.Ball) -- the camera
+		hull(V(0.1, 0.62, 0.62), C(0, 1.55, -5.62) * ACROSS, rgb(30, 44, 62), TUBE)
+		for _, s in { -1, 1 } do
+			local tip = CFrame.Angles(0, 0, s * 0.045)
+			hull(V(9, 0.36, 3), C(s * 5, 4.05, -0.3), grey)
+			hull(V(7, 0.28, 2.4), C(s * 12.9, 4.2, -0.15) * tip, grey)
+			hull(V(6, 0.2, 1.8), C(s * 19.2, 4.49, 0) * tip, grey)
+			hull(V(6.6, 0.1, 0.5), C(s * 12.9, 4.22, 1.2) * tip, dark) -- ailerons
+			hull(V(0.2, 1.1, 1.5), C(s * 22.2, 5, 0.1), grey)
+			hull(V(13, 0.55, 0.55), C(s * 3.4, 3.95, 5.9) * ACROSS, grey, TUBE)
+			hull(V(0.24, 4.7, 2.2), C(s * 1.75, 5.55, 11.6) * CFrame.Angles(0, 0, s * 0.82), grey)
+			hull(V(0.12, 4.5, 0.5), C(s * 1.75, 5.55, 12.9) * CFrame.Angles(0, 0, s * 0.82), dark)
+			gear(V(0.22, 2.6, 0.22), C(s * 2.2, 1.9, 0.6) * CFrame.Angles(0, 0, s * 0.45), dark)
+			gear(V(0.4, 1.2, 1.2), C(s * 2.75, 0.6, 0.6), dark, TUBE)
+		end
+		gear(V(0.2, 2, 0.2), C(0, 1.4, -6.5), dark)
+		gear(V(0.35, 1, 1), C(0, 0.5, -6.5), dark, TUBE)
+		prop(V(0.5, 0.7, 0.7), C(0, 3.3, 5.6) * ACROSS, dark, TUBE)
+		for i = 0, 2 do
+			prop(V(0.34, 2.5, 0.1), C(0, 3.3, 5.6) * CFrame.Angles(0, 0, i * math.pi * 2 / 3) * C(0, 1.4, 0) * CFrame.Angles(0, 0.4, 0), dark)
+		end
+	end)
+end
+
 -- The groups in a model that belong to a mount, and the attachments that say where it turns.
 local GROUPS = {
 	Turret = { Yaw = "Turret", Pitch = "Barrel", Ring = "TurretRing", Pivot = "BarrelPivot", Muzzle = "Muzzle" },
@@ -204,7 +239,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local vehicles = assets and assets:FindFirstChild("Vehicles")
 	local source = vehicles and vehicles:FindFirstChild(kind .. "_" .. side.Gear)
-	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) elseif kind == "Nest" then plainNest(side.Cloth) elseif kind == "Flak" then plainFlak(side.Cloth) else plainTank(side.Cloth)
+	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) elseif kind == "Nest" then plainNest(side.Cloth) elseif kind == "Flak" then plainFlak(side.Cloth) elseif kind == "Uav" then plainUav(side.Cloth) else plainTank(side.Cloth)
 	model.Name = kind
 	if source and t.Scale then
 		model:ScaleTo(model:GetScale() * t.Scale)

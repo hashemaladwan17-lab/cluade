@@ -325,6 +325,9 @@ local cloth = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTranspar
 local h1 = Ui.text(head, "", 24, { Position = UDim2.fromOffset(0, 4), TextXAlignment = X.Center, FontFace = Ui.Head, TextTransparency = 1, TextStrokeTransparency = 1 })
 local h2 = Ui.text(head, "", 14, { Position = UDim2.fromOffset(0, 34), TextXAlignment = X.Center, TextTransparency = 1, TextStrokeTransparency = 1 })
 local shown = 0
+function Squad.note(text: string)
+	Hud.note(text, C.Bad)
+end
 function Hud.headline(a: string, b: string, seconds: number, team: string?)
 	if not Gun.Alive then
 		Hud.note(a .. ".  " .. b)

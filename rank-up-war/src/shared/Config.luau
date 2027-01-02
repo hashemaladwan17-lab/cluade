@@ -71,7 +71,7 @@ Config.War = {
 	-- supplies: what sectors bring in, and what vehicles and artillery use up
 	Start = 180, Most = 400, Low = 40,
 	Reserve = 10, -- a minute, from home, whatever an army holds
-	Cost = { Tank = 60, Ifv = 45, Carrier = 35, Truck = 25, Lorry = 10, Heli = 40, Plane = 45, Fighter = 50, Artillery = 15 } :: { [string]: number },
+	Cost = { Tank = 60, Ifv = 45, Carrier = 35, Truck = 25, Lorry = 10, Heli = 40, Plane = 45, Fighter = 50, Artillery = 15, Strike = 30, Uav = 15, Drop = 12, Screen = 8 } :: { [string]: number },
 	DugIn = 180, -- seconds an army holds a sector before its defences stand
 	Switch = 600, -- seconds before you can change armies again
 	PayEvery = 300, Pay = 25, PaySector = 10, -- seconds; and pay for your service, more for every sector your army holds
@@ -109,15 +109,16 @@ Config.Stream = { { 0, 0 }, { -9, -34 }, { -21, -72 }, { -24, -96 }, { -42, -134
 -- One day in the valley: minutes of play from dawn to dusk, and through the night. A server starts at 8 in the morning.
 Config.Day = { Start = 8, Dawn = 5.5, Dusk = 18.5, Light = 40, Dark = 8, Night = 0.6 } :: { [string]: number } -- Night: how far bots see in the dark
 -- Cover and Thick: the clouds. Density and Haze: the air. Sun: how much of it gets through. Rain and Snow: 0 to 1. Wind: studs a
--- second. Sight: how far bots see, because you don't see further either. Next: what may follow.
+-- second. Sight: how far bots see, because you don't see further either. Grounded: headquarters sends nothing that flies.
+-- Next: what may follow.
 Config.Weather = {
 	Clear = { Cover = 0.5, Thick = 0.45, Density = 0.27, Haze = 1.1, Sun = 1, Rain = 0, Snow = 0, Wind = 7, Sight = 1, Next = { "Cloudy", "Cloudy", "Fog" } },
 	Cloudy = { Cover = 0.78, Thick = 0.75, Density = 0.31, Haze = 1.6, Sun = 0.62, Rain = 0, Snow = 0, Wind = 12, Sight = 0.95, Next = { "Clear", "Rain", "Rain", "Clear" } },
 	Rain = { Cover = 0.92, Thick = 0.95, Density = 0.38, Haze = 2.1, Sun = 0.38, Rain = 0.65, Snow = 0, Wind = 16, Sight = 0.75, Next = { "Cloudy", "Storm", "Clear" } },
-	Storm = { Cover = 1, Thick = 1, Density = 0.42, Haze = 2.5, Sun = 0.26, Rain = 1, Snow = 0, Wind = 26, Sight = 0.65, Next = { "Rain" } },
-	Fog = { Cover = 1, Thick = 0.6, Density = 0.86, Haze = 9, Sun = 0.55, Rain = 0, Snow = 0, Wind = 3, Sight = 0.45, Next = { "Clear", "Cloudy" } },
+	Storm = { Cover = 1, Thick = 1, Density = 0.42, Haze = 2.5, Sun = 0.26, Rain = 1, Snow = 0, Wind = 26, Sight = 0.65, Grounded = true, Next = { "Rain" } },
+	Fog = { Cover = 1, Thick = 0.6, Density = 0.86, Haze = 9, Sun = 0.55, Rain = 0, Snow = 0, Wind = 3, Sight = 0.45, Grounded = true, Next = { "Clear", "Cloudy" } },
 	Snow = { Cover = 0.95, Thick = 0.8, Density = 0.42, Haze = 3.2, Sun = 0.5, Rain = 0, Snow = 1, Wind = 8, Sight = 0.7, Next = { "Cloudy" } }, -- special operations only
-} :: { [string]: { Cover: number, Thick: number, Density: number, Haze: number, Sun: number, Rain: number, Snow: number, Wind: number, Sight: number, Next: { string } } }
+} :: { [string]: { Cover: number, Thick: number, Density: number, Haze: number, Sun: number, Rain: number, Snow: number, Wind: number, Sight: number, Grounded: boolean?, Next: { string } } }
 Config.WeatherLasts = { 4, 8 } -- minutes
 -- The light through the day; the hours between are mixed. Sun: Lighting.Brightness. Sky and Room: ambient light outdoors
 -- and in. Air and Far: the atmosphere. Roblox's sun is up from 6 to 18.
@@ -162,13 +163,42 @@ Config.Calls = {
 	Ammo = { Name = "I NEED AMMUNITION", Tag = "AMMO", Text = "I need ammunition", Needs = "Lmg", Lasts = 25 },
 	Repair = { Name = "I NEED REPAIRS", Tag = "REPAIR", Text = "I need an engineer", Needs = "Shotgun", Lasts = 25 },
 	Yes = { Name = "UNDERSTOOD", Tag = "", Text = "Understood", Lasts = 0 },
-} :: { [string]: { Name: string, Tag: string, Text: string, Order: boolean?, Aims: boolean?, Fire: number?, Needs: string?, Lasts: number, Sign: string? } } -- Sign: what his arm does, see Pose.Signs
+	-- what a leader gets from headquarters, see Config.Requests: the whole army hears these
+	Strike = { Name = "", Tag = "AIR STRIKE", Text = "Air strike on my mark. Stay clear", Aims = true, Army = true, Lasts = 20, Sign = "Point" },
+	Uav = { Name = "", Tag = "SURVEILLANCE", Text = "Surveillance aircraft over my mark", Aims = true, Army = true, Lasts = 14, Sign = "Point" },
+	Drop = { Name = "", Tag = "SUPPLY DROP", Text = "Supply drop at my mark", Aims = true, Army = true, Lasts = 40, Sign = "Point" },
+	Screen = { Name = "", Tag = "SMOKE", Text = "Smoke screen on my mark", Aims = true, Army = true, Lasts = 10, Sign = "Point" },
+} :: { [string]: { Name: string, Tag: string, Text: string, Order: boolean?, Aims: boolean?, Fire: number?, Needs: string?, Army: boolean?, Lasts: number, Sign: string? } } -- Sign: what his arm does, see Pose.Signs
 Config.CallOrder = { Leader = { "Go", "Go2", "Hold", "Ammo", "Repair", "Medic", "Follow", "Go1" }, Others = { "Go", "Enemy", "Hold", "Ammo", "Repair", "Medic", "Follow", "Yes" } } -- round the wheel, from the top
 Config.Help = { Near = 220, Hears = 200, Damaged = 80 } -- studs: how far a bot comes when asked, who in your army hears you, and how near a broken vehicle an engineer sees to it by himself
 Config.Objective = { Near = 250, Since = 20 } -- who gets paid for a squad's objective: those within so many studs, when it was set at least so many seconds before
 Config.Supply = { Time = 1.2, Reach = 11, Every = 25 }
 Config.Drone = { Speed = 62, Battery = 40, Range = 850, Radius = 24, Damage = 190, Heard = 130, BotHit = 0.07 }
 Config.Artillery = { Range = 1300, Near = 70, Delay = 5, Shells = 6, Scatter = 34, Radius = 34, Damage = 170, Every = 75 }
+-- What the leader of a squad can ask headquarters for (server Command): he looks at the place, or his drone does. War.Cost
+-- has the prices. Delay: seconds until it is there. Every: until the army can have the next one. Near: how close to
+-- himself he can have it, in studs. Plane: the aircraft that brings it; not in fog or a storm, and it can be shot down.
+Config.Requests = {
+	Strike = { Name = "AIR STRIKE", Text = "Four bombs across the line to your mark", Plane = "Fighter", Delay = 12, Every = 180, Near = 110, Coming = "An air strike is on its way. Bombs in %d s", Say = "Fighter inbound. Stay clear of the mark." },
+	Drop = { Name = "SUPPLY DROP", Text = "Ammunition, bandages and shells by parachute", Plane = "Plane", Delay = 14, Every = 120, Near = 0, Coming = "A supply drop is on its way. Over the mark in %d s", Say = "Supplies are on their way. Watch for the parachute." },
+	Uav = { Name = "SURVEILLANCE", Text = "An aircraft that marks enemies in the open", Plane = "Uav", Delay = 14, Every = 150, Near = 0, Coming = "A surveillance aircraft is on its way. Over the mark in %d s", Say = "Surveillance aircraft is on its way. Watch your maps." },
+	Screen = { Name = "SMOKE SCREEN", Text = "A wall of smoke across your view", Delay = 5, Every = 60, Near = 0, Coming = "The guns are laying smoke. First shell in %d s", Say = "Smoke is on its way." },
+} :: { [string]: { Name: string, Text: string, Plane: string?, Delay: number, Every: number, Near: number, Coming: string, Say: string } }
+Config.RequestOrder = { "Strike", "Drop", "Uav", "Screen" } -- round the wheel, from the top
+-- High: how far over the ground they fly. Out: this far past the place they are gone. Speed: on the run to it.
+Config.Sorties = { High = 260, Out = 1100, Speed = { Fighter = 235, Plane = 150, Uav = 95 } :: { [string]: number } }
+Config.Strike = { Bombs = 4, Apart = 28, Slant = 1.13, Spared = 80 } -- Slant: how far off its army's way it comes in, in radians. Spared: nothing falls this close to the tents where the other army deploys
+Config.Watch = { Radius = 150, Lasts = 75, Every = 2.5, Sees = 380, Spots = 4 } -- the circle it flies; seconds over it, and between two looks; how far it makes out a soldier; seconds he stays on the maps
+Config.Crate = { Sink = 26, Uses = 16, Lasts = 240, Heal = 60, Near = 32 } -- Uses: how many soldiers it fills up. Near: vehicles this close to it get shells and smoke
+Config.Wall = { Shells = 5, Apart = 27, Radius = 18, Lasts = 35 } -- the smoke screen
+-- Each army's radar stands behind its headquarters. While it works the army's maps show every aircraft of the enemy's
+-- higher than High studs, and his vehicles that move within Ground studs of it; the flak guns shoot as far as they reach in
+-- any weather. Without it they only see Blind of that. Hurt: what takes how much of its Health.
+Config.Radar = { Every = 1.5, High = 45, Ground = 620, Moves = 4, Blind = 0.65, Health = 300, Blow = 5, Fuse = 6, Repair = 8, Mend = 300, Warn = 45, Reach = 15,
+	Hurt = { Bomb = 300, Shell = 170, Charge = 300, Drone = 150, Rocket = 130, HE = 150, AP = 100, Frag = 30 } :: { [string]: number } }
+-- Headquarters without a player who leads a squad decides for itself: Think, seconds between two looks; Gap, between two
+-- requests; Keeps, the supplies it leaves for vehicles; Crowd, so many enemies in sight within Within studs are worth a strike.
+Config.Staff = { Think = 9, Gap = 75, Keeps = 90, Crowd = 3, Within = 40 }
 -- The places in a vehicle. A bot takes any that no player is in, but for the passengers' (Rider1, Rider2...).
 Config.Crew = {
 	Driver = { Name = "Driver", Verb = "Drive" },
@@ -210,6 +240,8 @@ export type Vehicle = {
 	Mounts: { [string]: Mount },
 	Tracks: boolean, -- turns on the spot; wheels have to roll
 	Fixed: boolean?, -- a gun on its tripod: it stays where it is
+	Called: boolean?, -- comes when headquarters sends it, nobody gets into it
+	Quiet: number?, -- seconds until the bots at the guns notice it
 	Open: boolean, -- everybody in it can be seen and shot
 	Slit: Vector3?, -- the driver's glass, from the middle of the body
 	-- Room for the passengers: two benches along the sides of a space this big, its floor in the middle at At, as seen from
@@ -339,6 +371,17 @@ Config.Fighter = {
 	Hurt = { Mine = 480, Rocket = 480, AP = 480, HE = 480, Drone = 480, Shell = 480, Bomb = 480, Frag = 130, Auto = 75, Flak = 55, Heavy = 17, Coax = 9, Cannon = 50 },
 	Parts = { Engine = 200 }, Shells = { Bomb = 2 }, Reload = 0.4, Smoke = 0,
 } :: Vehicle
+-- Nobody sits in it. It circles over the fighting and shows its army who stands in the open; see Config.Requests.
+Config.Uav = {
+	Name = "Surveillance aircraft", Tracks = false, Open = true, Called = true, Quiet = 45, Sound = "Uav", Mounts = {}, Crew = {}, Views = {},
+	Air = { Climb = 0, Sink = 0, Lift = 0, Ceiling = 900, Spin = 0 },
+	Wing = { Stall = 50, Steep = 0.4, Lean = 0.55, Roll = 1, Brake = 20 },
+	Health = 220, Speed = 95, Accel = 14, Turn = 0.95,
+	Ride = 3, Body = Vector3.new(4, 3, 20), Bullet = 0.5,
+	First = 0, Respawn = 0, BotAfter = math.huge, BotStop = 0, BotSight = 0,
+	Hurt = { Mine = 220, Rocket = 220, AP = 220, HE = 220, Drone = 220, Shell = 220, Bomb = 220, Frag = 120, Auto = 90, Flak = 40, Heavy = 30, Coax = 14, Cannon = 60 },
+	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
+} :: Vehicle
 -- Two barrels against what flies. Its bot shoots at nothing else, and nobody gets it down to where men are.
 Config.Flak = {
 	Name = "Flak gun", Crew = { "Gunner" }, Tracks = false, Open = true, Fixed = true,
@@ -361,7 +404,7 @@ Config.Nest = {
 	Hurt = { Rocket = 150, AP = 150, HE = 150, Drone = 150, Shell = 150, Frag = 110, Auto = 50, Heavy = 12, Bomb = 150, Cannon = 24 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
-Config.Vehicles = { Plane = Config.Plane, Fighter = Config.Fighter, Flak = Config.Flak, Nest = Config.Nest, Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
+Config.Vehicles = { Uav = Config.Uav, Plane = Config.Plane, Fighter = Config.Fighter, Flak = Config.Flak, Nest = Config.Nest, Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
 Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engine", Turret = "Turret drive", Gun = "Main gun", Tail = "Tail rotor" } :: { [string]: string }
 -- Inside: seconds for the crew to get a part going again, to that much of its strength, standing still.
 -- Outside: seconds for a soldier beside it, and how much of its health that brings back.
@@ -603,8 +646,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Plane = 90, Fighter = 100, Flak = 30, Nest = 20, Post = 40, Repair = 10, Supply = 8, Objective = 60, Win = 250, Loss = 100 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Plane = 300, Fighter = 300, Flak = 80, Nest = 60, Post = 150, Repair = 60, Supply = 40, Objective = 200, Service = 100, Win = 750, Loss = 300 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Plane = 90, Fighter = 100, Uav = 40, Flak = 30, Nest = 20, Post = 40, Repair = 10, Supply = 8, Objective = 60, Win = 250, Loss = 100 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Plane = 300, Fighter = 300, Uav = 120, Flak = 80, Nest = 60, Post = 150, Repair = 60, Supply = 40, Objective = 200, Service = 100, Win = 750, Loss = 300 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {
@@ -707,13 +750,13 @@ Config.Events = {
 		Hour = 22, Task = { Stat = "Kills", Text = "Eliminate %d enemies at night", Goal = 30 } },
 	{ Id = "Winter", Name = "WINTER FRONT", Text = "Snow lies in the valley and more is falling. The front has to move all the same.",
 		Snow = true, Weather = { "Snow", "Cloudy", "Snow", "Fog" }, Task = { Stat = "Captures", Text = "Secure %d sectors in the snow", Goal = 5 } },
-	{ Id = "Air", Name = "AIR BRIDGE", Text = "Helicopters and planes cost half the supplies and come back twice as fast. Man the flak guns.",
-		Cost = { Heli = 0.5, Plane = 0.5, Fighter = 0.5 }, Back = { Heli = 0.5, Plane = 0.5, Fighter = 0.5 },
+	{ Id = "Air", Name = "AIR BRIDGE", Text = "Everything that flies costs half the supplies and is ready again twice as fast, and so is what headquarters sends by air. Man the flak guns.",
+		Cost = { Heli = 0.5, Plane = 0.5, Fighter = 0.5, Strike = 0.5, Uav = 0.5, Drop = 0.5 }, Back = { Heli = 0.5, Plane = 0.5, Fighter = 0.5, Strike = 0.5, Uav = 0.5, Drop = 0.5 },
 		Task = { Stat = "Objectives", Text = "Complete %d objectives with your squad", Goal = 4 } },
 	{ Id = "Storm", Name = "STORM FRONT", Text = "Rain and thunder for three days. Little is heard and less is seen: get close.",
 		Weather = { "Rain", "Storm", "Rain" }, Task = { Stat = "Kills", Text = "Eliminate %d enemies in the storm", Goal = 30 } },
-	{ Id = "Guns", Name = "ARTILLERY DUEL", Text = "Artillery costs a third of the supplies and is ready again in half the time. Dig in, or keep moving.",
-		Cost = { Artillery = 0.34 }, Back = { Artillery = 0.5 }, Task = { Stat = "Posts", Text = "Blow up or repair %d command posts", Goal = 3 } },
+	{ Id = "Guns", Name = "ARTILLERY DUEL", Text = "Artillery and smoke screens cost a third of the supplies and are ready again in half the time. Dig in, or keep moving.",
+		Cost = { Artillery = 0.34, Screen = 0.34 }, Back = { Artillery = 0.5, Screen = 0.5 }, Task = { Stat = "Posts", Text = "Blow up or repair %d command posts", Goal = 3 } },
 } :: { Event }
 Config.EventXp = 1.25 -- experience while one runs
 for _, e in Config.Events do
@@ -796,6 +839,7 @@ Config.Sounds = {
 	TankEngine = { Id = id(101816818437264), Volume = 0.7 },
 	Rotor = { Id = id(9113417561), Volume = 0.9, Near = 60, Far = 1100, Part = NumberRange.new(4.5, 13.5) },
 	Propeller = { Id = id(9113536629), Volume = 0.9, Near = 70, Far = 1300, Part = NumberRange.new(67, 79) },
+	Uav = { Id = id(9113536629), Volume = 0.35, Near = 50, Far = 520, Part = NumberRange.new(67, 79) },
 	Jet = { Id = id(9119413602), Volume = 1, Near = 80, Far = 2000 },
 	Cannon = { Id = id(70858440279746), Volume = 1.4 },
 	Rocket = { Id = id(153230666), Volume = 1 },

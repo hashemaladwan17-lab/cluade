@@ -1,6 +1,7 @@
 --!strict
 -- What this machine draws of headquarters: the arm of the gate, the map on the board in the command tent, the card that
--- shows where your shots went on the firing range. Which prompts there are yours to use is decided here too.
+-- shows where your shots went on the firing range, the turning antenna of the radar. Which prompts there are yours to use
+-- is decided here too.
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +15,7 @@ local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
+local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
 local C, V2 = Ui.C, Vector2.new
 local Base = {}
 
@@ -61,6 +63,41 @@ local function swing(model: Model, g: Gate, dt: number)
 			local at = g.Parts[p] or hinge.CFrame:ToObjectSpace(p.CFrame) -- new here: as the server has it, closed
 			g.Parts[p] = at
 			p.CFrame = hinge.CFrame * turn * at
+		end
+	end
+end
+
+-- The antenna of a radar that works: round once in five seconds. Its station comes and goes with the distance.
+type Radar = { Turn: number, Parts: { [BasePart]: CFrame } } -- Parts: where each sits from the hub
+local radars: { [Model]: Radar } = {}
+local function sweep(model: Model, r: Radar, dt: number)
+	local hub = model.PrimaryPart
+	local antenna = model:FindFirstChild("Antenna")
+	if not (hub and antenna) or (hub.Position - World.eye()).Magnitude > 600 or battle:GetAttribute("Radar" .. (if hub.Position.X < 0 then "Red" else "Blue")) ~= true then
+		return
+	end
+	r.Turn = (r.Turn + dt * math.pi * 2 / 5) % (math.pi * 2)
+	local at = hub.CFrame * CFrame.Angles(0, -r.Turn, 0)
+	local parts, goals = {}, {}
+	for _, p in antenna:GetChildren() do
+		if p:IsA("BasePart") then
+			local from = r.Parts[p] or hub.CFrame:ToObjectSpace(p.CFrame) -- new here: as the server has it
+			r.Parts[p] = from
+			table.insert(parts, p)
+			table.insert(goals, at * from)
+		end
+	end
+	workspace:BulkMoveTo(parts, goals, Enum.BulkMoveMode.FireCFrameChanged)
+end
+-- Blow up theirs, repair your own.
+local function offers()
+	for model in radars do
+		local panel = model:FindFirstChild("Panel") :: BasePart?
+		for _, p in if panel then panel:GetChildren() else {} do
+			if panel and p:IsA("ProximityPrompt") then
+				local own = ours(panel.Position)
+				p.Enabled = (p.Name == "Repair") == own and (battle:GetAttribute("Radar" .. (if panel.Position.X < 0 then "Red" else "Blue")) == true) ~= own
+			end
 		end
 	end
 end
@@ -129,11 +166,13 @@ task.spawn(function()
 			gates[m] = { Up = 0, Next = 0, At = CFrame.identity, Parts = {} }
 		elseif m:IsA("Model") and m.Name == "Command" then
 			boards[m] = true
+		elseif m:IsA("Model") and m.Name == "Radar" then
+			radars[m] = { Turn = 0, Parts = {} }
 		end
 	end
 	field.ChildAdded:Connect(see)
 	field.ChildRemoved:Connect(function(m)
-		(gates :: any)[m], (boards :: any)[m] = nil, nil
+		(gates :: any)[m], (boards :: any)[m], (radars :: any)[m] = nil, nil, nil
 	end)
 	for _, m in field:GetChildren() do
 		see(m)
@@ -144,11 +183,15 @@ RunService.Heartbeat:Connect(function(dt)
 	for model, g in gates do
 		swing(model, g, dt)
 	end
+	for model, r in radars do
+		sweep(model, r, dt)
+	end
 end)
 
 task.spawn(function()
 	while true do
 		task.wait(0.5)
+		offers()
 		local board: BasePart? = nil
 		for m in boards do
 			local b = m:FindFirstChild("Board") :: BasePart?

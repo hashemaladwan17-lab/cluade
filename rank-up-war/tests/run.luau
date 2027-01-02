@@ -239,7 +239,7 @@ ok(rocket * 2 < full and rocket * 3 >= full, "a tank takes three rockets from th
 ok(rocket * 1.25 * 2 >= full and rocket * 1.5 < full, "and two from the side or from behind, never one")
 ok(rocket >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 3 >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 2 < Config.Tank.Parts.TrackL, "a rocket or three grenades take a track off")
 for kind, spec in Config.Vehicles do
-	ok(Config.Coins[kind] and Config.Xp[kind] and (spec.Fixed or Config.War.Cost[kind] and (Config.Base.Depot[kind] or spec.Wing and Config.Field.Spots[kind])), kind .. " has a price, a reward and a place to stand")
+	ok(Config.Coins[kind] and Config.Xp[kind] and (spec.Fixed or Config.War.Cost[kind] and (spec.Called or Config.Base.Depot[kind] or spec.Wing and Config.Field.Spots[kind])), kind .. " has a price, a reward and a place to stand")
 	for _, role in spec.Crew do
 		ok(Config.Crew[role] and #(if Config.Crew[role].Rides then spec.Views.Rider else spec.Views[role]) > 0, `{kind}: {role} is a place with a view`)
 	end
@@ -301,13 +301,23 @@ for name, call in Config.Calls do
 	ok(#call.Name <= 20 and #call.Text > 0, name .. " fits on the wheel")
 end
 for who, list in Config.CallOrder do
-	eq(#list, 8, who .. ": eight on the wheel")
+	eq(#list, 8, who .. ": eight on the wheel, and a leader's headquarters")
 	local once = {}
 	for _, name in list do
 		ok(Config.Calls[name] and not once[name], `{who}: {name} is a call, once`)
 		once[name] = true
 	end
 end
+-- what headquarters sends
+for _, kind in Config.RequestOrder do
+	local q, call = Config.Requests[kind], Config.Calls[kind]
+	ok(Config.War.Cost[kind] and call and call.Army and call.Aims and q.Every > q.Delay, kind .. " has a price, a mark and a wait")
+	ok(#q.Coming:format(q.Delay) > 9 and #q.Text <= 46, kind .. " in words")
+	ok(not q.Plane or Config.Vehicles[q.Plane] and Config.Sorties.Speed[q.Plane] <= Config.Vehicles[q.Plane].Speed, kind .. " comes by something that flies that fast")
+end
+eq(Rules.crowd({}, 40, 3), nil, "nobody")
+eq(Rules.crowd({ v3(0, 0, 0), v3(30, 9, 0), v3(100, 0, 0) }, 40, 3), nil, "two are no crowd")
+eq(Rules.crowd({ v3(300, 0, 0), v3(0, 0, 0), v3(30, 50, 0), v3(60, 0, 0) }, 40, 3), v3(30, 50, 0), "the one in the middle")
 eq(Rules.squadFor({ 0, 0, 0 }, 4), 1, "the first one in")
 eq(Rules.squadFor({ 1, 3, 2 }, 4), 2, "where most are")
 eq(Rules.squadFor({ 4, 3, 2 }, 4), 2, "and there is room")
@@ -528,7 +538,7 @@ for _, q in map:GetDescendants() do
 		end
 	end
 end
-ok(parts > 5000 and parts < 28000, "part budget: " .. parts)
+ok(parts > 5000 and parts < 28500, "part budget: " .. parts)
 for x = -600, 600, 60 do
 	for z = -400, 400, 60 do
 		ok(math.abs(World.height(x, z) - World.height(-x, -z)) < 3, `ground differs between sides at {x},{z}`)
@@ -602,7 +612,7 @@ do
 		if g.Name == "Gate" then half[if g.CFrame.Position.X < 0 then 1 else 2] += 1 end
 	end
 	eq(half[1] .. " " .. half[2], "1 1", "gates that guards keep")
-	for name, count in { Armoury = 2, Armourer = 2, Operator = 1, Command = 1, Bay = 1, Mechanic = 2, Load = 1, Range = 1, Guard = 2, Rest = 2, Paper = #Config.Papers + 1 } do -- the armoury of the airfield has its book too
+	for name, count in { Armoury = 2, Armourer = 2, Operator = 1, Command = 1, Bay = 1, Mechanic = 2, Load = 1, Range = 1, Guard = 3, Rest = 2, Paper = #Config.Papers + 1 } do -- the armoury of the airfield has its book too
 		eq(#marks[name][1] .. " " .. #marks[name][2], count .. " " .. count, name .. " marks in each half")
 	end
 	local function inside(at, room): any
@@ -643,6 +653,34 @@ do
 			ok(wall == nil, `the paper {s:GetAttribute("Id")} lies in {wall and wall:GetFullName()}`)
 		end
 		for _, p in Config.Papers do ok(seen[p.Id], `{p.Id} is nowhere in half {side}`) end
+	end
+	-- the radar: one each, level ground under it, its panel where a soldier gets to, its antenna clear of everything
+	local radars = {}
+	for _, m in map:GetChildren() do
+		if m.Name == "Radar" then radars[if m.PrimaryPart.CFrame.Position.X < 0 then 1 else 2] = m end
+	end
+	for side = 1, 2 do
+		local m = radars[side]
+		local hub, panel = m.PrimaryPart.CFrame.Position, m:FindFirstChild("Panel").CFrame
+		local floor = World.height(hub.X, hub.Z)
+		for a = 0, 6, 0.5 do
+			ok(math.abs(World.height(hub.X + 11 * math.cos(a), hub.Z + 11 * math.sin(a)) - floor) < 0.6, "the ground under the radar is not level")
+		end
+		local stand = (panel * rbx.CFrame.new(0, 0, 4)).Position
+		ok(inside(v3(stand.X, floor + 3.5, stand.Z), 0.6) == nil and panel.Position.Y - floor < 6.5, "nobody gets to the panel of the radar")
+		local wide, low = 0, math.huge
+		for _, p in m:FindFirstChild("Antenna"):GetChildren() do
+			for x = -1, 1, 2 do for y = -1, 1, 2 do for z = -1, 1, 2 do
+				local c = (p.CFrame * rbx.CFrame.new(p.Size.X / 2 * x, p.Size.Y / 2 * y, p.Size.Z / 2 * z)).Position
+				wide, low = math.max(wide, ((c - hub) * v3(1, 0, 1)).Magnitude), math.min(low, c.Y)
+			end end end
+		end
+		for _, w in walls do
+			local half = w.Part.Size.Magnitude / 2
+			if not w.Part:IsDescendantOf(m) and ((w.At - hub) * v3(1, 0, 1)).Magnitude < wide + half then
+				ok(w.At.Y + w.Part.Size.Y / 2 < low or ((w.At - hub) * v3(1, 0, 1)).Magnitude > wide + half, `the antenna of the radar hits {w.Part:GetFullName()}`)
+			end
+		end
 	end
 	for _, p in Config.Papers do ok(#p.Text < 290 and not p.Text:find("\u{2014}"), p.Id .. " does not fit its sheet") end
 end

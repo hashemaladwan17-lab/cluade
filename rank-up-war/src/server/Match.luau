@@ -11,6 +11,7 @@ local Bots = require(script.Parent.Bots)
 local Calendar = require(script.Parent.Calendar)
 local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
+local Command = require(script.Parent.Command)
 local Net = require(script.Parent.Net)
 local Posts = require(script.Parent.Posts)
 local Profile = require(script.Parent.Profile)
@@ -529,6 +530,7 @@ local function war()
 	battle:SetAttribute("Phase", "Live")
 	task.spawn(Tanks.run)
 	task.spawn(Base.run)
+	task.spawn(Command.run)
 	local opens, second = os.clock() + w.Regroup, 0
 	while true do
 		local dt = task.wait(0.25)
@@ -616,6 +618,8 @@ Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: 
 		choose(player, where)
 	elseif name == "Call" and unit and unit.Alive and Combat.Live then
 		Squads.call(player, unit, where, dir)
+	elseif name == "Request" and unit and unit.Alive and Combat.Live then
+		Command.request(player, unit, where, dir)
 	end
 	if name == "Deploy" then
 		deploy(player, where)
@@ -670,6 +674,7 @@ function Match.run()
 	Calendar.run() -- before anybody takes a picture of the ground
 	Posts.start(workspace:WaitForChild("Map"))
 	Base.start(workspace:WaitForChild("Map"))
+	Command.start(workspace:WaitForChild("Map"))
 	task.spawn(Sky.run)
 	for i = 1, COUNT do
 		battle:SetAttribute("Y" .. i, sectorPos(i).Y)

@@ -17,7 +17,7 @@ local C, V2 = Ui.C, Vector2.new
 local HX, HZ = Config.World.HalfX, Config.World.HalfZ
 
 local Chart = {}
-export type Map = { Frame: Frame, Sheet: ImageLabel, Scale: number, Small: boolean, Signs: { { Sign: Ui.Sign, Note: TextLabel, Post: TextLabel, Land: Frame, Edge: Frame } }, Vehicles: { Frame }, Dots: { Frame }, Me: Frame, Mark: Frame }
+export type Map = { Frame: Frame, Sheet: ImageLabel, Scale: number, Small: boolean, Signs: { { Sign: Ui.Sign, Note: TextLabel, Post: TextLabel, Land: Frame, Edge: Frame } }, Radars: { [string]: TextLabel }, Vehicles: { Frame }, Dots: { Frame }, Me: Frame, Mark: Frame }
 
 local photo: Content? = nil
 local sheets: { ImageLabel } = {}
@@ -67,11 +67,14 @@ function Chart.new(parent: Instance, size: Vector2, scale: number, small: boolea
 		sheet.ImageContent = photo
 	end
 	table.insert(sheets, sheet)
-	local map: Map = { Frame = frame, Sheet = sheet, Scale = scale, Small = small, Signs = {}, Vehicles = {}, Dots = {}, Me = nil :: any, Mark = nil :: any }
+	local map: Map = { Frame = frame, Sheet = sheet, Scale = scale, Small = small, Signs = {}, Radars = {}, Vehicles = {}, Dots = {}, Me = nil :: any, Mark = nil :: any }
 	map.Mark = Ui.new("Frame", { Size = UDim2.fromOffset(12, 12), AnchorPoint = V2(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 5, Parent = frame }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Good, 2) })
 	for _, side in { -1, 1 } do -- headquarters
 		local hq = Ui.text(sheet, "HQ", if small then 11 else 14, { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(if small then 18 else 24, if small then 13 else 16), Position = UDim2.fromOffset((-side * Config.Base.X + HX) * scale, (-side * Config.Base.Z + HZ) * scale), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head, BackgroundTransparency = 0.15, BackgroundColor3 = C.Ink, ZIndex = 3 })
 		Ui.stroke(Ui.team(if side == -1 then "Red" else "Blue")).Parent = hq
+		local radar = Ui.text(sheet, "", if small then 10 else 12, { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(if small then 10 else 13, if small then 10 else 13), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Ui.Head, BackgroundTransparency = 0, Visible = false, ZIndex = 2 })
+		Ui.stroke(C.Ink, 1).Parent = radar
+		map.Radars[if side == -1 then "Red" else "Blue"] = radar
 	end
 	for i, s in Config.Sectors do
 		-- the land that goes with it, up to halfway to the next, and the edge of it where the front runs
@@ -136,6 +139,16 @@ function Chart.update(map: Map)
 			mark.Note.Text = if edge ~= p then math.floor(V2(s.X - at.X, s.Z - at.Z).Magnitude * 0.28) .. " M" else ""
 		else
 			mark.Note.Text = s.Name .. (if up then "" else ", POST DOWN")
+		end
+	end
+	for team, radar in map.Radars do
+		local stands, up = battle:GetAttribute("RadarAt" .. team) :: Vector3?, battle:GetAttribute("Radar" .. team) == true
+		radar.Visible = stands ~= nil
+		if stands then
+			radar.Position = UDim2.fromOffset((stands.X + HX) * scale, (stands.Z + HZ) * scale)
+			radar.Text = if up then "R" else "X"
+			radar.TextColor3 = if up then C.Text else C.Bad
+			radar.BackgroundColor3 = if up then Ui.team(team):Lerp(C.Ink, 0.35) else C.Ink
 		end
 	end
 	local n = 0

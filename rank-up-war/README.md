@@ -6,8 +6,11 @@ a new server takes it up where the last save left it. Every sector has a command
 deploy there and gets supplies, and the enemy can blow it up, also far behind the front. Supplies pay for tanks, trucks
 and artillery. An army that has all five wins the operation, and the war goes on. With revives, supply crates, FPV
 drones, artillery, tanks, gun trucks, helicopters, planes, seven classes and three squads a side. The player longest in a
-squad leads it: its bots do what he orders, in two fireteams, and he sets its objective. Bots fill empty places and are
-labelled `[BOT]`.
+squad leads it: its bots do what he orders, in two fireteams, and he sets its objective. He can also ask headquarters for an
+air strike, a supply drop, a surveillance aircraft or a smoke screen; each costs supplies, takes time to arrive and to be
+ready again, and what flies can be shot down and stays away in fog and storms. Each army has a radar station that puts
+enemy aircraft and moving vehicles on its maps and guides its flak guns, until somebody destroys it. Bots fill empty places
+and are labelled `[BOT]`.
 
 Between fights there is a headquarters: an armoury to change guns and equipment at, a command tent with reports and a map
 board, guards who check whoever comes through the gate, an inspection bay (an inspected vehicle takes less damage for a
@@ -38,7 +41,8 @@ Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` fol
   LeftMuzzle`, the same with `Right`; attachment `DriverSeat`. The gunners go round with their guns; where they sit is in `Config.Heli.Mounts`.
   `Plane`: `Hull`, `Prop1` to `Prop4` with attachments `Prop1Hub` and so on, `DriverSeat`, and `Gear` (wheels and legs, hidden
   in flight). `Fighter`: `Hull`, `Gear`, `DriverSeat` and `NoseMuzzle`, where its gun fires from. Both stand on the airfields
-  behind the hills. The flak guns (`Flak`) and machine guns (`Nest`) are built from parts.
+  behind the hills. The flak guns (`Flak`) and machine guns (`Nest`) are built from parts, and so is the surveillance aircraft
+  while there is no `Uav_A` and `Uav_B` (only `Hull`, and `Prop1` with its hub). Without a `Fighter` model there is no air strike, without a `Plane` no supply drop.
 
 The maps use `EditableImage`, the country around the valley `EditableMesh`: before publishing, switch on Experience Settings > Security > Allow Mesh / Image APIs,
 or both stay plain green.
@@ -52,7 +56,7 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 - `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Land.luau` the shape of the land; `Drive`, `Fly` and `Wing` how vehicles, helicopters and planes move; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
 - `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery, rockets and smoke, `Tools` mines and ammunition boxes, `Squads` leaders, fireteams, orders, calls and objectives, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
-  `Progress` pay, ranks, orders, medals, papers, Robux, `Calendar` seasons and events, `Profile` saves, `Base` everything that can be done at a headquarters
+  `Progress` pay, ranks, orders, medals, papers, Robux, `Calendar` seasons and events, `Profile` saves, `Base` everything that can be done at a headquarters, `Command` what headquarters sends and the radar
 - `WorldBuilder` puts invisible marks in `Map.Spots` where something can be used or someone works; `Base` on the server and `People` on the client read them
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
 - `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Far` (the country around the valley, for those who fly), `Lasers`, `Hud`, `Squad` (its list, the wheel of calls and their marks), `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment), `Base` (barrier, map board, range card), `People` (who works at the headquarters; only on this screen, they can't be shot), `Papers`
@@ -60,7 +64,8 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
 R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, F use, K laser, L light, M map, Tab soldiers, N salute, O settings. V marks what you look at; hold it for the wheel of orders
-and calls and let go over one. The leader of a squad clicks a sector on the map (M) to set its objective.
+and calls and let go over one. The leader of a squad clicks a sector on the map (M) to set its objective, and holds J (or HEADQUARTERS on the
+wheel of orders) for air strikes, supplies, surveillance and smoke.
 T, by class: FPV drone, rocket launcher, smoke (G is the hand grenade), anti-tank mine, ammunition box, recon drone, artillery.
 In a vehicle: 1 to 3 change places, C other view (the commander opens his hatch), F climb out, R repair, G smoke, V mark
 (an order to the bots of the crew). Driver W A S D; gunner left button main gun, Space machine gun, right button zoom,
@@ -79,6 +84,7 @@ Gamepads (hold L1) and touch (button MORE) have a wheel for the rest: salute, le
 `lune run tests/sights <Assets.rbxmx>`: every part on every gun model builds and none blocks the sights
 `lune run tests/vehicles <Assets.rbxmx>`: every vehicle put together, its seats, guns and views; says which guns and models are missing  
 `lune run tests/wings`: planes take off, turn, stall and land  
+`lune run tests/command`: air strikes, surveillance, supply drops and smoke over the real ground, who may ask for them, and the radar  
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war  
 `lune run tests/career`: ranks, orders, medals, season, events and contest over many days  
 `lune run tests/screens/run <folder> && node tests/screens/shot.js <folder>`: draws every menu page and the field screen as pictures, without Studio (fonts and models differ from Roblox)

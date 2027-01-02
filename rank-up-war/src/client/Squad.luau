@@ -1,6 +1,7 @@
 --!strict
 -- Your squad: who is in it and how they are, what it is after, and what its soldiers call out. Tap the mark key for the
--- spot or the enemy you look at; hold it for everything you can say, and let go over what you mean.
+-- spot or the enemy you look at; hold it for everything you can say, and let go over what you mean. A squad's leader
+-- also gets a second wheel, J: what headquarters can send him, what it costs and when it is ready.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.War.Config)
+local Models = require(ReplicatedStorage.War.Models)
+local Rules = require(ReplicatedStorage.War.Rules)
 local Chart = require(script.Parent.Chart)
 local Gun = require(script.Parent.Gun)
 local Ui = require(script.Parent.Ui)
@@ -20,8 +23,10 @@ local combat = net:WaitForChild("Combat") :: RemoteEvent
 local field = workspace:WaitForChild("Soldiers")
 local C, V2, X = Ui.C, Vector2.new, Enum.TextXAlignment
 
-local Squad = {}
-local gui = Ui.new("ScreenGui", { Name = "WarSquad", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 3, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
+local Squad = {
+	note = (function() end) :: (string) -> (), -- a line of text on the screen, set by Hud
+}
+local gui = Ui.new("ScreenGui", { Name = "WarSquad", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 
 function Squad.mine(): number
 	return (me:GetAttribute("Squad") or 1) :: number
@@ -124,8 +129,9 @@ local postText = Ui.text(post.Frame, "", 12, { AnchorPoint = V2(0.5, 0), Size = 
 ----------------------------------------------------------------------------------------------------
 -- The wheel
 ----------------------------------------------------------------------------------------------------
--- It serves the calls, and on a gamepad or a touch screen also what those have no key for (see Gun.also).
-type Choice = { Name: string, Text: string, Do: () -> () }
+-- It serves the calls, what headquarters can send, and on a gamepad or a touch screen also what those have no key for
+-- (see Gun.also). Now: what stands under the name at the moment, and whether you can have it.
+type Choice = { Name: string, Text: string, Do: () -> (), Now: (() -> (string, boolean))? }
 local wheel = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, Modal = true, Visible = false, ZIndex = 5, Parent = gui }) -- Modal frees the mouse
 local round = Ui.cluster(wheel, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(560, 400))
 local middle = Ui.text(round, "", 14, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(150, 60), TextXAlignment = X.Center, TextWrapped = true, TextColor3 = C.Sub })
@@ -140,12 +146,11 @@ local function close(take: Choice?)
 		take.Do()
 	end
 end
-for i = 1, #Config.CallOrder.Leader do
-	local a = math.rad((i - 1) * 360 / #Config.CallOrder.Leader)
-	local b = Ui.button(round, "", UDim2.fromOffset(156, 36), false, function()
+for i = 1, #Config.CallOrder.Leader + 1 do
+	local b = Ui.button(round, "", UDim2.fromOffset(146, 36), false, function()
 		close(choices[i])
 	end)
-	b.AnchorPoint, b.Position, b.TextSize = V2(0.5, 0.5), UDim2.new(0.5, math.sin(a) * 200, 0.5, -math.cos(a) * 140), 14
+	b.AnchorPoint, b.TextSize = V2(0.5, 0.5), 14
 	options[i] = { Button = b, Edge = b:FindFirstChildOfClass("UIStroke") :: UIStroke }
 end
 wheel.Activated:Connect(function() -- beside them all: a finger's way out, and a click on what the mouse points to
@@ -154,7 +159,13 @@ end)
 local function open(what: { Choice }, text: string)
 	choices, hint = what, text
 	for i, o in options do
-		o.Button.Text = choices[i].Name
+		local a, c = math.rad((i - 1) * 360 / math.max(1, #what)), what[i]
+		o.Button.Visible = c ~= nil
+		if c then
+			o.Button.Text = c.Name
+			o.Button.Position = UDim2.new(0.5, math.sin(a) * 215, 0.5, -math.cos(a) * 156)
+			o.Button.Size = UDim2.fromOffset(146, if c.Now then 46 else 36)
+		end
 	end
 	picked, stick = nil, Vector2.zero
 	wheel.Visible, Gun.Choosing = true, true
@@ -170,12 +181,69 @@ local function call(say: string)
 		combat:FireServer("Call", say, cam.CFrame.LookVector.Unit)
 	end
 end
+-- What headquarters can send the leader of a squad; the server decides, this only shows how things stand.
+local function need(kind: string): (string, boolean)
+	local q, side = Config.Requests[kind], World.side()
+	local wait = ((battle:GetAttribute("Ready" .. kind .. side) or 0) :: number) - workspace:GetServerTimeNow()
+	local cost = Rules.cost(Config, battle:GetAttribute("Event"), kind)
+	local stock = (battle:GetAttribute("Stock" .. side) or 0) :: number
+	if wait > 0 then
+		return ("READY IN %d S"):format(math.ceil(wait)), false
+	elseif q.Plane and Config.Weather[(battle:GetAttribute("Weather") or "Clear") :: string].Grounded then
+		return "NOT IN THIS WEATHER", false
+	elseif stock < cost then
+		return ("%d SUPPLIES, YOU HAVE %d"):format(cost, stock), false
+	end
+	return ("%d SUPPLIES"):format(cost), true
+end
+local function requests()
+	local list: { Choice } = {}
+	for _, kind in Config.RequestOrder do
+		local q = Config.Requests[kind]
+		if not q.Plane or Models.hasVehicle(World.side(), q.Plane) then
+			table.insert(list, { Name = q.Name, Text = q.Text, Do = function()
+				local cam = workspace.CurrentCamera
+				if cam then
+					combat:FireServer("Request", kind, cam.CFrame.LookVector.Unit)
+				end
+			end, Now = function()
+				return need(kind)
+			end })
+		end
+	end
+	open(list, "From headquarters, to where you look")
+end
+function Squad.request(down: boolean)
+	if not (Gun.Alive and not Gun.Reading) then
+		return
+	elseif down and not Squad.leads() then
+		Squad.note("Headquarters only takes that from the leader of a squad")
+	elseif down and not wheel.Visible then
+		requests()
+	elseif not down and wheel.Visible then
+		close(picked)
+	end
+end
+UserInputService.InputBegan:Connect(function(input, taken) -- works on foot, in a vehicle and behind a drone alike
+	if input.KeyCode == Enum.KeyCode.J and not taken then
+		Squad.request(true)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.J then
+		Squad.request(false)
+	end
+end)
+
 local function calls()
 	local list: { Choice } = {}
 	for i, id in if Squad.leads() then Config.CallOrder.Leader else Config.CallOrder.Others do
 		list[i] = { Name = Config.Calls[id].Name, Text = Config.Calls[id].Text, Do = function()
 			call(id)
 		end }
+	end
+	if Squad.leads() then
+		table.insert(list, 7, { Name = "HEADQUARTERS", Text = "Ask for aircraft, supplies or smoke", Do = requests })
 	end
 	open(list, if Squad.leads() then "Your bots do what you order" else "Tell your squad")
 end
@@ -205,7 +273,7 @@ function Squad.key(down: boolean)
 end
 Gun.mark = Squad.key
 function Gun.more(down: boolean)
-	if down and Gun.Alive and not Gun.Reading then
+	if down and Gun.Alive and not Gun.Reading and not wheel.Visible then
 		open(also, "What else you can do")
 	elseif not down and wheel.Visible and UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
 		close(picked)
@@ -231,12 +299,18 @@ RunService.RenderStepped:Connect(function()
 		local to = if stick.Magnitude > 0.5 then stick * 200 elseif UserInputService.MouseEnabled then (UserInputService:GetMouseLocation() - centre) / scale else Vector2.zero
 		local best = nil
 		if to.Magnitude > 45 then
-			best = math.round(math.deg(math.atan2(to.X, -to.Y)) % 360 / (360 / #options)) % #options + 1
+			best = math.round(math.deg(math.atan2(to.X, -to.Y)) % 360 / (360 / #choices)) % #choices + 1
 		end
 		picked = if best then choices[best] else nil
 		for i, o in options do
+			local c, able = choices[i], true
+			if c and c.Now then
+				local now
+				now, able = c.Now()
+				o.Button.Text = c.Name .. "\n" .. now
+			end
 			o.Edge.Color = if i == best then C.Good else C.Line
-			o.Button.TextColor3 = if i == best then C.Good else C.Text
+			o.Button.TextColor3 = if not able then C.Sub elseif i == best then C.Good else C.Text
 		end
 		middle.Text = if picked then picked.Text else hint
 	end

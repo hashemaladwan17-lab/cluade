@@ -99,7 +99,7 @@ local function settle()
 			if was ~= is then
 				Net.Battle:SetAttribute(key, is)
 				if leader then
-					toast(leader, ("You lead %s. Its bots do what you order: hold V. Set the objective on the map: M"):format(name), true)
+					toast(leader, ("You lead %s. Its bots do what you order: hold V. Headquarters sends you aircraft, supplies and smoke: hold J. Set the objective on the map: M"):format(name), true)
 				end
 			end
 			for i, p in list do
@@ -181,19 +181,12 @@ end
 -- "Mark" is the short tap: the enemy he looks at, or else the place.
 local calledAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 function Squads.call(player: Player, unit: Unit, what: unknown, dir: unknown)
-	if type(what) ~= "string" or (what ~= "Mark" and not Config.Calls[what]) or os.clock() < (calledAt[player] or 0) then
+	if type(what) ~= "string" or (what ~= "Mark" and (not Config.Calls[what] or Config.Calls[what].Army)) or os.clock() < (calledAt[player] or 0) then
 		return
 	end
 	local kind, at, enemy = what, unit.Root.Position, false
 	if kind == "Mark" or Config.Calls[kind].Aims then
-		if not Rules.finite(dir) or math.abs((dir :: Vector3).Magnitude - 1) > 0.01 then
-			return
-		end
-		local params = RaycastParams.new()
-		local drone = Support.drone(unit)
-		params.FilterDescendantsInstances = { unit.Model :: Instance, unit.Riding or drone or unit.Model } -- no gaps: a list ends at the first nil
-		local from = if drone then drone:GetPivot().Position else unit.Head.Position + Vector3.new(0, if Soldiers.inside(unit) then 4 else 0, 0) -- through the sights on the roof
-		local hit = workspace:Raycast(from, (dir :: Vector3) * Config.Mark.Range, params)
+		local hit = Support.aimed(unit, dir, Config.Mark.Range)
 		if not hit then
 			return
 		end

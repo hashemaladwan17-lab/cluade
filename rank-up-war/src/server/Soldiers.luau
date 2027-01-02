@@ -497,7 +497,7 @@ function Soldiers.fall(unit: Unit, push: Vector3)
 end
 
 -- A parachute: twelve gores in two rings, and the lines to his shoulders.
-local function canopy(cloth: Color3): Model
+function Soldiers.canopy(cloth: Color3): Model
 	local model = Instance.new("Model")
 	model.Name = "Chute"
 	local knot = Instance.new("Part")
@@ -551,7 +551,7 @@ function Soldiers.down(unit: Unit, from: BasePart?)
 		rope.Attachment0, rope.Attachment1, rope.Width0, rope.Width1, rope.FaceCamera = top, low, 0.2, 0.2, true
 		rope.Color, rope.LightInfluence = ColorSequence.new(Color3.fromRGB(52, 48, 40)), 1
 	else
-		local chute = canopy(Config.Teams[unit.Team].Cloth)
+		local chute = Soldiers.canopy(Config.Teams[unit.Team].Cloth)
 		chute:PivotTo(root.CFrame)
 		for _, p in chute:GetChildren() do
 			if p:IsA("BasePart") then

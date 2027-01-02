@@ -285,12 +285,18 @@ local function updateMap()
 	end
 	local costs = {}
 	for kind, spec in Config.Vehicles do
-		if not spec.Fixed and Models.hasVehicle(side, kind) then
+		if not (spec.Fixed or spec.Called) and Models.hasVehicle(side, kind) then
 			table.insert(costs, ("%s %d"):format(string.lower(spec.Name), Rules.cost(Config, battle:GetAttribute("Event"), kind)))
 		end
 	end
 	table.sort(costs)
-	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "), Rules.cost(Config, battle:GetAttribute("Event"), "Artillery"))
+	for _, kind in { "Artillery", "Strike", "Drop", "Uav", "Screen" } do -- what somebody asks for
+		local q = Config.Requests[kind]
+		if not (q and q.Plane) or Models.hasVehicle(side, q.Plane) then
+			table.insert(costs, ("%s %d"):format(if q then string.lower(q.Name) else "artillery", Rules.cost(Config, battle:GetAttribute("Event"), kind)))
+		end
+	end
+	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "))
 	where.Text = if Down.Where == -3 then "THE AIRFIELD, WITH THE PLANES" elseif Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
@@ -450,7 +456,7 @@ function pages.DEPLOYMENT()
 		b.Position, b.TextSize = UDim2.fromOffset(({ 12, 78, 148 })[i], 180), 13
 	end
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark, hold: orders\nM  map    N  salute    O  settings\nK  laser    L  light    Tab  soldiers", 12, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark, hold: orders    J  support\nM  map    N  salute    O  settings\nK  laser    L  light    Tab  soldiers", 12, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	local change = Ui.button(kitCard, "CHANGE ARMY", UDim2.fromOffset(216, 26), false, function()
 		Menu.go("ENLIST")
