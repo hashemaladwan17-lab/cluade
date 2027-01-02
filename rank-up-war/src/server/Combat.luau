@@ -220,7 +220,7 @@ end
 
 -- Something thrown, of the size and weight of a grenade. After `fuse` seconds `done` hears where it lies.
 -- `side`: whose live grenade it is, so that the others see it coming; "" for what hurts nobody.
-local function throw(side: string, from: Vector3, velocity: Vector3, color: Color3, fuse: number, done: (Vector3) -> ())
+local function throw(side: string, from: Vector3, velocity: Vector3, color: Color3, fuse: number, done: (Vector3) -> ()): BasePart
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local source = assets and assets:FindFirstChild("Frag", true)
 	local body = Instance.new("Part")
@@ -282,15 +282,29 @@ local function throw(side: string, from: Vector3, velocity: Vector3, color: Colo
 		body:Destroy()
 		done(at)
 	end)
+	return body
 end
 
+local live: { [BasePart]: string } = {} -- grenades that have not gone off yet, and whose they are
 function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 	if unit.Frags > 0 then
 		unit.Frags -= 1
-		throw(unit.Team, from, velocity, Color3.fromRGB(58, 62, 44), Config.Frag.Fuse, function(at)
+		local body: BasePart
+		body = throw(unit.Team, from, velocity, Color3.fromRGB(58, 62, 44), Config.Frag.Fuse, function(at)
+			live[body] = nil
 			Combat.blast(at, Config.Frag.Radius, Config.Frag.Damage, unit, "Frag", 1)
 		end)
+		live[body] = unit.Team
 	end
+end
+-- An enemy's grenade near this soldier.
+function Combat.grenade(unit: Unit): Vector3?
+	for body, team in live do
+		if team ~= unit.Team and (body.Position - unit.Root.Position).Magnitude < Config.Frag.Radius then
+			return body.Position
+		end
+	end
+	return nil
 end
 function Combat.throwSmoke(from: Vector3, velocity: Vector3)
 	local s = Config.SmokeFrag

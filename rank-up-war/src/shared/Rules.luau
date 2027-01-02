@@ -370,6 +370,11 @@ end
 function Rules.rally(rally: number, held: number): number
 	return 1 + rally * math.max(0, 2 - held)
 end
+-- How long one soldier of an army needs for a sector. Less with their backs to the wall. More to drive an attack off than to
+-- take a sector: the attackers have the longer way, and would never get there in time.
+function Rules.captureTime(war: any, owner: { string }, sector: number, team: string): number
+	return war.CaptureTime * (if owner[sector] == team then war.Hold else 1) / Rules.rally(war.Rally, Rules.held(owner, team))
+end
 
 -- May one more player join this army? A few friends may always play together; with more players it has to be fair.
 function Rules.mayJoin(mine: number, theirs: number, size: number): boolean

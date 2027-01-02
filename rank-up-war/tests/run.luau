@@ -85,6 +85,12 @@ local p = 0
 for _ = 1, 4 * Config.War.CaptureTime + 1 do p = Rules.capture(p, 0, 1, 0.25, Config.War.CaptureTime) end
 eq(p, 1, "one soldier takes a neutral sector within CaptureTime")
 eq(Rules.capture(0.5, 3, 3, 1, 25), 0.5, "even numbers hold")
+do
+	local war, owner = { CaptureTime = 90, Hold = 2, Rally = 0.25 }, { "Red", "Red", "Blue", "Blue", "Blue" }
+	eq(Rules.captureTime(war, owner, 3, "Red"), 90, "an attack takes the usual time")
+	eq(Rules.captureTime(war, owner, 3, "Blue"), 180, "driving it off takes longer")
+	eq(Rules.captureTime(war, { "Red", "Blue", "Blue", "Blue", "Blue" }, 2, "Red"), 72, "an army with its back to the wall is faster")
+end
 eq(Rules.capture(0, 0, 12, 1, 25), Rules.capture(0, 0, 3, 1, 25), "crowds cap at three")
 eq((Rules.advance(3, "Red", 5)), 4, "Red pushes east")
 eq((Rules.advance(3, "Blue", 5)), 2, "Blue pushes west")

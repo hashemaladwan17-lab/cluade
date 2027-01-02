@@ -553,9 +553,8 @@ local function war()
 		end
 		local i = Campaign.Active
 		local red, blue, there = onSector(i)
-		local pace = Rules.rally(w.Rally, Rules.held(Campaign.Owner, if red > blue then "Red" else "Blue"))
 		local before = progress
-		progress = Rules.capture(before, red, blue, dt, w.CaptureTime / pace)
+		progress = Rules.capture(before, red, blue, dt, Rules.captureTime(w, Campaign.Owner, i, if red > blue then "Red" else "Blue"))
 		if progress ~= before then
 			battle:SetAttribute("Progress" .. i, progress)
 		end

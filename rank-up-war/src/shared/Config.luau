@@ -64,7 +64,8 @@ Config.Match = {
 -- where the last one left it.
 Config.War = {
 	CaptureTime = 90, -- for one soldier alone; more are faster, up to 3x
-	Regroup = 20, -- seconds after a sector falls before the next one can start to change hands
+	Hold = 3, -- so many times longer for those who drive an attack off
+	Regroup = 25, -- seconds after a sector falls before the next one can start to change hands
 	-- the further an army is from home, the slower it is: this keeps the front moving both ways
 	Stretch = 3, -- seconds longer to come back for every sector held beyond the middle
 	Rally = 0.25, -- faster capture for every sector short of two, with your back to the wall

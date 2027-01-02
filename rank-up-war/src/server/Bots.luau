@@ -88,14 +88,19 @@ function Bots.cover(spot: Vector3, enemy: Vector3, room: number?): string?
 	return if how and #workspace:GetPartBoundsInRadius(spot + Vector3.new(0, 3, 0), room or 1.1, bodies) == 0 then how else nil -- and there is room for him
 end
 
--- The nearest cover a few steps away with nothing in between.
-function Bots.shelter(from: Vector3, enemy: Vector3): (Vector3?, string?)
+-- The nearest cover a few steps away with nothing in between, where nobody else is.
+function Bots.shelter(from: Vector3, enemy: Vector3, unit: Unit?): (Vector3?, string?)
 	local turn = math.random() * math.pi * 2
 	for i = 1, 24 do
 		local a, r = turn + i * 2.4, 3 + i * 0.6
 		local hit = Combat.land(from + Vector3.new(math.cos(a) * r, 3, math.sin(a) * r), 12)
 		if hit and hit.Normal.Y > 0.7 and Combat.clear(from, hit.Position + Vector3.new(0, 2.6, 0)) then
 			local how = Bots.cover(hit.Position, enemy)
+			for _, u in if how then Soldiers.Units else {} do
+				if u ~= unit and u.Alive and (u.Root.Position - hit.Position).Magnitude < 5 then
+					how = nil
+				end
+			end
 			if how then
 				return hit.Position, how
 			end
@@ -242,6 +247,7 @@ function Bots.run(unit: Unit)
 	local last: Vector3?, lastAt, still = nil, -100, 0 -- where it last saw an enemy, when, and until when it shoots at that place
 	local watch = false -- its eyes are on such a place, not on its way
 	local hidden: any = nil -- the fallen soldier it has thrown smoke for
+	local scared = 0 -- when it runs from a grenade it has just seen
 
 	local function take(place: Hide?)
 		if mine and mine.By == unit then
@@ -278,6 +284,26 @@ function Bots.run(unit: Unit)
 	task.spawn(function()
 		while unit.Alive do
 			local pos = unit.Root.Position
+			local bang = Combat.grenade(unit)
+			scared = if not bang then 0 elseif scared == 0 then os.clock() + 0.3 + math.random() * 0.6 else scared
+			if bang and os.clock() > scared then -- everybody runs from it, and who can't throws himself down
+				local from = ((pos - bang) * Vector3.new(1, 0, 1)).Unit
+				local away: Vector3? = nil
+				for i = 0, if from == from then 6 else -1 do -- straight away from it, or as nearly as he can
+					local way = CFrame.Angles(0, math.ceil(i / 2) * (if i % 2 == 0 then 0.5 else -0.5), 0) * from
+					if Combat.clear(pos, pos + way * 14) then
+						away = way
+						break
+					end
+				end
+				Soldiers.pose(unit, if away then "Stand" else "Prone", 0)
+				unit.Humanoid.WalkSpeed = Config.Move.Run * 0.9
+				unit.Humanoid:Move(away or Vector3.zero)
+				goal, holdUntil, lean = nil, os.clock() + 0.5, 0
+				take(nil)
+				task.wait(0.12)
+				continue
+			end
 			local stand = unit.Post
 			if stand then -- a guard stays where he was put
 				local off = (stand.Position - pos) * Vector3.new(1, 0, 1)
@@ -330,13 +356,14 @@ function Bots.run(unit: Unit)
 					Combat.throwSmoke(eye + throw.Unit * 1.5, throw)
 				end
 			end
-			if target and how and not goal and os.clock() - since < 20 then -- nobody leaves good cover in the middle of a fight
+			if target and how and not goal and os.clock() - since < (if ducked then 8 else 20) then -- nobody leaves good cover in the middle of a fight
 				holdUntil = math.max(holdUntil, os.clock() + 1)
 			end
 			if (moved or not goal) and os.clock() > math.max(holdUntil, nextRoute) then
 				nextRoute, moved, ducked = os.clock() + 0.1, false, false
 				post, done = nil, 0
-				if not job and not Squads.order(unit) then
+				local told = Squads.order(unit)
+				if not (job or told) then
 					post, place = Posts.job(unit, Squads.post(unit))
 				end
 				local spot: Vector3?, hide: Hide? = nil, nil
@@ -350,6 +377,17 @@ function Bots.run(unit: Unit)
 					local ok = pcall(path.ComputeAsync, path, pos, spot)
 					if ok and path.Status == Enum.PathStatus.Success then
 						points, at, goal, lost = path:GetWaypoints(), 2, spot, false
+						-- with enemies about he goes from cover to cover, 20 to 40 studs at a run each time
+						for i = if os.clock() - lastAt < 12 and not (job or post or told and told.Who) then math.min(#points - 2, 5) else 0, 3, -1 do
+							local near, kind = Bots.shelter(points[i].Position + Vector3.new(0, 4, 0), enemy(), unit)
+							if near then
+								points = table.move(points, 1, i, 1, {})
+								points[i + 1] = PathWaypoint.new(near, Enum.PathWaypointAction.Walk)
+								goal, how, ducked, holdUntil, duckAt = near, kind, true, os.clock() + 5, os.clock() + 10
+								take(nil)
+								break
+							end
+						end
 					elseif not (lost or job or post) then
 						lost = true -- try another
 						if hide then
@@ -369,7 +407,7 @@ function Bots.run(unit: Unit)
 				local told = Squads.order(unit)
 				local near, kind = nil :: Vector3?, nil :: string?
 				if not (told and told.Who) then -- one he follows he stays with
-					near, kind = Bots.shelter(pos, enemy())
+					near, kind = Bots.shelter(pos, enemy(), unit)
 				end
 				if near then
 					points, at, goal, how, ducked = { PathWaypoint.new(near, Enum.PathWaypointAction.Walk) }, 1, near, kind, true

@@ -469,12 +469,15 @@ local function standing(at: Vector3): number?
 	end
 	return nil
 end
-function Hud.held(team: string): number -- sectors
-	local n = 0
+local function owners(): { string }
+	local list = {}
 	for i in Config.Sectors do
-		n += if battle:GetAttribute("Owner" .. i) == team then 1 else 0
+		list[i] = (battle:GetAttribute("Owner" .. i) or "") :: string
 	end
-	return n
+	return list
+end
+function Hud.held(team: string): number -- sectors
+	return Rules.held(owners(), team)
 end
 
 -- The five things you carry, the gun in your hands drawn large.
@@ -670,7 +673,9 @@ RunService.RenderStepped:Connect(function(dt)
 		elseif p >= 1 and push >= 0 then
 			zoneName.Text, zoneText.Text = "HOLDING " .. letter, "THE POINT IS YOURS"
 		elseif push > 0 then
-			zoneName.Text, zoneText.Text = "CAPTURING " .. letter, ("STAY IN THE ZONE  ~%d S"):format(math.ceil((1 - p) * Config.War.CaptureTime / Rules.rally(Config.War.Rally, Hud.held(side)) / push))
+			local owner = owners()
+			zoneName.Text = (if owner[i] == side then "DEFENDING " else "CAPTURING ") .. letter
+			zoneText.Text = ("STAY IN THE ZONE  ~%d S"):format(math.ceil((1 - p) * Rules.captureTime(Config.War, owner, i, side) / push))
 		elseif push < 0 then
 			zoneName.Text, zoneText.Text = "LOSING " .. letter, "MORE OF THEM THAN OF YOU"
 		else

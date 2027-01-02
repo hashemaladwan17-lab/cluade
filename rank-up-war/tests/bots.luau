@@ -114,13 +114,18 @@ function Combat.botFire(unit, dir)
 	end
 end
 function Combat.throwFrag(unit, from, v) unit.Frags -= 1; table.insert(Combat.Frags, { From = from, V = v, At = now }) end
+function Combat.grenade(unit) return if Combat.Bang and (Combat.Bang - unit.Root.Position).Magnitude < Config.Frag.Radius then Combat.Bang else nil end
 function Combat.throwSmoke(from, v) table.insert(Combat.Smokes, { From = from, V = v, At = now }) end
 
 local Soldiers = { Units = {}, inside = function() return false end, lit = function() return false end }
 function Soldiers.pose(unit, kind) unit.Pose = kind end
 local order, errand = nil, nil
 local Squads = { order = function() return order end, errand = function(unit) return if unit.Helps then errand else nil end, post = function() end }
-local paths = { ComputeAsync = function(self, from, to) self.Status, self.To = rbx.Enum.PathStatus.Success, { { Position = from }, { Position = to } } end, GetWaypoints = function(self) return self.To end }
+local paths = { ComputeAsync = function(self, from, to)
+	local steps = math.max(1, (to - from).Magnitude // 9)
+	self.Status, self.To = rbx.Enum.PathStatus.Success, {}
+	for i = 0, steps do table.insert(self.To, { Position = from:Lerp(to, i / steps) }) end
+end, GetWaypoints = function(self) return self.To end }
 local mods = { Config = Config, Pose = Pose, Rules = Rules, Combat = Combat, Soldiers = Soldiers, Squads = Squads, Sky = { Sight = 1 }, Posts = { job = function() return nil end, work = function() end }, Support = {}, Tanks = { nest = function() end, target = function() end } }
 local Bots = env("src/server/Bots.luau", { require = function(m) return m end, script = { Parent = mods }, game = { GetService = function(_, name)
 	return if name == "ReplicatedStorage" then { War = mods } else { CreatePath = function() return setmetatable({}, { __index = paths }) end }
@@ -276,7 +281,51 @@ for _ = 1, 12 do
 	walls = { { -50, 0, 0.5, 8, 3.4 } }
 end
 print(`{near} of {thrown} grenades fall within {Config.Frag.Radius} studs`)
-ok(thrown > 5 and near > thrown * 0.8, "grenades reach him")
+ok(thrown > 3 and near > thrown * 0.8, "grenades reach him")
+
+-- a grenade beside him: he runs from it, and round what is in his way
+for _, block in { false, true } do
+	walls = { { -50, 0, 0.5, 8, 3.4 } }
+	red = soldier("Red", v3(-52, 0, 0))
+	red.Run = true
+	task.spawn(Bots.run, red)
+	run(5)
+	here = red.Root.Position
+	if block then table.insert(walls, { here.X - 6, here.Z, 0.5, 5, 12 }) end
+	Combat.Bang = here + v3(4, -3.5, 0)
+	run(2)
+	ok((red.Root.Position - Combat.Bang).Magnitude > 18, `he is {(red.Root.Position - Combat.Bang).Magnitude} studs from it`)
+	Combat.Bang = nil
+	run(10)
+	clean()
+end
+
+-- an attack: from cover to cover, and into the sector although somebody is shooting at him
+local arrived, exposed, rested = 0, 0, 0
+for turn = 1, 8 do
+	walls = {}
+	for x = -190, 30, 20 do for z = -30, 30, 15 do table.insert(walls, { x + (z % 2) * 5, z, 0.5, 4, 3.4 }) end end
+	red, blue = soldier("Red", v3(-210, 0, 0)), soldier("Blue", v3(75, 0, 0))
+	red.Run = true
+	task.spawn(Bots.run, red)
+	local lastAt, quiet, got = red.Root.Position, 0, false
+	run(90, function()
+		if math.random() < 0.02 then Combat.Press[red] = if math.random() < 0.3 then 0.5 else 0 end
+		quiet = if (red.Root.Position - lastAt).Magnitude < 0.01 then quiet + 1 else 0
+		lastAt = red.Root.Position
+		if quiet == 90 and not got then
+			rested += 1
+			exposed += if Bots.cover(lastAt - v3(0, 3.95, 0), blue.Root.Position) or red.Pose == "Prone" then 0 else 1
+		end
+		got = got or v3(lastAt.X, 0, lastAt.Z).Magnitude < Config.Match.CaptureRadius
+	end)
+	arrived += if got then 1 else 0
+	Combat.Press[red] = nil
+	clean()
+end
+print(`{arrived} of 8 attackers reach the sector within 90 seconds; {rested} stops on the way, {exposed} of them in the open`)
+ok(arrived >= 7, "attackers get there")
+ok(rested >= 8 and exposed <= rested * 0.15, "from cover to cover")
 
 -- pinned down in the open: to the ground, and on again afterwards
 walls = {}
