@@ -199,7 +199,7 @@ ok(rocket * 2 < full and rocket * 3 >= full, "a tank takes three rockets from th
 ok(rocket * 1.25 * 2 >= full and rocket * 1.5 < full, "and two from the side or from behind, never one")
 ok(rocket >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 3 >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 2 < Config.Tank.Parts.TrackL, "a rocket or three grenades take a track off")
 for kind, spec in Config.Vehicles do
-	ok(Config.Coins[kind] and Config.Xp[kind] and (spec.Fixed or Config.War.Cost[kind] and Config.Base.Depot[kind]), kind .. " has a price, a reward and a place at the depot")
+	ok(Config.Coins[kind] and Config.Xp[kind] and (spec.Fixed or Config.War.Cost[kind] and (Config.Base.Depot[kind] or spec.Wing and Config.Field.Spots[kind])), kind .. " has a price, a reward and a place to stand")
 	for _, role in spec.Crew do
 		ok(Config.Crew[role] and #(if Config.Crew[role].Rides then spec.Views.Rider else spec.Views[role]) > 0, `{kind}: {role} is a place with a view`)
 	end
@@ -354,7 +354,7 @@ local World = load("src/server/WorldBuilder.luau", {
 	game = { GetService = function() return { War = { Config = Config } } end },
 	require = function(x) return x end,
 })
-local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end, WriteVoxelChannels = function() end }
+local terrain = { Clear = function() end, SetMaterialColor = function() end, WriteVoxels = function() end, WriteVoxelChannels = function() end, FillBlock = function() end }
 local map = World.build(rbx.Instance.new("Folder"), terrain, nil)
 local dump, parts, solid, shadows, walls = {}, 0, {}, 0, {}
 for _, q in map:GetDescendants() do
@@ -367,11 +367,11 @@ for _, q in map:GetDescendants() do
 		if q.Transparency < 1 then
 			local s, c, cf = q.Size, q.Color, q.CFrame
 			table.insert(solid, { cf.Position, s.Magnitude / 2 })
-			table.insert(dump, { k = if q.Shape == rbx.Enum.PartType.Cylinder then "cyl" elseif q.Shape == rbx.Enum.PartType.Wedge then "wedge" else "box", s = { s.X, s.Y, s.Z }, c = { cf:GetComponents() }, h = { c.R, c.G, c.B } })
+			table.insert(dump, { k = if q.ClassName == "TrussPart" then "box" elseif q.Shape == rbx.Enum.PartType.Cylinder then "cyl" elseif q.Shape == rbx.Enum.PartType.Wedge then "wedge" else "box", s = { s.X, s.Y, s.Z }, c = { cf:GetComponents() }, h = { c.R, c.G, c.B } })
 		end
 	end
 end
-ok(parts > 5000 and parts < 26000, "part budget: " .. parts)
+ok(parts > 5000 and parts < 28000, "part budget: " .. parts)
 for x = -600, 600, 60 do
 	for z = -400, 400, 60 do
 		ok(math.abs(World.height(x, z) - World.height(-x, -z)) < 3, `ground differs between sides at {x},{z}`)
@@ -393,6 +393,43 @@ for i, s in Config.Sectors do
 		end
 		ok(open >= 8, `{s.Name}: only {open} of 40 arrival points are open on side {dir}`)
 	end
+end
+-- the airfields: nothing stands where a wing comes past or where men arrive, and both have their guns
+do
+	local f, guns = Config.Field, { 0, 0 }
+	for _, q in map:GetChildren() do
+		if q.Name == "Flak" then
+			guns[if q.CFrame.Position.X < 0 then 1 else 2] += 1
+		end
+	end
+	ok(guns[1] == 3 and guns[2] == 3, `flak guns: {guns[1]} and {guns[2]}`)
+	for i = 1, 5 do
+		for _, team in { "Red", "Blue" } do
+			local pit = map:FindFirstChild("Works" .. i .. team):FindFirstChild("Flak")
+			if pit then
+				local at = pit.CFrame.Position
+				print(`flak of {team} at {Config.Sectors[i].Name}: {math.floor((at - v3(Config.Sectors[i].X, at.Y, Config.Sectors[i].Z)).Magnitude)} studs away`)
+			else
+				print(`no room for a flak gun of {team} at {Config.Sectors[i].Name}`)
+			end
+		end
+	end
+	local count = 0
+	for _, w in walls do
+		local side = if w.At.X < 0 then 1 else -1
+		if math.abs(w.At.X) > 1000 then
+			count += 1
+			local at, size, cf = v3(w.At.X * side - f.X, w.At.Y - f.Y, w.At.Z * side), w.Part.Size / 2, w.Part.CFrame
+			local r, top = math.sqrt((cf.XVector.X ^ 2 + cf.XVector.Z ^ 2) * size.X ^ 2 + (cf.YVector.X ^ 2 + cf.YVector.Z ^ 2) * size.Y ^ 2 + (cf.ZVector.X ^ 2 + cf.ZVector.Z ^ 2) * size.Z ^ 2), at.Y + math.abs(cf.XVector.Y) * size.X + math.abs(cf.YVector.Y) * size.Y + math.abs(cf.ZVector.Y) * size.Z
+			if top > 0.5 then
+				ok(math.abs(at.Z - f.Main) - r > 60, `{w.Part:GetFullName()} stands in the way of the transport plane's wing, at {at}`)
+				ok(math.abs(at.Z - f.Side) - r > 20 or at.X > 440, `{w.Part:GetFullName()} stands in the way of the fighter, at {at}`)
+				ok(math.abs(at.X - f.Deploy[1] - 15) - r > 17 or math.abs(at.Z - f.Deploy[2] - 8) - r > 10, `{w.Part:GetFullName()} stands where men arrive, at {at}`)
+			end
+			ok(math.abs(at.X) < f.HalfX and math.abs(at.Z) < f.HalfZ, `{w.Part:GetFullName()} lies outside the airfield, at {at}`)
+		end
+	end
+	ok(count > 400 and count < 2000, `the airfields have {count} solid parts`)
 end
 local function crushed(q)
 	local thing = if q.Parent == map then q else q.Parent
@@ -463,8 +500,8 @@ do
 	ok(turned > 2.5, "without its tail rotor it spins")
 end
 for kind, spec in Config.Vehicles do -- they stand side by side
-	for other, o in if spec.Fixed then {} else Config.Vehicles do
-		if o.Fixed then continue end
+	for other, o in if spec.Fixed or spec.Wing then {} else Config.Vehicles do
+		if o.Fixed or o.Wing then continue end
 		local a, b = Config.Base.Depot[kind], Config.Base.Depot[other]
 		ok(kind == other or math.abs(a[2] - b[2]) > 50 or math.abs(a[1] - b[1]) > (spec.Body.X + o.Body.X) / 2 + 4, `{kind} and {other} stand too close together`)
 	end
@@ -473,7 +510,7 @@ end
 for _, side in { 1, -1 } do
 	local d = Config.Base.Depot
 	for kind, spec in Config.Vehicles do
-		if spec.Fixed then continue end
+		if spec.Fixed or spec.Wing then continue end
 		local half = spec.Body.X / 2 + 1.3
 		local x, z = (d.X + d[kind][1]) * side, d[kind][2] * side
 		if spec.Air then -- its rotor turns free of everything, and the ground is level

@@ -103,6 +103,13 @@ local function atBase(team: string): CFrame?
 	return nil
 end
 
+-- The airfield behind the hills.
+local function atField(team: string): CFrame
+	local f, sign = Config.Field, if team == "Red" then 1 else -1
+	local at = Vector3.new(f.X + f.Deploy[1] + math.random() * 30, f.Y + 4, f.Z + f.Deploy[2] + math.random() * 16) * Vector3.new(sign, 1, sign)
+	return CFrame.lookAlong(at, Vector3.new(0, 0, -sign))
+end
+
 -- Reinforcements arrive on foot from their own side, well behind the fighting and off the roofs.
 local function spawnPoint(team: string): CFrame
 	local at = Campaign.Active
@@ -133,6 +140,10 @@ end
 -- Vehicles stand in front of the depot, facing the gate, and cost supplies.
 Tanks.place = function(team: string, kind: string): CFrame
 	local d, sign = Config.Base.Depot, if team == "Red" then 1 else -1
+	local f = Config.Field
+	if f.Spots[kind] then -- at the beginning of its runway
+		return CFrame.lookAlong(Vector3.new((f.X + f.Spots[kind][1]) * sign, f.Y, (f.Z + f.Spots[kind][2]) * sign), Vector3.new(sign, 0, 0))
+	end
 	local spot = (d :: any)[kind]
 	local x, z = (d.X + spot[1]) * sign, spot[2] * sign
 	local hit = workspace:Raycast(Vector3.new(x, 220, z), Vector3.new(0, -400, 0), Combat.Cover)
@@ -181,6 +192,8 @@ local function deploy(player: Player, where: unknown)
 	local why = nil
 	if where == -2 then
 		at, why = atBase(team), "The enemy is at headquarters"
+	elseif where == -3 then
+		at = atField(team)
 	elseif where == -1 then
 		at, why = atSquad(player, team), "Nobody in your squad is in a safe place"
 	elseif type(where) == "number" and Config.Sectors[where] then

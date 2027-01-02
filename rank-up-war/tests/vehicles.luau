@@ -40,7 +40,7 @@ local assets = if process.args[1] then rbx.deserializeModel(fs.readFile(process.
 local boxes = rbx.Instance.new("Folder")
 local lot = rbx.Instance.new("Folder")
 lot.Name, lot.Parent = "Vehicles", boxes
-for _, kind in { "Carrier", "Ifv", "Lorry", "Heli" } do
+for _, kind in { "Carrier", "Ifv", "Lorry", "Heli", "Plane", "Fighter" } do
 	for _, army in { "A", "B" } do
 		local spec, m = Config.Vehicles[kind], rbx.Instance.new("Model")
 		local b, groups = spec.Body, {}
@@ -53,8 +53,20 @@ for _, kind in { "Carrier", "Ifv", "Lorry", "Heli" } do
 			p.Name, p.Size, p.CFrame, p.Transparency, p.Parent = group, size, rbx.CFrame.new(at), 0, g
 			return p
 		end
-		local hull = add("Hull", v3(b.X, 7.5, b.Z), v3(0, 3.75, 0))
-		if spec.Air then
+		local tall = if spec.Wing then spec.Ride + 0.4 + b.Y / 2 else 7.5
+		local hull = add("Hull", v3(b.X, tall, b.Z), v3(0, tall / 2, 0))
+		if spec.Wing then
+			add("Gear", v3(2, 3, 2), v3(0, 1.5, 0))
+			local spots = { DriverSeat = if kind == "Plane" then v3(-2, 8, -34) else v3(0, 4.6, -12), NoseMuzzle = if kind == "Fighter" then v3(0.8, 5, -20) else nil }
+			for i, x in if kind == "Plane" then { -35, -18, 18, 35 } else {} do
+				add("Prop" .. i, v3(13, 1, 0.4), v3(x, 9, -20))
+				spots[`Prop{i}Hub`] = v3(x, 9, -20)
+			end
+			for name, at in spots do
+				local a = rbx.Instance.new("Attachment")
+				a.Name, a.CFrame, a.Parent = name, rbx.CFrame.new(at - hull.CFrame.Position), hull
+			end
+		elseif spec.Air then
 			add("Rotor", v3(3, 0.3, 50), v3(0, 13.5, 0))
 			add("TailRotor", v3(0.3, 9, 0.6), v3(1, 11, 22))
 			for name, at in { RotorHub = v3(0, 13.5, 0), TailHub = v3(1, 11, 22), DriverSeat = v3(1.6, 4, -14) } do
@@ -89,7 +101,7 @@ for _, from in { assets or false, boxes } do
 	for kind, spec in Config.Vehicles do
 		for _, team in { "Red", "Blue" } do
 			local what = `{kind} {team}{if from ~= boxes then "" else ", stand-in"}: `
-			if not there(kind, team) and not table.find({ "Tank", "Truck", "Nest" }, kind) then
+			if not there(kind, team) and not table.find({ "Tank", "Truck", "Nest", "Flak" }, kind) then
 				print(what .. "has no model yet")
 				continue
 			end
@@ -116,7 +128,7 @@ for _, from in { assets or false, boxes } do
 				ok(read and read.Reach == m.Reach and (read.On ~= nil) == (m.On ~= nil), what .. name .. " can't be read from the model")
 				ok(math.abs(m.Pivot.X - m.Ring.X) < 0.3, `{what}{name} sits {m.Pivot.X - m.Ring.X} beside the axis it turns on`)
 				ok(m.Reach > 2, `{what}{name}: a barrel of {m.Reach}`)
-				if spec.Open then
+				if spec.Open and not spec.Mounts[name].Stiff then
 					local gunner = rig.Seats[spec.Mounts[name].By].CFrame.Position
 					for side, x in { Right = 1, Left = -1 } do
 						local hand = (body.CFrame * rbx.CFrame.new(m.Pivot + rig.Model:GetAttribute(name .. side))).Position
@@ -124,6 +136,9 @@ for _, from in { assets or false, boxes } do
 						ok(far < 2.8, `{what}{name}: his {side} hand is {far} studs off at {hand - gunner}`)
 					end
 				end
+			end
+			for i = 1, if kind == "Plane" then 4 else 0 do
+				ok(rig.Model:FindFirstChild(`Prop{i}Root`) and body:FindFirstChild(`Prop{i}Spin`), `{what}propeller {i} does not turn`)
 			end
 			-- in or on the vehicle, and those inside are inside
 			local lo, hi = box(rig.Model)

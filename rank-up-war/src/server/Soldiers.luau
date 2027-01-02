@@ -530,7 +530,7 @@ function Soldiers.down(unit: Unit, from: BasePart?)
 	end
 	local floor = RaycastParams.new()
 	floor.FilterDescendantsInstances, floor.RespectCanCollide = { field }, true
-	local ends = os.clock() + 20
+	local ends = os.clock() + 75
 	repeat
 		task.wait(0.1)
 	until not unit.Alive or unit.Riding or not root:IsDescendantOf(workspace) or os.clock() > ends or workspace:Spherecast(root.Position, 0.9, Vector3.new(0, -unit.Humanoid.HipHeight - root.Size.Y / 2 - 0.5, 0), floor)

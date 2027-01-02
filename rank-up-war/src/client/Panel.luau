@@ -8,7 +8,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local Ui = require(script.Parent.Ui)
 
 local C, V2, X = Ui.C, Vector2.new, Enum.TextXAlignment
-local Panel = {}
+local Panel = { Note = "" } -- Note: what a pilot has to know, beside the seats
 
 local gui = Ui.new("ScreenGui", { Name = "WarTank", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, Enabled = false, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
 
@@ -31,6 +31,9 @@ for _, l in { { 0.5, 0, 1.5, 9 }, { 0.5, 1, 1.5, 9 }, { 0, 0.5, 9, 1.5 }, { 1, 0
 	table.insert(markLines, Ui.new("Frame", { AnchorPoint = V2(l[1], l[2]), Position = UDim2.fromScale(l[1], l[2]), Size = UDim2.fromOffset(l[3], l[4]), BackgroundColor3 = C.Accent, Parent = mark }))
 end
 
+local drop = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, Visible = false, Parent = gui }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Bad, 2) })
+Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = C.Bad, Parent = drop })
+
 local box = Ui.cluster(gui, V2(0.5, 1), UDim2.new(0.5, 0, 1, -14), V2(640, 104))
 Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, Parent = box }, { Ui.stroke(C.Line) })
 
@@ -44,6 +47,7 @@ local shapes: { [string]: Frame } = {
 	TrackR = block("TrackR", V2(48, 50), V2(8, 64), 2),
 	Hull = block("Hull", V2(32, 50), V2(23, 60), 2),
 	Engine = block("Engine", V2(32, 72), V2(19, 12), 3),
+	Wings = block("Wings", V2(32, 48), V2(64, 11), 1),
 }
 local ring = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromOffset(32, 48), Size = UDim2.fromOffset(2, 88), BackgroundTransparency = 1, ZIndex = 4, Parent = plan })
 shapes.Gun = Ui.new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(4, 40), ZIndex = 4, Parent = ring })
@@ -90,6 +94,14 @@ function Panel.aim(at: Vector2?, able: boolean)
 	end
 end
 
+-- Where a bomb dropped now would hit.
+function Panel.bomb(at: Vector2?)
+	drop.Visible = at ~= nil
+	if at then
+		drop.Position = UDim2.fromOffset(at.X, at.Y)
+	end
+end
+
 -- high: over the ground, for what flies. guns: what this man has to shoot with, in words. ready: 0 to 1, how far it is loaded.
 function Panel.show(model: Model, role: string, speed: number, high: number?, range: number?, guns: string, ready: number)
 	local spec = Config.Vehicles[model:GetAttribute("Kind") :: string]
@@ -106,7 +118,7 @@ function Panel.show(model: Model, role: string, speed: number, high: number?, ra
 			broken = string.upper(Config.Breaks[name]) .. (if name:match("^Track") then " OFF" else " BROKEN") .. ", R TO REPAIR"
 		end
 	end
-	shapes.TrackL.Visible, shapes.TrackR.Visible = spec.Tracks, spec.Tracks
+	shapes.TrackL.Visible, shapes.TrackR.Visible, shapes.Wings.Visible = spec.Tracks, spec.Tracks, spec.Wing ~= nil
 	ring.Visible = model:GetAttribute("TurretReach") ~= nil
 	ring.Rotation = -math.deg((model:GetAttribute("TurretYaw") or 0) :: number)
 	state.Text = ("%s %d%%"):format(string.upper(spec.Name), math.ceil(health * 100)) .. (if spec.Fixed then "" else ("    %d KM/H"):format(speed * 0.28 * 3.6)) .. (if high then ("    %d M UP"):format(high * 0.28) else "") .. (if range then ("    %d M"):format(range * 0.28) else "")
@@ -137,7 +149,7 @@ function Panel.show(model: Model, role: string, speed: number, high: number?, ra
 		trouble.Text = ("REPAIRING %s, %d S"):format(string.upper(Config.Breaks[fixing]), math.max(0, math.ceil((model:GetAttribute("FixAt") or 0) :: number - workspace:GetServerTimeNow())))
 		trouble.TextColor3 = C.Accent
 	else
-		trouble.Text, trouble.TextColor3 = broken, C.Bad
+		trouble.Text, trouble.TextColor3 = if broken ~= "" then broken else Panel.Note, if broken ~= "" then C.Bad else C.Text
 	end
 end
 

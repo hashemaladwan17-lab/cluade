@@ -147,6 +147,42 @@ local function plainNest(cloth: Color3): Model
 	return model
 end
 
+-- Two long barrels side by side on a low carriage, for what flies.
+local function plainFlak(cloth: Color3): Model
+	return plain({ TurretRing = V(0, 1.5, 0), BarrelPivot = V(0, 4.2, -0.2), Muzzle = V(0, 4.2, -8.6), GunSeat = V(0, 1.7, 2.6) }, function(group)
+		local hull, turret, barrel = group("Hull"), group("Turret"), group("Barrel")
+		local dark, black, paint = cloth:Lerp(rgb(70, 76, 56), 0.75):Lerp(Color3.new(), 0.3), rgb(38, 39, 38), cloth:Lerp(rgb(70, 76, 56), 0.75)
+		hull(V(1, 3.6, 3.6), C(0, 0.9, 0) * CFrame.Angles(0, 0, math.pi / 2), dark, TUBE)
+		for i = 0, 3 do -- its legs and the plates they stand on
+			local turn = CFrame.Angles(0, math.pi / 4 + i * math.pi / 2, 0)
+			hull(V(0.5, 0.45, 4.2), turn * C(0, 0.6, -2.6), dark)
+			hull(V(1.1, 0.2, 1.1), turn * C(0, 0.1, -4.5), black)
+			hull(V(0.9, 0.24, 0.24), turn * C(0, 0.5, -4.5) * CFrame.Angles(0, 0, math.pi / 2), black, TUBE)
+		end
+		for _, x in { -2.5, 2.5 } do -- wheels, folded up
+			hull(V(0.7, 2.1, 2.1), C(x, 1.5, 1.6) * CFrame.Angles(0, 0, 0.5 * math.sign(x)), black, TUBE)
+			hull(V(0.74, 1, 1), C(x, 1.5, 1.6) * CFrame.Angles(0, 0, 0.5 * math.sign(x)), paint, TUBE)
+		end
+		turret(V(0.3, 3.2, 3.2), C(0, 1.55, 0) * CFrame.Angles(0, 0, math.pi / 2), paint, TUBE)
+		for _, x in { -1.05, 1.05 } do
+			turret(V(0.3, 2.9, 1.2), C(x, 3, -0.1), paint)
+		end
+		turret(V(0.3, 0.3, 3), C(0, 1.75, 1.6), dark)
+		turret(V(1.5, 0.25, 1.3), C(0, 1.95, 2.9), black) -- the gunner's seat
+		turret(V(1.5, 1.3, 0.2), C(0, 2.7, 3.55) * CFrame.Angles(0.15, 0, 0), black)
+		barrel(V(1.5, 0.3, 0.3), C(0, 4.2, -0.2), dark, TUBE)
+		for _, x in { -0.42, 0.42 } do
+			barrel(V(0.5, 0.7, 3.2), C(x, 4.2, 0.1), black)
+			barrel(V(6.2, 0.24, 0.24), C(x, 4.2, -4.4) * ACROSS, black, TUBE)
+			barrel(V(1, 0.42, 0.42), C(x, 4.2, -7.9) * ACROSS, black, TUBE) -- hides the flash
+			barrel(V(0.9, 1.1, 1.7), C(x * 3.6, 4.1, -0.1), paint) -- its belts
+			barrel(V(0.16, 0.9, 0.16), C(x * 0.75, 4.2, 1.9), black) -- grips
+		end
+		barrel(V(0.1, 1, 0.1), C(0, 4.9, -0.6), black) -- the sight
+		barrel(V(0.06, 1.1, 1.1), C(0, 5.4, -0.6) * CFrame.Angles(0, math.pi / 2, 0), black, TUBE)
+	end)
+end
+
 -- The groups in a model that belong to a mount, and the attachments that say where it turns.
 local GROUPS = {
 	Turret = { Yaw = "Turret", Pitch = "Barrel", Ring = "TurretRing", Pivot = "BarrelPivot", Muzzle = "Muzzle" },
@@ -154,6 +190,7 @@ local GROUPS = {
 	-- in the doors of a helicopter; in the model they point to the front as well
 	Left = { Yaw = "LeftMount", Pitch = "LeftGun", Ring = "LeftRing", Pivot = "LeftPivot", Muzzle = "LeftMuzzle" },
 	Right = { Yaw = "RightMount", Pitch = "RightGun", Ring = "RightRing", Pivot = "RightPivot", Muzzle = "RightMuzzle" },
+	Nose = { Yaw = "", Pitch = "", Ring = "", Pivot = "", Muzzle = "NoseMuzzle" }, -- built into a plane: only its muzzle counts
 }
 
 function Rig.build(team: string, kind: string, at: CFrame): Rig
@@ -161,7 +198,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local vehicles = assets and assets:FindFirstChild("Vehicles")
 	local source = vehicles and vehicles:FindFirstChild(kind .. "_" .. side.Gear)
-	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) elseif kind == "Nest" then plainNest(side.Cloth) else plainTank(side.Cloth)
+	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) elseif kind == "Nest" then plainNest(side.Cloth) elseif kind == "Flak" then plainFlak(side.Cloth) else plainTank(side.Cloth)
 	model.Name = kind
 	local box, size = model:GetBoundingBox()
 	-- work in a frame that sits on the ground under the hull, facing the way the model faces
@@ -197,7 +234,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 		end
 	end
 	local body = root("Body", t.Body, Vector3.zero)
-	body.CollisionGroup = "Tank"
+	body.CollisionGroup = if t.Wing then "Plane" else "Tank"
 	body.CanCollide, body.CustomPhysicalProperties = true, PhysicalProperties.new(1.2, 0, 0, 100, 1)
 	model.PrimaryPart = body
 	local function weld(to: BasePart, p: BasePart)
@@ -217,7 +254,11 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local mounts: { [string]: Drive.Mounting }, turns: { [string]: Part }, carries: { { Group: Instance, By: Part } } = {}, {}, {}
 	for _, name in Drive.Order do
 		local spec, g = t.Mounts[name], GROUPS[name]
-		local ring, pivot, muzzle, gun = find(g.Ring), find(g.Pivot), find(g.Muzzle), model:FindFirstChild(g.Pitch)
+		local muzzle, gun = find(g.Muzzle), model:FindFirstChild(g.Pitch)
+		local ring, pivot = find(g.Ring), find(g.Pivot)
+		if spec and spec.Stiff and muzzle then -- nothing on it moves
+			ring, pivot, gun = muzzle + V(0, 0, 3), muzzle + V(0, 0, 3), Instance.new("Model")
+		end
 		if spec and ring and pivot and muzzle and gun then -- a model without that gun is a vehicle without that gun
 			local yaw, pitch = root(name .. "Root", Vector3.one, ring), root(name .. "GunRoot", Vector3.one, pivot)
 			motor(name .. "Yaw", if spec.On then turns[spec.On] else body, yaw)
@@ -235,17 +276,18 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 			model:SetAttribute(name .. "Yaw", if spec.Arc then spec.Arc[1] else 0)
 			model:SetAttribute(name .. "Pitch", 0)
 			model:SetAttribute(name .. "Belt", Config.Weapons[spec.Gun].Mag)
-			if t.Open then -- where the man behind it has his hands, from the pivot: two grips at its back, unless the model says otherwise
+			if t.Open and not spec.Stiff then -- where the man behind it has his hands, from the pivot: two grips at its back, unless the model says otherwise
+				local axis: Vector3 = pivot
 				local grip, fore, back = gun:FindFirstChild("Grip", true), gun:FindFirstChild("Foregrip", true), -math.huge
 				for _, p in gun:GetDescendants() do
 					if p:IsA("BasePart") then
 						local c = base:ToObjectSpace(p.CFrame)
-						back = math.max(back, c.Z - pivot.Z + (math.abs(c.RightVector.Z) * p.Size.X + math.abs(c.UpVector.Z) * p.Size.Y + math.abs(c.LookVector.Z) * p.Size.Z) / 2)
+						back = math.max(back, c.Z - axis.Z + (math.abs(c.RightVector.Z) * p.Size.X + math.abs(c.UpVector.Z) * p.Size.Y + math.abs(c.LookVector.Z) * p.Size.Z) / 2)
 					end
 				end
 				if grip and fore and grip:IsA("Attachment") and fore:IsA("Attachment") then
 					local function spot(a: Attachment): Vector3
-						return base:PointToObjectSpace(((a.Parent :: BasePart).CFrame * a.CFrame).Position) - pivot
+						return base:PointToObjectSpace(((a.Parent :: BasePart).CFrame * a.CFrame).Position) - axis
 					end
 					model:SetAttribute(name .. "Right", spot(grip))
 					model:SetAttribute(name .. "Left", spot(fore))
@@ -256,7 +298,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 			end
 		end
 	end
-	for _, r in { { "Rotor", "RotorHub" }, { "TailRotor", "TailHub" } } do -- each machine spins them for itself, see client Tank
+	for _, r in { { "Rotor", "RotorHub" }, { "TailRotor", "TailHub" }, { "Prop1", "Prop1Hub" }, { "Prop2", "Prop2Hub" }, { "Prop3", "Prop3Hub" }, { "Prop4", "Prop4Hub" } } do -- each machine spins them for itself, see client Tank
 		local name = r[1]
 		local hub, group = find(r[2]), model:FindFirstChild(name)
 		if hub and group then
@@ -349,13 +391,13 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 				armed = armed or m.By == role
 				gun = if m.By == role and mounts[name] then name else gun
 			end
-			if gun then -- he goes round with it
+			if gun and not t.Mounts[gun].Stiff then -- he goes round with it
 				local pivot, arc = mounts[gun].Pivot, t.Mounts[gun].Arc
 				local spot = find(if gun == "Turret" then "GunSeat" else role .. "Seat") or above(0, 5.5, 5.8)
 				seat(role, C(spot), turns[gun])
 				eye(role, V(pivot.X, pivot.Y + 0.95, spot.Z - 0.9), turns[gun])
 				door(prompt(if arc then V(math.sign(-arc[1]) * t.Body.X * 0.6, -1, pivot.Z) else V(0, spot.Y, spot.Z + 3), Config.Crew[role].Verb, 0.4, 9), { role })
-			elseif not armed then
+			elseif not armed or t.Wing then
 				local spot = find(role .. "Seat") or above(-1.5, 2.9, -1.2)
 				seat(role, C(spot), body)
 				eye(role, spot + V(0, 3, -0.7), body)

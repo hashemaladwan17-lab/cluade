@@ -15,8 +15,8 @@ local Soldiers = require(script.Parent.Soldiers)
 type Unit = Soldiers.Unit
 type Post = { Model: Model, Radio: BasePart, Shelter: Model, Stands: CFrame, Smoke: { Instance }, Parts: { [BasePart]: { At: CFrame, Color: Color3 } }, Mend: number, Charged: boolean, Held: number, Bot: number, Worker: Unit? }
 
--- Nests: where machine guns stand in the defences, for whom, and the defences they belong to
-local Posts = { Up = {} :: { boolean }, Nests = {} :: { { At: CFrame, Team: string, Works: Instance } } }
+-- Nests: where machine guns and flak guns stand in the defences, for whom, and the defences they belong to
+local Posts = { Up = {} :: { boolean }, Nests = {} :: { { Kind: string, At: CFrame, Team: string, Works: Instance } } }
 local posts: { Post } = {}
 local works: { [string]: Instance } = {}
 local field: Instance -- the map
@@ -176,10 +176,15 @@ function Posts.start(map: Instance)
 			local w = map:WaitForChild("Works" .. i .. team)
 			works["Works" .. i .. team] = w
 			for _, d in w:GetDescendants() do
-				if d.Name == "Nest" and d:IsA("BasePart") then
-					table.insert(Posts.Nests, { At = d.CFrame, Team = team, Works = w })
+				if (d.Name == "Nest" or d.Name == "Flak") and d:IsA("BasePart") then
+					table.insert(Posts.Nests, { Kind = d.Name, At = d.CFrame, Team = team, Works = w })
 				end
 			end
+		end
+	end
+	for _, d in map:GetChildren() do -- those at headquarters and at the airfields are there for good
+		if d.Name == "Flak" and d:IsA("BasePart") then
+			table.insert(Posts.Nests, { Kind = "Flak", At = d.CFrame, Team = if d.Position.X < 0 then "Red" else "Blue", Works = map })
 		end
 	end
 	for _, w in works do

@@ -63,7 +63,7 @@ function events.Shell(at)
 	World.sound("Shell", at)
 end
 function events.Missile(info)
-	World.missile(info.Weapon, info.From, info.Dir)
+	World.missile(info.Weapon, info.From, info.Dir, info.Speed)
 end
 function events.Gadget(left)
 	Gun.Gadget = left

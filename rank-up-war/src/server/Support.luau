@@ -209,7 +209,7 @@ end
 -- A tank shell or a rocket: slow enough to see, so the server flies it itself.
 type Shot = { Velocity: number, Drop: number, Range: number, Radius: number, Damage: number, Size: number }
 function Support.shoot(by: Unit, weapon: string, from: Vector3, dir: Vector3, spec: Shot, ignore: { Instance })
-	Net.Fx:FireAllClients("Missile", { Weapon = weapon, From = from, Dir = dir })
+	Net.Fx:FireAllClients("Missile", { Weapon = weapon, From = from, Dir = dir, Speed = spec.Velocity })
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = ignore
 	task.spawn(function()
@@ -223,7 +223,7 @@ function Support.shoot(by: Unit, weapon: string, from: Vector3, dir: Vector3, sp
 				return
 			end
 			at += vel * dt
-			went += spec.Velocity * dt
+			went += vel.Magnitude * dt
 		end
 	end)
 end

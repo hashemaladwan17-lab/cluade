@@ -58,6 +58,9 @@ local function natural(x: number, z: number): number
 end
 
 function WorldBuilder.height(x: number, z: number): number
+	if math.abs(x) > HX + EDGE then -- the airfields
+		return Config.Field.Y
+	end
 	local fx, fz = (x + HX + EDGE) / CELL - 0.5, (z + HZ + EDGE) / CELL - 0.5
 	local ix, iz = math.floor(fx), math.floor(fz)
 	local tx, tz = fx - ix, fz - iz
@@ -362,6 +365,19 @@ local function writeTerrain(terrain: any)
 	end
 	local x0 = ix0 * CELL - HX - EDGE
 	terrain:WriteVoxelChannels(Region3.new(V(x0, y0, -HZ - EDGE), V(x0 + #fill * CELL, y0 + tall * CELL, HZ + EDGE)), CELL, { LiquidOccupancy = fill })
+	-- the airfields behind the hills: level grass with a bank around it
+	local f = Config.Field
+	for _, s in { -1, 1 } do
+		local mid = V(f.X * s, f.Y, f.Z * s)
+		terrain:FillBlock(CF(mid - V(0, 10, 0)), V(f.HalfX * 2, 20, f.HalfZ * 2), M.Grass)
+		for i = 1, 3 do
+			local wide, up = 28 - i * 7, i * 2.4
+			for _, e in { -1, 1 } do
+				terrain:FillBlock(CF(mid + V(0, up / 2, e * (f.HalfZ - 15))), V(f.HalfX * 2, up, wide), M.LeafyGrass)
+				terrain:FillBlock(CF(mid + V(e * (f.HalfX - 15), up / 2, 0)), V(wide, up, f.HalfZ * 2), M.LeafyGrass)
+			end
+		end
+	end
 	terrain.WaterColor, terrain.WaterTransparency, terrain.WaterReflectance = rgb(74, 80, 62), 0.35, 0.6
 	terrain.WaterWaveSize, terrain.WaterWaveSpeed = 0.05, 8
 end
@@ -1066,6 +1082,14 @@ local function mast(cf: CFrame, tall: number)
 	dish.Shape = Enum.PartType.Cylinder
 end
 
+-- A windsock that hangs half full.
+local function windsock(m: Model, at: CFrame)
+	tube(m, at, 17, 0.3, rgb(86, 88, 86), M.Metal)
+	for i = 0, 4 do
+		tube(m, at * CF(0.3 + i * 1.5, 16.2 - i * i * 0.13, 0) * CFrame.Angles(0, 0, -math.pi / 2 - i * 0.16), 1.56, 1.7 - i * 0.2, if i % 2 == 0 then rgb(196, 88, 40) else rgb(212, 206, 190), M.Fabric, true)
+	end
+end
+
 -- A landing pad: the circle with its H, lamps along the edge, a windsock, drums and a fire point.
 local function helipad(cf: CFrame)
 	local m = model("Helipad")
@@ -1088,11 +1112,7 @@ local function helipad(cf: CFrame)
 		tube(m, cf * CF(x, 0.2, z), 0.5, 0.5, steel, M.Metal, true)
 		part(m, V(0.34, 0.3, 0.34), cf * CF(x, 0.8, z), rgb(255, 206, 120), M.Neon, true)
 	end
-	local sock = beside(cf, 31, -18)
-	tube(m, sock, 17, 0.3, steel, M.Metal)
-	for i = 0, 4 do -- hangs half full
-		tube(m, sock * CF(0.3 + i * 1.5, 16.2 - i * i * 0.13, 0) * CFrame.Angles(0, 0, -math.pi / 2 - i * 0.16), 1.56, 1.7 - i * 0.2, if i % 2 == 0 then rgb(196, 88, 40) else rgb(212, 206, 190), M.Fabric, true)
-	end
+	windsock(m, beside(cf, 31, -18))
 	local fire = beside(cf, -28, 16)
 	part(m, V(4.4, 3.6, 0.3), fire * CF(0, 3.4, 0), rgb(150, 44, 34), M.WoodPlanks)
 	for _, s in { -1, 1 } do
@@ -1130,6 +1150,263 @@ local function blastWall(x: number, z: number, yaw: number, count: number, missi
 end
 
 -- Where the village buried its dead.
+-- Concrete cast in fields, its top a hand above the grass.
+local function slabs(m: Model, cf: CFrame, x0: number, z0: number, x1: number, z1: number, long: number, wide: number)
+	local nx, nz = math.max(1, math.round((x1 - x0) / long)), math.max(1, math.round((z1 - z0) / wide))
+	local dx, dz = (x1 - x0) / nx, (z1 - z0) / nz
+	for ix = 1, nx do
+		for iz = 1, nz do
+			part(m, V(dx - 0.14, 3, dz - 0.14), cf * CF(x0 + (ix - 0.5) * dx, -1.25, z0 + (iz - 0.5) * dz), shade(rgb(124, 122, 116), rnd(0.9, 1.05)), M.Concrete)
+		end
+	end
+end
+
+-- A hangar with a round roof, its doors pushed open toward -z.
+local function hangar(cf: CFrame, number: number)
+	local m = model("Hangar")
+	local steel, sheet = rgb(84, 86, 82), rgb(104, 110, 96)
+	local A, B, LONG, N = 36, 25, 48, 12 -- half its width, how high, how deep, and sheets in the roof
+	local function arch(a: number, off: number): Vector3
+		return V(math.cos(a) * (A + off), math.sin(a) * (B + off), 0)
+	end
+	slabs(m, cf, -A, -LONG / 2, A, LONG / 2, 18, 16)
+	for i = 1, N do
+		local p, q = arch((i - 1) / N * math.pi, 0), arch(i / N * math.pi, 0)
+		local out = CF((p + q) / 2) * CFrame.Angles(0, 0, math.atan2(q.Y - p.Y, q.X - p.X)) -- its X runs along the arch
+		part(m, V((q - p).Magnitude + 0.35, 0.5, LONG), cf * out, shade(sheet, rnd(0.88, 1.04)), M.CorrodedMetal)
+		for z = -1, 1 do
+			part(m, V((q - p).Magnitude + 0.2, 1.2, 0.5), cf * CF(0, 0, z * (LONG / 2 - 2)) * out * CF(0, 0.8, 0), steel, M.Metal, true)
+		end
+	end
+	for i = 1, N do -- the back wall, and what stands of the doors
+		local x = (i - (N + 1) / 2) * 6
+		local tall = B * math.sqrt(1 - (x / (A + 1.5)) ^ 2)
+		part(m, V(6, tall, 0.4), cf * CF(x, tall / 2, LONG / 2 - 0.4), shade(sheet, rnd(0.82, 1)), M.CorrodedMetal)
+		if i < 3 or i > N - 2 then
+			local low = B * math.sqrt(1 - ((math.abs(x) + 3) / (A + 1.5)) ^ 2)
+			part(m, V(5.8, low, 0.5), cf * CF(x, low / 2, -LONG / 2 + (if i % 2 == 0 then 0.9 else 0.2)), shade(rgb(92, 100, 84), rnd(0.9, 1.05)), M.CorrodedMetal)
+		end
+	end
+	local front = part(m, V(5, 4, 0.2), cf * CF(0, B - 3.2, -LONG / 2 - 0.3), rgb(196, 188, 164), M.Metal, true)
+	letters(front, tostring(number), rgb(34, 34, 32))
+	part(m, V(44, 0.5, 0.5), cf * CF(0, B - 5.6, -LONG / 2), steel, M.Metal, true)
+	for z = -1, 1, 2 do -- lamps under the roof
+		local head = part(m, V(1.6, 0.4, 1.6), cf * CF(0, B - 4, z * 12), rgb(214, 208, 190), M.SmoothPlastic, true)
+		head.Name = "Lamp"
+		tube(m, head.CFrame, 3, 0.12, steel, M.Metal, true)
+		local light = Instance.new("SpotLight")
+		light.Face, light.Angle, light.Range, light.Brightness = Enum.NormalId.Bottom, 140, 44, 2
+		light.Color, light.Shadows, light.Enabled = rgb(255, 220, 170), false, false
+		light.Parent = head
+	end
+	-- a bench along the back, an engine on its stand, drums, crates and a ladder
+	part(m, V(14, 0.4, 3), cf * CF(-18, 3.4, LONG / 2 - 3), rgb(104, 84, 62), M.WoodPlanks)
+	part(m, V(13.4, 3, 2.6), cf * CF(-18, 1.75, LONG / 2 - 3), steel, M.Metal)
+	for i = 1, 5 do
+		part(m, V(rnd(0.5, 1.6), rnd(0.3, 0.8), rnd(0.4, 0.9)), cf * CF(-24 + i * 2.2, 3.85, LONG / 2 - 3 + rnd(-0.6, 0.6)) * CFrame.Angles(0, rnd(0, 3), 0), shade(pick({ rgb(120, 44, 36), rgb(70, 74, 76), rgb(88, 92, 66) }), rnd(0.8, 1.1)), M.Metal, true)
+	end
+	local stand = cf * CF(18, 0.25, 8) * CFrame.Angles(0, 0.3, 0)
+	for _, z in { -3, 3 } do
+		for _, x in { -1, 1 } do
+			part(m, V(0.3, 4.4, 0.3), stand * CF(x * 1.4, 2, z) * CFrame.Angles(0, 0, x * 0.3), rgb(150, 128, 52), M.Metal, true)
+		end
+	end
+	for _, e in { { 9, 3, 0, 1 }, { 1.6, 3.5, -4.6, 0.65 }, { 3, 2.2, 5.4, 0.5 }, { 1, 3.3, 1.4, 1.2 } } do
+		local p = part(m, V(e[1], e[2], e[2]), stand * CF(0, 4.6, e[3]) * CFrame.Angles(0, math.pi / 2, 0), shade(rgb(112, 114, 116), e[4]), M.Metal)
+		p.Shape = Enum.PartType.Cylinder
+	end
+	for i = 0, 5 do
+		tube(m, cf * CF(4 + i % 3 * 2.4, 0.25, LONG / 2 - 2.4 - i // 3 * 2.3), 3, 2, shade(pick({ rgb(92, 60, 44), rgb(72, 78, 58), rgb(64, 76, 88) }), rnd(0.8, 1.1)), M.CorrodedMetal)
+	end
+	for i = 0, 2 do
+		part(m, V(4.4, 2.6, 3), cf * CF(-29, 1.55 + i // 2 * 2.6, 4 + i % 2 * 3.4) * CFrame.Angles(0, rnd(-0.1, 0.1), 0), shade(rgb(96, 92, 66), rnd(0.85, 1.05)), M.WoodPlanks)
+	end
+end
+
+-- The control tower. A ladder up its back, a walk around the cab, and the cab is open behind.
+local function tower(cf: CFrame)
+	local m = model("ControlTower")
+	local wall, grey, steel, glass = rgb(150, 146, 134), rgb(126, 123, 116), rgb(86, 88, 86), rgb(110, 130, 132)
+	part(m, V(30, 5, 20), cf * CF(0, -2.2, 0), grey, M.Concrete)
+	part(m, V(28, 11, 18), cf * CF(0, 5.5, 0), wall, M.Plaster)
+	part(m, V(29.4, 0.8, 19.4), cf * CF(0, 11.3, 0), grey, M.Concrete)
+	for i = -2, 2 do
+		for _, s in { -1, 1 } do
+			if i == 0 and s == -1 then
+				part(m, V(4, 7, 0.3), cf * CF(0, 3.7, -9.05), rgb(74, 82, 70), M.Metal)
+				part(m, V(6, 0.3, 3), cf * CF(0, 8, -10.3), grey, M.Concrete)
+			else
+				part(m, V(3.4, 3.2, 0.2), cf * CF(i * 5.4, 6.2, s * 9.02), rgb(40, 48, 50), M.Glass, true)
+				part(m, V(4, 0.35, 0.7), cf * CF(i * 5.4, 4.4, s * 9.2), grey, M.Concrete, true)
+			end
+		end
+	end
+	part(m, V(12, 26, 12), cf * CF(0, 24.5, 0), wall, M.Plaster)
+	for y = 0, 2 do
+		part(m, V(2.4, 3, 0.2), cf * CF(0, 18 + y * 7.4, -6.02), rgb(40, 48, 50), M.Glass, true)
+		part(m, V(12.5, 0.5, 12.5), cf * CF(0, 14.6 + y * 7.4, 0), grey, M.Concrete)
+	end
+	local deck = cf * CF(0, 38, 0)
+	part(m, V(24, 1, 24), deck, grey, M.Concrete)
+	for side = 0, 3 do -- rails, with a gap where the ladder arrives; glass all round but behind
+		local face = deck * CFrame.Angles(0, side * math.pi / 2, 0)
+		for k = -1, 1 do
+			if side ~= 2 or k ~= 0 then
+				part(m, V(7.8, 0.25, 0.25), face * CF(k * 7.8, 3.6, -11.7), steel, M.Metal)
+				part(m, V(7.8, 0.2, 0.2), face * CF(k * 7.8, 2.1, -11.7), steel, M.Metal, true)
+			end
+		end
+		for k = 0, 3 do
+			part(m, V(0.25, 3.6, 0.25), face * CF(-11.7 + k * 7.8, 2, -11.7), steel, M.Metal, true)
+		end
+		part(m, V(0.5, 8, 0.5), face * CF(-7, 4.5, -7), steel, M.Metal)
+		for k = -1, 1 do
+			if side ~= 2 or k ~= 0 then
+				part(m, V(4.6, 2.6, 0.3), face * CF(k * 4.6, 1.8, -7), wall, M.Plaster)
+				part(m, V(4.5, 4.6, 0.12), face * CF(k * 4.6, 5.5, -7) * CFrame.Angles(0.06, 0, 0), glass, M.Glass).Transparency = 0.72
+			end
+		end
+	end
+	part(m, V(17, 0.8, 17), deck * CF(0, 8.8, 0), grey, M.Concrete)
+	part(m, V(9, 0.3, 2.6), deck * CF(0, 3.2, -5.2) * CFrame.Angles(-0.15, 0, 0), rgb(70, 76, 66), M.Metal) -- the desk, its set and its lamps
+	for i = 0, 7 do
+		part(m, V(0.3, 0.12, 0.3), deck * CF(-3.5 + i, 3.5, -5), pick({ rgb(190, 60, 44), rgb(90, 170, 90), rgb(220, 190, 110) }), M.Neon, true)
+	end
+	tube(m, deck * CF(5, 9, 5), 12, 0.2, steel, M.Metal, true)
+	tube(m, deck * CF(-5, 9, 4), 8, 0.2, steel, M.Metal, true)
+	part(m, V(1, 1, 1), deck * CF(0, 9.8, 0), rgb(200, 44, 32), M.Neon, true)
+	local ladder = Instance.new("TrussPart")
+	ladder.Anchored, ladder.Size, ladder.Color, ladder.Material = true, V(2, 40, 2), steel, M.Metal
+	ladder.CFrame = cf * CF(0, 20, 13.1)
+	ladder.Parent = m
+	lamp(cf * CF(-16, 0, -6), 16, m)
+end
+
+-- A gun against what flies, in a ring of earth-filled boxes that is open behind.
+local function flakPit(cf: CFrame)
+	local spot = part(root, Vector3.one, cf, rgb(0, 0, 0), M.SmoothPlastic, true)
+	spot.Name, spot.Transparency, spot.CanQuery = "Flak", 1, false -- Tanks puts the gun there
+	local m = model("FlakPit")
+	for k = 1, 9 do
+		local at = cf * CFrame.Angles(0, k / 10 * math.pi * 2, 0) * V(0, 0, 9)
+		part(m, V(5.4, 4.4, 3.4), CF(at.X, WorldBuilder.height(at.X, at.Z) + 1.9, at.Z) * cf.Rotation * CFrame.Angles(0, k / 10 * math.pi * 2, 0), shade(rgb(150, 136, 106), rnd(0.88, 1.06)), M.Fabric)
+	end
+end
+
+-- An army's airfield: two runways, hangars, a control tower, fuel, and where its men wait for the next plane. Along x to
+-- the front; cf is its middle. What it holds is all here: nothing beyond the hills is mirrored with the valley.
+local function airfield(cf: CFrame, color: Color3, cloth: Color3)
+	local f, pi = Config.Field, math.pi
+	local m = model("Airfield")
+	local white, steel = rgb(206, 202, 188), rgb(86, 88, 86)
+	local half = f.Long / 2
+	for n, z in { f.Main, f.Side } do
+		slabs(m, cf, -half, z - f.Wide / 2, half, z + f.Wide / 2, 41, 28)
+		for i = 0, 20 do -- the middle line, and lights along both edges
+			part(m, V(20, 0.06, 1), cf * CF(-half + 5 + i * 40, 0.27, z), white, M.SmoothPlastic, true)
+			for _, s in { -1, 1 } do
+				tube(m, cf * CF(-half + 5 + i * 40, 0, z + s * (f.Wide / 2 + 2)), 0.7, 0.5, steel, M.Metal, true)
+				part(m, V(0.4, 0.35, 0.4), cf * CF(-half + 5 + i * 40, 0.85, z + s * (f.Wide / 2 + 2)), if i < 2 then rgb(120, 220, 130) elseif i > 18 then rgb(230, 70, 50) else rgb(255, 214, 140), M.Neon, true)
+			end
+		end
+		for _, s in { -1, 1 } do
+			for k = -3, 3 do -- where it begins
+				part(m, V(16, 0.06, 3), cf * CF(s * (half - 14), 0.27, z + k * 7), white, M.SmoothPlastic, true)
+			end
+			for k = 1, 3 do -- rubber left by what came down
+				part(m, V(rnd(40, 90), 0.05, 1.3), cf * CF(s * 190 + rnd(-40, 40), 0.265, z + rnd(-7, 7)), rgb(58, 56, 53), M.SmoothPlastic, true).Transparency = 0.45
+			end
+		end
+		local name = part(m, V(26, 0.06, 14), cf * CF(-half + 42, 0.27, z), white, M.SmoothPlastic, true)
+		name.Transparency = 1
+		local gui = Instance.new("SurfaceGui")
+		gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence = Enum.NormalId.Top, Enum.SurfaceGuiSizingMode.PixelsPerStud, 12, 1
+		local label = Instance.new("TextLabel")
+		label.Size, label.BackgroundTransparency, label.Rotation = UDim2.fromScale(1, 1), 1, 90
+		label.Text, label.TextColor3, label.TextScaled, label.Font = tostring(n), white, true, Enum.Font.SourceSansBold
+		label.Parent, gui.Parent = gui, name
+	end
+	-- the taxiway behind them, the ways across and the apron in front of the hangars
+	slabs(m, cf, -half, 42, 70, 60, 40, 18)
+	for _, x in { -half + 12, -170 } do
+		slabs(m, cf, x - 12, f.Main + f.Wide / 2, x + 12, f.Side - f.Wide / 2, 24, 20)
+		slabs(m, cf, x - 12, f.Side + f.Wide / 2, x + 12, 42, 24, 14)
+	end
+	slabs(m, cf, -300, 60, -40, 112, 26, 26)
+	for i = 0, 11 do
+		part(m, V(20, 0.06, 0.5), cf * CF(-half + 20 + i * 40, 0.27, 51), rgb(196, 160, 60), M.SmoothPlastic, true)
+	end
+	for i = 1, 3 do
+		hangar(cf * CF(-340 + i * 85, 0, 138), i)
+	end
+	tower(cf * CF(4, 0, 92))
+	for i, x in { -300, -212, -128, -40 } do
+		lamp(cf * CF(x, 0, 113), 20, nil)
+	end
+	-- where the men wait: tents, the flag, and which runway is whose
+	tent(cf * CF(-384, 0, 84) * CFrame.Angles(0, pi / 2, 0), 24, cloth, true)
+	tent(cf * CF(-384, 0, 106) * CFrame.Angles(0, pi / 2, 0), 24, cloth, true)
+	tent(cf * CF(-340, 0, 112), 24, cloth, false)
+	flag(cf * CF(-312, 0, 84), color)
+	local ink, back = rgb(34, 34, 32), rgb(196, 188, 164)
+	sign(cf * CF(-362, 0, 37) * CFrame.Angles(0, pi, 0), 9, 4, 3, "RUNWAY 2\nFIGHTER", back, ink)
+	sign(cf * CF(-376, 0, 37) * CFrame.Angles(0, pi, 0), 11, 4, 3, "RUNWAY 1, CROSS HERE\nTRANSPORT PLANE", back, ink)
+	windsock(m, cf * CF(44, 0, 74))
+	-- bombs on their trolley beside the fighter
+	local cart = cf * CF(-318, 0.25, 35) * CFrame.Angles(0, 0.2, 0)
+	part(m, V(13, 0.4, 4), cart * CF(0, 1.5, 0), rgb(92, 96, 70), M.Metal)
+	for _, x in { -4.6, 4.6 } do
+		for _, z in { -2, 2 } do
+			part(m, V(0.6, 1.6, 1.6), cart * CF(x, 0.8, z) * CFrame.Angles(0, pi / 2, 0), rgb(34, 34, 33), M.SmoothPlastic, true).Shape = Enum.PartType.Cylinder
+		end
+	end
+	for i = 0, 3 do
+		local at = cart * CF(-3 + i // 2 * 6.2, 2.3, -1 + i % 2 * 2)
+		part(m, V(3.6, 1.2, 1.2), at, rgb(86, 92, 70), M.Metal).Shape = Enum.PartType.Cylinder
+		part(m, V(1.5, 1.2, 1.2), at * CF(1.8, 0, 0), rgb(86, 92, 70), M.Metal, true).Shape = Enum.PartType.Ball
+		for k = 0, 1 do
+			part(m, V(1.2, 0.1, 1.7), at * CF(-2, 0, 0) * CFrame.Angles(k * pi / 2, 0, 0), rgb(70, 76, 58), M.Metal, true)
+		end
+	end
+	-- fuel, each tank behind its own wall, and a pump on the taxiway
+	for i = 0, 2 do
+		local at = cf * CF(72 + i * 30, 0, 112)
+		part(m, V(27, 4, 24), at * CF(0, -1.7, 0), rgb(126, 123, 116), M.Concrete)
+		for _, s in { -1, 1 } do
+			part(m, V(27, 3, 1), at * CF(0, 1.5, s * 11.5), rgb(134, 131, 124), M.Concrete)
+			part(m, V(1, 3, 24), at * CF(s * 13, 1.5, 0), rgb(134, 131, 124), M.Concrete)
+			part(m, V(1.4, 3.6, 7), at * CF(s * 5, 2, 0), rgb(120, 118, 112), M.Concrete)
+		end
+		part(m, V(19, 9, 9), at * CF(0, 7, 0), shade(rgb(130, 134, 118), rnd(0.9, 1.05)), M.CorrodedMetal).Shape = Enum.PartType.Cylinder
+		tube(m, at * CF(0, 11, 0), 1.6, 1.4, steel, M.Metal, true)
+	end
+	part(m, V(2.4, 4.6, 1.8), cf * CF(62, 2.2, 66), rgb(150, 58, 44), M.Metal)
+	sign(cf * CF(72, 0, 92), 6, 2.6, 3, "FUEL\nNO FLAME", back, rgb(150, 40, 32))
+	for _, x in { -446, 300 } do
+		flakPit(cf * CF(x, 0, 78) * CFrame.Angles(0, -pi / 2, 0))
+	end
+	-- trees on the bank behind, bushes and grass where nobody mows
+	for i = 1, 90 do
+		local north = i % 3 == 0
+		local p = (cf * CF(rnd(-450, 450), 0, if north then rnd(-186, -166) else rnd(150, 186))).Position
+		if north or math.abs((cf:PointToObjectSpace(p)).X + 170) > 140 or cf:PointToObjectSpace(p).Z > 168 then
+			place("Nature", if i % 5 == 0 then "Tree" elseif i % 7 == 0 then "Bush" else "Pine", p.X, p.Z, rnd(0, 6.28), rnd(0.8, 1.3), 0.4)
+		end
+	end
+	for i = 1, 160 do
+		local z = pick({ -146, -52, 34, 76, 100 })
+		local p = (cf * CF(rnd(if z > 70 then 180 else -450, 450), 0, z + rnd(-10, 10))).Position
+		place("Nature", if i % 6 == 0 then "Poppy" else "Grass", p.X, p.Z, rnd(0, 6.28), rnd(0.8, 1.3), 0.2, true)
+	end
+	-- its edge: nobody walks off into the country, planes go through (Tanks)
+	for _, s in { -1, 1 } do
+		for _, w in { { V(4, 300, f.HalfZ * 2), V(s * (f.HalfX - 6), 140, 0) }, { V(f.HalfX * 2, 300, 4), V(0, 140, s * (f.HalfZ - 6)) } } do
+			local p = part(root, w[1], cf * CF(w[2]), rgb(0, 0, 0), M.SmoothPlastic)
+			p.Name, p.Transparency, p.CastShadow, p.CanQuery = "Border", 1, false, false
+		end
+	end
+end
+
 local function graves(cf: CFrame)
 	local m = model("Graves")
 	local wood = rgb(98, 82, 64)
@@ -1604,8 +1881,34 @@ local function furnish()
 					end
 				end
 			end
+			for k = 0, 7 do -- and a gun against what flies, behind it
+				local x, z = near(i, dir + pi + (if k % 2 == 0 then 1 else -1) * (k + 1) // 2 * pi / 5, 12, 30, if i == 3 then 190 else 110)
+				if x then
+					reserve(x, z, 13)
+					for _, side in { { mine, 1 }, { twin, -1 } } do
+						root = side[1] :: any
+						flakPit(onGround(x * side[2] :: number, z * side[2] :: number, -pi / 2 + dir + (if side[2] == 1 then 0 else pi)))
+					end
+					break
+				end
+			end
 			root = map
 		end
+	end
+	local best, hx, hz = math.huge, 0, 0 -- one at headquarters too, where there is room
+	for x = -690, -480, 10 do
+		for z = -240, 240, 10 do
+			local d = math.abs(x - DEPOT[1]) + math.abs(z - DEPOT[2])
+			if d < best and room(x, z, 12) then
+				best, hx, hz = d, x, z
+			end
+		end
+	end
+	if best < math.huge then
+		reserve(hx, hz, 13)
+		both(hx, hz, -pi / 2, function(x, z, yaw)
+			flakPit(onGround(x, z, yaw))
+		end)
 	end
 	for n = 1, #STREAM - 2 do
 		local a, b = STREAM[n], STREAM[n + 1]
@@ -1670,6 +1973,9 @@ local function furnish()
 				place("Nature", if n < 0 then "Poppy" else "Grass", px, pz, yaw, rnd(0.8, 1.35), 0.2, true)
 			end)
 		end
+	end
+	for _, s in { 1, -1 } do
+		airfield(CF(Config.Field.X * s, Config.Field.Y, Config.Field.Z * s) * CFrame.Angles(0, if s == 1 then 0 else pi, 0), if s == 1 then Config.Teams.Red.Color else Config.Teams.Blue.Color, if s == 1 then rgb(104, 106, 82) else rgb(170, 160, 136))
 	end
 	-- the edge of the world: invisible, and the mountains already say "no further"
 	for _, w in { { V(4, 300, HZ * 2), V(HX, 80, 0) }, { V(HX * 2, 300, 4), V(0, 80, HZ) } } do

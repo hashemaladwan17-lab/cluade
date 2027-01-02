@@ -89,7 +89,7 @@ function Drive.step(body: BasePart, state: State, throttle: number, steer: numbe
 	move.VectorVelocity = look * V(1, 0, 1) * state.Speed + V(0, math.clamp((ride - cf.Y) * 7, -45, 22), 0)
 end
 
-Drive.Order = { "Turret", "Roof", "Left", "Right" } -- the mounts there are: what is carried comes after what carries it
+Drive.Order = { "Turret", "Roof", "Left", "Right", "Nose" } -- the mounts there are: what is carried comes after what carries it
 
 -- A gun on a vehicle, in hull space: the axis it swings round, the pivot it tips on, and how far out the muzzle is.
 -- One that sits on a turret is carried round by it. The server writes these on the model, everybody reads them there.

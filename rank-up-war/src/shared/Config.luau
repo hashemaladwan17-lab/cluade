@@ -65,7 +65,7 @@ Config.War = {
 	-- supplies: what sectors bring in, and what vehicles and artillery use up
 	Start = 180, Most = 400, Low = 40,
 	Reserve = 10, -- a minute, from home, whatever an army holds
-	Cost = { Tank = 60, Ifv = 45, Carrier = 35, Truck = 25, Lorry = 10, Heli = 40, Artillery = 15 } :: { [string]: number },
+	Cost = { Tank = 60, Ifv = 45, Carrier = 35, Truck = 25, Lorry = 10, Heli = 40, Plane = 45, Fighter = 50, Artillery = 15 } :: { [string]: number },
 	DugIn = 180, -- seconds an army holds a sector before its defences stand
 	Switch = 600, -- seconds before you can change armies again
 	PayEvery = 300, Pay = 25, PaySector = 10, -- seconds; and pay for your service, more for every sector your army holds
@@ -147,7 +147,7 @@ Config.Crew = {
 	Commander = { Name = "Commander", Verb = "Take command" },
 	Gunner2 = { Name = "Right gunner", Verb = "Man the gun" },
 } :: { [string]: { Name: string, Verb: string, Rides: boolean? } }
-for i = 1, 9 do
+for i = 1, 10 do
 	Config.Crew["Rider" .. i] = { Name = "Passenger", Verb = "Get in", Rides = true }
 end
 -- A bot at the wheel gives those who want to come along so many seconds. One that only carries people and stands
@@ -158,14 +158,23 @@ Config.Ride = { Wait = 8, Back = 60, Unseen = 120 }
 -- speed by more than this hurts it, by Hurt for every stud a second over that.
 Config.Air = { Rope = 55, Still = 12, RopeSink = 24, Sink = 15, Start = 5, Crash = 15, Hurt = 11 }
 
+-- Planes are not for the valley: behind the hills at each army's back is an airfield, and from there they have all this
+-- sky, over land that is only there to be looked at (client Far). Main and Side: how far off its middle the two runways are.
+Config.Airspace = { HalfX = 3600, HalfZ = 2000, Ceiling = 900 }
+Config.Field = { X = -1900, Z = 0, Y = 16, HalfX = 480, HalfZ = 190, Long = 820, Wide = 56, Main = -96, Side = 0, Deploy = { -350, 62 }, Spots = { Plane = { -360, -96 }, Fighter = { -340, 0 } } :: { [string]: { number } } }
+-- Stall: too slow to fly. Steep: how far up and down it can point. Lean and Roll: how far it banks, and how fast. Brake: on
+-- its wheels, half of it in the air.
+export type Wing = { Stall: number, Steep: number, Lean: number, Roll: number, Brake: number }
+
 -- What turns on a vehicle: how far its gun tips and how fast it swings (radians), who aims it, the machine gun in it,
 -- and the mount that carries it. Views: where each man looks from; the second one is a key away.
-export type Mount = { By: string, Low: number, High: number, Swing: number, Lift: number, Gun: string, Coax: Vector3?, On: string?, Eye: Vector3?, Arc: { number }? } -- Arc: for a gun in a door, the middle of what it can turn through and how far to either side. Coax: where the muzzle of that machine gun is, from the pivot, when it sits beside a bigger gun. Eye: where the gunner's sight is, from the pivot
+export type Mount = { By: string, Low: number, High: number, Swing: number, Lift: number, Gun: string, Coax: Vector3?, On: string?, Eye: Vector3?, Arc: { number }?, Stiff: boolean? } -- Stiff: built in, the whole plane points it. Arc: for a gun in a door, the middle of what it can turn through and how far to either side. Coax: where the muzzle of that machine gun is, from the pivot, when it sits beside a bigger gun. Eye: where the gunner's sight is, from the pivot
 export type Air = { Climb: number, Sink: number, Lift: number, Ceiling: number, Spin: number } -- studs a second up and down, and how fast that changes; how high it may go; how fast it turns without its tail rotor
 export type Vehicle = {
 	Name: string,
 	Pilot: string?, -- what the driver of this one is called
 	Air: Air?, -- flies, see Fly
+	Wing: Wing?, -- and does it on wings, see Wing
 	Sound: string?,
 	Crew: { string }, -- in the order in which the places fill up
 	Views: { [string]: { string } }, -- by place; Rider for all passengers
@@ -201,7 +210,7 @@ Config.Tank = {
 	Health = 1000, Speed = 30, Accel = 12, Turn = 0.65,
 	Ride = 3, Body = Vector3.new(11.4, 4.4, 23), Slit = Vector3.new(-3.4, 1, -11.3), Bullet = 0, -- under the barrel and well beside it
 	First = 20, Respawn = 100, BotAfter = 40, BotStop = 95, BotSight = 420,
-	Hurt = { Rocket = 400, AP = 420, HE = 180, Drone = 450, Shell = 500, Frag = 40, Auto = 5 },
+	Hurt = { Rocket = 400, AP = 420, HE = 180, Drone = 450, Shell = 500, Frag = 40, Auto = 5, Bomb = 700, Cannon = 4 },
 	Parts = { TrackL = 140, TrackR = 140, Engine = 300, Turret = 450, Gun = 450 },
 	Shells = { AP = 14, HE = 18 }, Reload = 5, Smoke = 2,
 } :: Vehicle
@@ -213,7 +222,7 @@ Config.Truck = {
 	Health = 450, Speed = 46, Accel = 16, Turn = 0.95,
 	Ride = 2.4, Body = Vector3.new(7, 3.2, 17), Bullet = 0.35,
 	First = 12, Respawn = 60, BotAfter = 30, BotStop = 75, BotSight = 380,
-	Hurt = { Rocket = 450, AP = 450, HE = 450, Drone = 450, Shell = 450, Frag = 160, Auto = 110 },
+	Hurt = { Rocket = 450, AP = 450, HE = 450, Drone = 450, Shell = 450, Frag = 160, Auto = 110, Bomb = 450, Cannon = 60 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- Takes a squad up to the fighting behind armour that stops rifles, not heavy guns, and gives fire when they are out.
@@ -226,7 +235,7 @@ Config.Carrier = {
 	Ride = 2.8, Body = Vector3.new(9.6, 4.6, 25), Slit = Vector3.new(-1.8, 2.6, -8), Bullet = 0,
 	Hold = { At = Vector3.new(0, 2.3, 4.5), Size = Vector3.new(7, 5, 9) },
 	First = 60, Respawn = 90, BotAfter = 60, BotStop = 85, BotSight = 400,
-	Hurt = { Rocket = 600, AP = 600, HE = 350, Drone = 600, Shell = 600, Frag = 60, Auto = 40, Heavy = 7 },
+	Hurt = { Rocket = 600, AP = 600, HE = 350, Drone = 600, Shell = 600, Frag = 60, Auto = 40, Heavy = 7, Bomb = 600, Cannon = 24 },
 	Parts = { Engine = 220, Turret = 220 }, Shells = {}, Reload = 0, Smoke = 1,
 } :: Vehicle
 -- Its cannon eats trucks and carriers and scratches tanks; a tank or two rockets are the end of it.
@@ -239,7 +248,7 @@ Config.Ifv = {
 	Ride = 2.7, Body = Vector3.new(10.4, 4.2, 22), Slit = Vector3.new(-1.8, 2, -7), Bullet = 0,
 	Hold = { At = Vector3.new(0, 2.1, 6), Size = Vector3.new(6.6, 4.8, 6.6) },
 	First = 150, Respawn = 120, BotAfter = 60, BotStop = 90, BotSight = 420,
-	Hurt = { Rocket = 500, AP = 650, HE = 300, Drone = 600, Shell = 600, Frag = 50, Auto = 26, Heavy = 2 },
+	Hurt = { Rocket = 500, AP = 650, HE = 300, Drone = 600, Shell = 600, Frag = 50, Auto = 26, Heavy = 2, Bomb = 650, Cannon = 12 },
 	Parts = { TrackL = 120, TrackR = 120, Engine = 250, Turret = 300, Gun = 300 }, Shells = {}, Reload = 0, Smoke = 2,
 } :: Vehicle
 -- An unarmed lorry with benches. Get in the back and a bot takes you to the front.
@@ -251,7 +260,7 @@ Config.Lorry = {
 	Ride = 2.8, Body = Vector3.new(8.4, 3.4, 25), Bullet = 0.3,
 	Hold = { At = Vector3.new(0, 4.4, 5), Size = Vector3.new(7.6, 5, 13) },
 	First = 8, Respawn = 45, BotAfter = math.huge, BotStop = 130, BotSight = 0,
-	Hurt = { Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90 },
+	Hurt = { Rocket = 400, AP = 400, HE = 400, Drone = 400, Shell = 400, Frag = 130, Auto = 90, Bomb = 400, Cannon = 50 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- Takes eight men over the front, and two guns in its doors cover them. Rifles wear it down, heavy guns make short work of it.
@@ -268,8 +277,46 @@ Config.Heli = {
 	Ride = 4.6, Body = Vector3.new(8.6, 8, 46), Bullet = 0.2,
 	Hold = { At = Vector3.new(0, 2.4, 1), Size = Vector3.new(7.4, 5.4, 12), Sides = true },
 	First = 45, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 420,
-	Hurt = { Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9 },
+	Hurt = { Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9, Bomb = 550, Cannon = 50, Flak = 60 },
 	Parts = { Engine = 200, Tail = 130 }, Shells = {}, Reload = 0, Smoke = 0,
+} :: Vehicle
+-- Brings ten men over the front from the airfield and is gone again. Nothing protects it but its height.
+Config.Plane = {
+	Name = "Transport plane", Pilot = "Pilot", Tracks = false, Open = true, Sound = "Propeller", Mounts = {},
+	Crew = { "Driver", "Rider1", "Rider2", "Rider3", "Rider4", "Rider5", "Rider6", "Rider7", "Rider8", "Rider9", "Rider10" },
+	Views = { Driver = { "Chase", "Cab" }, Rider = { "Hold", "Chase" } },
+	Air = { Climb = 0, Sink = 0, Lift = 0, Ceiling = 900, Spin = 0 },
+	Wing = { Stall = 78, Steep = 0.6, Lean = 0.7, Roll = 0.9, Brake = 24 },
+	Health = 900, Speed = 170, Accel = 24, Turn = 0.5,
+	Ride = 5.6, Body = Vector3.new(12, 11, 88), Bullet = 0.15,
+	Hold = { At = Vector3.new(0, 4.6, 2), Size = Vector3.new(9, 8, 34) },
+	First = 20, Respawn = 150, BotAfter = math.huge, BotStop = 0, BotSight = 0,
+	Hurt = { Rocket = 700, AP = 900, HE = 900, Drone = 700, Shell = 900, Bomb = 900, Frag = 130, Auto = 70, Flak = 60, Heavy = 15, Coax = 8, Cannon = 45 },
+	Parts = { Engine = 320 }, Shells = {}, Reload = 0, Smoke = 0,
+} :: Vehicle
+-- One man, a gun that points where the plane does, and two bombs. Then it has to go home for more.
+Config.Fighter = {
+	Name = "Fighter", Pilot = "Pilot", Tracks = false, Open = true, Sound = "Jet",
+	Crew = { "Driver" }, Views = { Driver = { "Chase", "Cab" } },
+	Mounts = { Nose = { By = "Driver", Low = -0.05, High = 0.05, Swing = 3, Lift = 3, Gun = "Cannon", Arc = { 0, 0.05 }, Stiff = true } },
+	Air = { Climb = 0, Sink = 0, Lift = 0, Ceiling = 900, Spin = 0 },
+	Wing = { Stall = 100, Steep = 1.25, Lean = 1.25, Roll = 2.6, Brake = 34 },
+	Health = 480, Speed = 310, Accel = 46, Turn = 1,
+	Ride = 4, Body = Vector3.new(7, 7, 48), Bullet = 0.2,
+	First = 90, Respawn = 180, BotAfter = 120, BotStop = 0, BotSight = 900,
+	Hurt = { Rocket = 480, AP = 480, HE = 480, Drone = 480, Shell = 480, Bomb = 480, Frag = 130, Auto = 75, Flak = 55, Heavy = 17, Coax = 9, Cannon = 50 },
+	Parts = { Engine = 200 }, Shells = { Bomb = 2 }, Reload = 0.4, Smoke = 0,
+} :: Vehicle
+-- Two barrels against what flies. Its bot shoots at nothing else, and nobody gets it down to where men are.
+Config.Flak = {
+	Name = "Flak gun", Crew = { "Gunner" }, Tracks = false, Open = true, Fixed = true,
+	Views = { Gunner = { "Gun" } },
+	Mounts = { Turret = { By = "Gunner", Low = 0.05, High = 1.35, Swing = 1.7, Lift = 1.3, Gun = "Flak" } },
+	Health = 220, Speed = 0, Accel = 0, Turn = 0,
+	Ride = 1.6, Body = Vector3.new(5, 2.6, 6), Bullet = 0,
+	First = 0, Respawn = 150, BotAfter = 20, BotStop = 0, BotSight = 950,
+	Hurt = { Rocket = 220, AP = 220, HE = 220, Drone = 220, Shell = 220, Bomb = 220, Frag = 120, Auto = 50, Heavy = 12, Cannon = 24 },
+	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
 -- The machine gun in a defence line. An army finds it there with the rest of what it has dug; a bot mans it when nobody does.
 Config.Nest = {
@@ -279,10 +326,10 @@ Config.Nest = {
 	Health = 150, Speed = 0, Accel = 0, Turn = 0,
 	Ride = 1.4, Body = Vector3.new(2.6, 2.4, 2.4), Bullet = 0,
 	First = 0, Respawn = 150, BotAfter = 40, BotStop = 0, BotSight = 300,
-	Hurt = { Rocket = 150, AP = 150, HE = 150, Drone = 150, Shell = 150, Frag = 110, Auto = 50, Heavy = 12 },
+	Hurt = { Rocket = 150, AP = 150, HE = 150, Drone = 150, Shell = 150, Frag = 110, Auto = 50, Heavy = 12, Bomb = 150, Cannon = 24 },
 	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
-Config.Vehicles = { Nest = Config.Nest, Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
+Config.Vehicles = { Plane = Config.Plane, Fighter = Config.Fighter, Flak = Config.Flak, Nest = Config.Nest, Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
 Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engine", Turret = "Turret drive", Gun = "Main gun", Tail = "Tail rotor" } :: { [string]: string }
 -- Inside: seconds for the crew to get a part going again, to that much of its strength, standing still.
 -- Outside: seconds for a soldier beside it, and how much of its health that brings back.
@@ -293,6 +340,7 @@ Config.Screen = { Spread = 30, Radius = 17, Lasts = 14 } -- a tank's smoke: how 
 Config.Shells = {
 	AP = { Name = "Armour-piercing", Velocity = 1700, Drop = 20, Range = 1800, Radius = 7, Damage = 150, Size = 0.8 },
 	HE = { Name = "High explosive", Velocity = 1300, Drop = 20, Range = 1600, Radius = 20, Damage = 210, Size = 1.4 },
+	Bomb = { Name = "Bomb", Velocity = 0, Drop = 60, Range = 4000, Radius = 30, Damage = 260, Size = 2.2 }, -- as fast as the plane was
 } :: { [string]: { Name: string, Velocity: number, Drop: number, Range: number, Radius: number, Damage: number, Size: number } }
 Config.Rocket = { Velocity = 420, Drop = 14, Range = 1100, Radius = 15, Damage = 150, Size = 1 }
 Config.Gadgets = {
@@ -377,6 +425,8 @@ Config.Weapons = {
 	Tripod = weapon({ Name = "Mounted machine gun", Class = "Vehicle", Level = 1, Damage = 40, MinDamage = 28, Range = 360, MaxRange = 1300, Velocity = 2800, Rpm = 600, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.35, AimSpread = 0.35, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.95 }),
 	Heavy = weapon({ Name = "Heavy machine gun", Class = "Vehicle", Level = 1, Damage = 46, MinDamage = 34, Range = 450, MaxRange = 1500, Velocity = 2900, Rpm = 480, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.8 }),
 	Auto = weapon({ Name = "30 mm cannon", Class = "Vehicle", Level = 1, Damage = 95, MinDamage = 85, Range = 700, MaxRange = 1600, Velocity = 2600, Rpm = 210, Auto = true, Mag = 40, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.72 }),
+	Cannon = weapon({ Name = "20 mm cannon", Class = "Vehicle", Level = 1, Damage = 70, MinDamage = 55, Range = 700, MaxRange = 1600, Velocity = 2900, Rpm = 900, Auto = true, Mag = 90, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.5, AimSpread = 0.5, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Lmg", Pitch = 0.7 }),
+	Flak = weapon({ Name = "23 mm twin cannon", Class = "Vehicle", Level = 1, Damage = 60, MinDamage = 50, Range = 900, MaxRange = 1600, Velocity = 2700, Rpm = 420, Auto = true, Mag = 50, Spare = 0, Reload = 6, Pellets = 1, Spread = 0.6, AimSpread = 0.6, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.9 }),
 	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
 	-- second guns: each trades something for what it gains
 	Battle = weapon({ Name = "B7 Battle Rifle", Class = "Rifleman", Level = 3, Damage = 50, MinDamage = 36, Range = 340, MaxRange = 1300, Velocity = 2800, Rpm = 520, Auto = true, Mag = 20, Spare = 5, Reload = 2.8, Pellets = 1, Spread = 4.2, AimSpread = 0.05, Kick = 1.5, Drift = 0.45, AimFov = 44, AimTime = 0.3, Weight = 0.96, Length = 3.5, Sound = "Rifle", Pitch = 0.88 }),
@@ -442,7 +492,7 @@ Config.Fit = {
 	Precision = { Optic = LONG, Muzzle = { "Suppressor", "", "FlashHider", "Compensator", "Brake" }, Guard = { "", "Covers" }, Grip = { "Bipod", "", "Vertical", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = { "", "Skeleton", "Pad" } },
 	Pistol = { Optic = { "Irons", "RedDot" }, Muzzle = { "", "Compensator", "Suppressor" }, Laser = LASER, Light = LIGHT, Mag = { "", "Extended" } },
 	Revolver = { Optic = { "Irons", "RedDot" }, Laser = LASER },
-	Heavy = {}, Coax = {}, Auto = {}, Tripod = {},
+	Heavy = {}, Coax = {}, Auto = {}, Tripod = {}, Cannon = {}, Flak = {},
 } :: { [string]: { [string]: { string } } }
 Config.Lit = 0.85 -- a laser or a light that is on: bots see its owner this far even at night, 1 as by day
 Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
@@ -477,8 +527,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Nest = 20, Post = 40, Repair = 10, Win = 250, Loss = 100 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Nest = 60, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Plane = 90, Fighter = 100, Flak = 30, Nest = 20, Post = 40, Repair = 10, Win = 250, Loss = 100 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Plane = 300, Fighter = 300, Flak = 80, Nest = 60, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {
@@ -545,6 +595,8 @@ Config.Sounds = {
 	Shell = { Id = id(121988421012553), Volume = 1 },
 	TankEngine = { Id = id(101816818437264), Volume = 0.7 },
 	Rotor = { Id = "", Volume = 0.9, Near = 60, Far = 1100 },
+	Propeller = { Id = "", Volume = 0.9, Near = 70, Far = 1300 },
+	Jet = { Id = "", Volume = 1, Near = 80, Far = 2000 },
 	Cannon = { Id = id(70858440279746), Volume = 1.4 },
 	Rocket = { Id = id(153230666), Volume = 1 },
 	Wind = { Id = id(5516579371), Volume = 0.25 },

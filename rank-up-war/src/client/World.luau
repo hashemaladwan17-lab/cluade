@@ -404,20 +404,26 @@ function World.smoke(at: Vector3, radius: number, lasts: number)
 end
 
 -- A tank shell or rocket on its way. The server decides where it lands; this only draws it.
-function World.missile(weapon: string, from: Vector3, dir: Vector3)
+function World.missile(weapon: string, from: Vector3, dir: Vector3, speed: number)
 	local shell = Config.Shells[weapon]
 	local spec = shell or Config.Rocket
-	World.sound(if shell then "Cannon" else weapon, from)
-	World.flash(from, dir, false)
-	if shell then
+	local bomb = weapon == "Bomb"
+	if not bomb then
+		World.sound(if shell then "Cannon" else weapon, from)
+		World.flash(from, dir, false)
+	end
+	if shell and not bomb then
 		dust(from, dir, Color3.fromRGB(140, 132, 118), 9)
 		World.Shake = math.max(World.Shake, math.clamp(0.8 - (from - World.eye()).Magnitude / 120, 0, 0.8))
 	end
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	p.Size, p.Position, p.Material, p.Color = V(0.3, 0.3, 2.2), from, Enum.Material.Neon, Color3.fromRGB(255, 170, 96)
+	if bomb then
+		p.Shape, p.Size, p.Material, p.Color = Enum.PartType.Cylinder, V(5, 1, 1), Enum.Material.Metal, Color3.fromRGB(62, 66, 52)
+	end
 	p.Parent = fx
-	Debris:AddItem(p, spec.Range / spec.Velocity + 1)
+	Debris:AddItem(p, if bomb then 12 else spec.Range / speed + 1)
 	if weapon == "Rocket" then
 		local e: any = Instance.new("ParticleEmitter")
 		e.Texture, e.Rate, e.Lifetime, e.Speed = SMOKE, 90, NumberRange.new(0.8, 1.6), NumberRange.new(0, 2)
@@ -427,11 +433,11 @@ function World.missile(weapon: string, from: Vector3, dir: Vector3)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { fx, workspace.CurrentCamera :: any }
 	params.IgnoreWater = true
-	local at, vel, went = from, dir * spec.Velocity, 0
+	local at, vel, went = from, dir * speed, 0
 	local fly: RBXScriptConnection
 	fly = RunService.RenderStepped:Connect(function(dt)
 		vel -= V(0, spec.Drop * dt, 0)
-		went += spec.Velocity * dt
+		went += vel.Magnitude * dt
 		local hit = if went > 12 then workspace:Raycast(at, vel * dt, params) else nil -- let it clear the barrel first
 		if hit or went > spec.Range or not p.Parent then
 			fly:Disconnect()
@@ -443,7 +449,7 @@ function World.missile(weapon: string, from: Vector3, dir: Vector3)
 			return
 		end
 		at += vel * dt
-		p.CFrame = CFrame.lookAlong(at, vel)
+		p.CFrame = CFrame.lookAlong(at, vel) * (if bomb then CFrame.Angles(0, math.pi / 2, 0) else CFrame.identity)
 	end)
 end
 
