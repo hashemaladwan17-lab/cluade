@@ -40,7 +40,13 @@ export type Weapon = {
 export type Setup = { Gun: string, Side: string, Gadget: string, Vest: string, Builds: { [string]: { [string]: string } } }
 export type Item = { Name: string, Level: number, Army: string?, Gear: string?, Like: string?, Top: Color3?, Legs: Color3?, Glove: Color3? } -- to wear
 export type Skin = { Name: string, Price: number, Tint: Color3 }
-export type Reward = { Coins: number?, Skin: string? }
+export type Reward = { Coins: number?, Skin: string?, Xp: number? }
+export type Order = { Id: string, Stat: string?, Text: string, Goal: number, Coins: number, Xp: number, Team: boolean? }
+export type Event = {
+	Id: string, Name: string, Text: string,
+	Cost: { [string]: number }?, Back: { [string]: number }?, Hour: number?, Weather: { string }?, Snow: boolean?,
+	Task: { Stat: string, Text: string, Goal: number },
+}
 
 local Config = {}
 
@@ -102,15 +108,16 @@ Config.Stream = { { 0, 0 }, { -9, -34 }, { -21, -72 }, { -24, -96 }, { -42, -134
 
 -- One day in the valley: minutes of play from dawn to dusk, and through the night. A server starts at 8 in the morning.
 Config.Day = { Start = 8, Dawn = 5.5, Dusk = 18.5, Light = 40, Dark = 8, Night = 0.6 } :: { [string]: number } -- Night: how far bots see in the dark
--- Cover and Thick: the clouds. Density and Haze: the air. Sun: how much of it gets through. Rain: 0 to 1. Wind: studs a
+-- Cover and Thick: the clouds. Density and Haze: the air. Sun: how much of it gets through. Rain and Snow: 0 to 1. Wind: studs a
 -- second. Sight: how far bots see, because you don't see further either. Next: what may follow.
 Config.Weather = {
-	Clear = { Cover = 0.5, Thick = 0.45, Density = 0.27, Haze = 1.1, Sun = 1, Rain = 0, Wind = 7, Sight = 1, Next = { "Cloudy", "Cloudy", "Fog" } },
-	Cloudy = { Cover = 0.78, Thick = 0.75, Density = 0.31, Haze = 1.6, Sun = 0.62, Rain = 0, Wind = 12, Sight = 0.95, Next = { "Clear", "Rain", "Rain", "Clear" } },
-	Rain = { Cover = 0.92, Thick = 0.95, Density = 0.38, Haze = 2.1, Sun = 0.38, Rain = 0.65, Wind = 16, Sight = 0.75, Next = { "Cloudy", "Storm", "Clear" } },
-	Storm = { Cover = 1, Thick = 1, Density = 0.42, Haze = 2.5, Sun = 0.26, Rain = 1, Wind = 26, Sight = 0.65, Next = { "Rain" } },
-	Fog = { Cover = 1, Thick = 0.6, Density = 0.86, Haze = 9, Sun = 0.55, Rain = 0, Wind = 3, Sight = 0.45, Next = { "Clear", "Cloudy" } },
-} :: { [string]: { Cover: number, Thick: number, Density: number, Haze: number, Sun: number, Rain: number, Wind: number, Sight: number, Next: { string } } }
+	Clear = { Cover = 0.5, Thick = 0.45, Density = 0.27, Haze = 1.1, Sun = 1, Rain = 0, Snow = 0, Wind = 7, Sight = 1, Next = { "Cloudy", "Cloudy", "Fog" } },
+	Cloudy = { Cover = 0.78, Thick = 0.75, Density = 0.31, Haze = 1.6, Sun = 0.62, Rain = 0, Snow = 0, Wind = 12, Sight = 0.95, Next = { "Clear", "Rain", "Rain", "Clear" } },
+	Rain = { Cover = 0.92, Thick = 0.95, Density = 0.38, Haze = 2.1, Sun = 0.38, Rain = 0.65, Snow = 0, Wind = 16, Sight = 0.75, Next = { "Cloudy", "Storm", "Clear" } },
+	Storm = { Cover = 1, Thick = 1, Density = 0.42, Haze = 2.5, Sun = 0.26, Rain = 1, Snow = 0, Wind = 26, Sight = 0.65, Next = { "Rain" } },
+	Fog = { Cover = 1, Thick = 0.6, Density = 0.86, Haze = 9, Sun = 0.55, Rain = 0, Snow = 0, Wind = 3, Sight = 0.45, Next = { "Clear", "Cloudy" } },
+	Snow = { Cover = 0.95, Thick = 0.8, Density = 0.42, Haze = 3.2, Sun = 0.5, Rain = 0, Snow = 1, Wind = 8, Sight = 0.7, Next = { "Cloudy" } }, -- special operations only
+} :: { [string]: { Cover: number, Thick: number, Density: number, Haze: number, Sun: number, Rain: number, Snow: number, Wind: number, Sight: number, Next: { string } } }
 Config.WeatherLasts = { 4, 8 } -- minutes
 -- The light through the day; the hours between are mixed. Sun: Lighting.Brightness. Sky and Room: ambient light outdoors
 -- and in. Air and Far: the atmosphere. Roblox's sun is up from 6 to 18.
@@ -592,18 +599,8 @@ Config.Daily = {
 Config.Playtime = {
 	{ Minutes = 10, Coins = 100 }, { Minutes = 25, Coins = 200 }, { Minutes = 45, Coins = 400 },
 }
-Config.Quests = {
-	{ Id = "Kills", Text = "Eliminate %d enemies", Goal = 20, Coins = 200 },
-	{ Id = "Captures", Text = "Secure %d sectors", Goal = 3, Coins = 200 },
-	{ Id = "Headshots", Text = "Eliminate %d enemies with headshots", Goal = 5, Coins = 250 },
-	{ Id = "Minutes", Text = "Serve %d minutes at the front", Goal = 30, Coins = 200 },
-	{ Id = "Posts", Text = "Blow up or repair %d command posts", Goal = 2, Coins = 250 },
-	{ Id = "Frags", Text = "Eliminate %d enemies with grenades", Goal = 3, Coins = 250 },
-	{ Id = "LongShots", Text = "Eliminate %d enemies beyond 100 metres", Goal = 4, Coins = 250 },
-}
-Config.QuestsPerDay = 3
-
-Config.Season = { Name = "CAMPAIGN 1", XpPerTier = 1500, Free = {} :: { [number]: Reward }, Gold = {} :: { [number]: Reward } }
+-- A campaign lasts twelve weeks and the next one starts with empty tiers. First: the week the first began, see Rules.week.
+Config.Season = { First = 2974, Weeks = 12, XpPerTier = 1500, Free = {} :: { [number]: Reward }, Gold = {} :: { [number]: Reward } }
 for tier = 1, 20 do
 	Config.Season.Free[tier] = { Coins = if tier % 5 == 0 then 250 else 75 }
 	Config.Season.Gold[tier] = { Coins = if tier % 5 == 0 then 600 else 200 }
@@ -613,6 +610,114 @@ Config.Season.Gold[1] = { Skin = "Grey" }
 Config.Season.Gold[10] = { Skin = "Winter" }
 Config.Season.Gold[20] = { Skin = "Veteran" }
 Config.FriendBonus = 0.1
+
+-- Ranks, the same in both armies. Level: the career level that earns it. Chevrons, Bars and Stars: its badge.
+Config.Ranks = {
+	{ Level = 1, Name = "Recruit", Short = "RCT", Chevrons = 0, Bars = 0, Stars = 0 },
+	{ Level = 2, Name = "Private", Short = "PVT", Chevrons = 1, Bars = 0, Stars = 0 },
+	{ Level = 4, Name = "Private first class", Short = "PFC", Chevrons = 1, Bars = 1, Stars = 0 },
+	{ Level = 7, Name = "Corporal", Short = "CPL", Chevrons = 2, Bars = 0, Stars = 0 },
+	{ Level = 11, Name = "Sergeant", Short = "SGT", Chevrons = 3, Bars = 0, Stars = 0 },
+	{ Level = 16, Name = "Staff sergeant", Short = "SSG", Chevrons = 3, Bars = 1, Stars = 0 },
+	{ Level = 22, Name = "First sergeant", Short = "1SG", Chevrons = 3, Bars = 2, Stars = 0 },
+	{ Level = 29, Name = "Warrant officer", Short = "WO", Chevrons = 0, Bars = 2, Stars = 0 },
+	{ Level = 37, Name = "Lieutenant", Short = "LT", Chevrons = 0, Bars = 0, Stars = 1 },
+	{ Level = 46, Name = "Captain", Short = "CPT", Chevrons = 0, Bars = 0, Stars = 2 },
+	{ Level = 56, Name = "Major", Short = "MAJ", Chevrons = 0, Bars = 1, Stars = 1 },
+	{ Level = 68, Name = "Lieutenant colonel", Short = "LTC", Chevrons = 0, Bars = 1, Stars = 2 },
+	{ Level = 82, Name = "Colonel", Short = "COL", Chevrons = 0, Bars = 1, Stars = 3 },
+	{ Level = 100, Name = "Brigadier general", Short = "BG", Chevrons = 0, Bars = 2, Stars = 1 },
+	{ Level = 130, Name = "Major general", Short = "MG", Chevrons = 0, Bars = 2, Stars = 2 },
+	{ Level = 170, Name = "General", Short = "GEN", Chevrons = 0, Bars = 2, Stars = 3 },
+}
+Config.RankPay = 250 -- for a promotion
+
+-- What a soldier is asked to do: three things a day and three a week, one of each that you do for others (Team), and one
+-- while a special operation runs. Id, or Stat where it is given: what is counted, see Progress.count.
+Config.Orders = {
+	Quests = {
+		{ Id = "Kills", Text = "Eliminate %d enemies", Goal = 20, Coins = 200, Xp = 300 },
+		{ Id = "Captures", Text = "Secure %d sectors", Goal = 3, Coins = 200, Xp = 300 },
+		{ Id = "Headshots", Text = "Eliminate %d enemies with headshots", Goal = 5, Coins = 250, Xp = 300 },
+		{ Id = "Minutes", Text = "Serve %d minutes at the front", Goal = 30, Coins = 200, Xp = 300 },
+		{ Id = "Posts", Text = "Blow up or repair %d command posts", Goal = 2, Coins = 250, Xp = 300 },
+		{ Id = "Frags", Text = "Eliminate %d enemies with grenades", Goal = 3, Coins = 250, Xp = 300 },
+		{ Id = "LongShots", Text = "Eliminate %d enemies beyond 100 metres", Goal = 4, Coins = 250, Xp = 300 },
+		{ Id = "Vehicles", Text = "Destroy %d enemy vehicle", Goal = 1, Coins = 250, Xp = 300 },
+		{ Id = "Revives", Text = "Get %d teammates back on their feet", Goal = 3, Coins = 250, Xp = 300, Team = true },
+		{ Id = "Objectives", Text = "Complete %d objectives with your squad", Goal = 2, Coins = 250, Xp = 300, Team = true },
+		{ Id = "Repairs", Text = "Repair vehicles of your army %d times", Goal = 3, Coins = 250, Xp = 300, Team = true },
+		{ Id = "Spotted", Text = "Mark %d enemies that teammates then eliminate", Goal = 4, Coins = 250, Xp = 300, Team = true },
+		{ Id = "Assists", Text = "Help teammates eliminate %d enemies", Goal = 6, Coins = 250, Xp = 300, Team = true },
+	},
+	Weekly = {
+		{ Id = "Kills", Text = "Eliminate %d enemies", Goal = 120, Coins = 900, Xp = 2000 },
+		{ Id = "Captures", Text = "Secure %d sectors", Goal = 15, Coins = 900, Xp = 2000 },
+		{ Id = "Minutes", Text = "Serve %d minutes at the front", Goal = 150, Coins = 900, Xp = 2000 },
+		{ Id = "Vehicles", Text = "Destroy %d enemy vehicles", Goal = 8, Coins = 1000, Xp = 2000 },
+		{ Id = "LongShots", Text = "Eliminate %d enemies beyond 100 metres", Goal = 20, Coins = 1000, Xp = 2000 },
+		{ Id = "Posts", Text = "Blow up or repair %d command posts", Goal = 10, Coins = 900, Xp = 2000 },
+		{ Id = "Revives", Text = "Get %d teammates back on their feet", Goal = 20, Coins = 1000, Xp = 2000, Team = true },
+		{ Id = "Objectives", Text = "Complete %d objectives with your squad", Goal = 12, Coins = 1000, Xp = 2000, Team = true },
+		{ Id = "Spotted", Text = "Mark %d enemies that teammates then eliminate", Goal = 25, Coins = 1000, Xp = 2000, Team = true },
+	},
+	Special = {},
+} :: { [string]: { Order } }
+Config.OrdersGiven = 3
+
+-- Special operations: from Friday noon to Monday noon (UTC) the war is different, in this order week after week. Cost and
+-- Back: shares of the usual supplies and the usual wait. Hour: it stays that time of day. Weather: only these. Task: what
+-- there is to do, see Config.Orders.
+Config.Events = {
+	{ Id = "Steel", Name = "STEEL SPEARHEAD", Text = "Tanks, fighting vehicles and carriers cost half the supplies and come back twice as fast. Bring rockets and mines.",
+		Cost = { Tank = 0.5, Ifv = 0.5, Carrier = 0.5 }, Back = { Tank = 0.5, Ifv = 0.5, Carrier = 0.5 },
+		Task = { Stat = "Vehicles", Text = "Destroy %d enemy vehicles", Goal = 4 } },
+	{ Id = "Night", Name = "NIGHT OFFENSIVE", Text = "The fighting goes on in the dark. Nobody sees far, and everybody sees your weapon light.",
+		Hour = 22, Task = { Stat = "Kills", Text = "Eliminate %d enemies at night", Goal = 30 } },
+	{ Id = "Winter", Name = "WINTER FRONT", Text = "Snow lies in the valley and more is falling. The front has to move all the same.",
+		Snow = true, Weather = { "Snow", "Cloudy", "Snow", "Fog" }, Task = { Stat = "Captures", Text = "Secure %d sectors in the snow", Goal = 5 } },
+	{ Id = "Air", Name = "AIR BRIDGE", Text = "Helicopters and planes cost half the supplies and come back twice as fast. Man the flak guns.",
+		Cost = { Heli = 0.5, Plane = 0.5, Fighter = 0.5 }, Back = { Heli = 0.5, Plane = 0.5, Fighter = 0.5 },
+		Task = { Stat = "Objectives", Text = "Complete %d objectives with your squad", Goal = 4 } },
+	{ Id = "Storm", Name = "STORM FRONT", Text = "Rain and thunder for three days. Little is heard and less is seen: get close.",
+		Weather = { "Rain", "Storm", "Rain" }, Task = { Stat = "Kills", Text = "Eliminate %d enemies in the storm", Goal = 30 } },
+	{ Id = "Guns", Name = "ARTILLERY DUEL", Text = "Artillery costs a third of the supplies and is ready again in half the time. Dig in, or keep moving.",
+		Cost = { Artillery = 0.34 }, Back = { Artillery = 0.5 }, Task = { Stat = "Posts", Text = "Blow up or repair %d command posts", Goal = 3 } },
+} :: { Event }
+Config.EventXp = 1.25 -- experience while one runs
+for _, e in Config.Events do
+	table.insert(Config.Orders.Special, { Id = e.Id, Stat = e.Task.Stat, Text = e.Task.Text, Goal = e.Task.Goal, Coins = 600, Xp = 1500 })
+end
+
+-- The contest of the week: an army gets a point for every player who helps take a sector, and Operation for every one who
+-- is there when it wins the valley, on all servers together. Need: the experience to have earned in it that week to be
+-- paid when it is over.
+Config.Contest = { Operation = 5, Need = 2000, Won = 1500, Lost = 500 }
+
+-- Medals, each in three grades. Nothing to buy and nothing to collect: they come by themselves. Id: what is counted.
+Config.Medals = {
+	{ Id = "Kills", Name = "Combat infantry medal", Text = "%s enemies eliminated", Goals = { 50, 500, 4000 } },
+	{ Id = "Headshots", Name = "Sharpshooter's medal", Text = "%s enemies eliminated with headshots", Goals = { 25, 200, 1500 } },
+	{ Id = "LongShots", Name = "Marksman's medal", Text = "%s enemies eliminated beyond 100 metres", Goals = { 10, 100, 600 } },
+	{ Id = "Longest", Name = "Long shot", Text = "An enemy eliminated at %s metres", Goals = { 120, 200, 300 } },
+	{ Id = "Streak", Name = "Last man standing", Text = "%s enemies eliminated in one life", Goals = { 5, 12, 25 } },
+	{ Id = "Frags", Name = "Grenadier's medal", Text = "%s enemies eliminated with grenades", Goals = { 15, 120, 800 } },
+	{ Id = "Vehicles", Name = "Armour hunter's medal", Text = "%s enemy vehicles destroyed", Goals = { 5, 50, 300 } },
+	{ Id = "Revives", Name = "Lifesaving medal", Text = "%s teammates back on their feet", Goals = { 10, 100, 750 } },
+	{ Id = "Treated", Name = "Field medic's medal", Text = "%s wounded teammates treated", Goals = { 20, 200, 1500 } },
+	{ Id = "Supplies", Name = "Quartermaster's medal", Text = "%s teammates resupplied from your boxes", Goals = { 15, 150, 1000 } },
+	{ Id = "Repairs", Name = "Mechanic's medal", Text = "%s vehicle repairs", Goals = { 20, 200, 1500 } },
+	{ Id = "Posts", Name = "Sapper's medal", Text = "%s command posts blown up or repaired", Goals = { 5, 50, 400 } },
+	{ Id = "Spotted", Name = "Reconnaissance medal", Text = "%s marked enemies eliminated by teammates", Goals = { 20, 200, 1500 } },
+	{ Id = "Captures", Name = "Assault medal", Text = "%s sectors secured", Goals = { 10, 100, 800 } },
+	{ Id = "Objectives", Name = "Squad citation", Text = "%s squad objectives completed", Goals = { 10, 100, 700 } },
+	{ Id = "Wins", Name = "Valley cross", Text = "%s operations won", Goals = { 1, 10, 60 } },
+	{ Id = "Special", Name = "Special operations medal", Text = "%s special operations served in", Goals = { 1, 6, 24 } },
+	{ Id = "Campaigns", Name = "Campaign medal", Text = "%s campaigns with every tier reached", Goals = { 1, 3, 8 } },
+	{ Id = "Minutes", Name = "Long service medal", Text = "%s minutes at the front", Goals = { 60, 1200, 9000 } },
+} :: { { Id: string, Name: string, Text: string, Goals: { number } } }
+Config.Grades = { "THIRD CLASS", "SECOND CLASS", "FIRST CLASS" }
+Config.MedalPay = { { Coins = 150, Xp = 250 }, { Coins = 750, Xp = 1000 }, { Coins = 3000, Xp = 4000 } }
 
 local function id(n: number): string
 	return "rbxassetid://" .. n

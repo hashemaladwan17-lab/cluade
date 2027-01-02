@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.War.Config)
 local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Bots = require(script.Parent.Bots)
+local Calendar = require(script.Parent.Calendar)
 local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
@@ -152,7 +153,7 @@ Tanks.place = function(team: string, kind: string): CFrame
 	return CFrame.lookAlong(Vector3.new(x, if hit then hit.Position.Y else 20, z), Vector3.new(0, 0, -sign))
 end
 Tanks.buy = function(team: string, kind: string): boolean
-	local cost = Config.War.Cost[kind]
+	local cost = Calendar.cost(kind)
 	if Campaign.Stock[team] < cost then
 		return false
 	end
@@ -369,6 +370,7 @@ local function reward(units: { Unit }, team: string, text: string)
 		local p = u.Player
 		if u.Team == team and p and p.Parent then
 			Progress.count(p, "Captures")
+			Campaign.score(team, 1)
 			local paid = Progress.pay(p, Config.Coins.Capture)
 			Progress.addXp(p, Config.Xp.Capture)
 			Net.Fx:FireClient(p, "Pay", { Text = text, Coins = paid })
@@ -389,6 +391,7 @@ local function operation(by: string)
 		Progress.count(player, "Operations")
 		if won then
 			Progress.count(player, "Wins")
+			Campaign.score(team, Config.Contest.Operation)
 		end
 		local paid = Progress.pay(player, if won then Config.Coins.Win else Config.Coins.Loss)
 		Progress.addXp(player, if won then Config.Xp.Win else Config.Xp.Loss)
@@ -462,7 +465,9 @@ local function service()
 			if os.clock() >= s.Next then
 				if saved.Xp > s.Xp then
 					local held = Rules.held(Campaign.Owner, team)
-					Progress.count(player, "Minutes", Config.War.PayEvery // 60)
+					local unit, minutes = Soldiers.forPlayer(player), Config.War.PayEvery // 60
+					Progress.count(player, "Minutes", minutes)
+					Progress.note(player, "Minutes." .. (if unit then unit.Fighter else saved.Primary), minutes)
 					Net.Fx:FireClient(player, "Pay", { Text = ("SERVICE PAY, %d SECTORS HELD"):format(held), Coins = Progress.pay(player, Config.War.Pay + Config.War.PaySector * held) })
 					Progress.addXp(player, Config.Xp.Service)
 				end
@@ -616,6 +621,7 @@ function Match.run()
 	end
 	Support.supplies()
 	Campaign.load()
+	Calendar.run() -- before anybody takes a picture of the ground
 	Posts.start(workspace:WaitForChild("Map"))
 	task.spawn(Sky.run)
 	for i = 1, COUNT do

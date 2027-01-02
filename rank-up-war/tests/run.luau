@@ -390,8 +390,57 @@ ok(fitted.Builds.Sniper == nil and fitted.Builds.Battle == nil, "but not on guns
 eq(Rules.setup(Config, "Rifle", { Side = "Sniper" }, 99, yes).Side, "Pistol", "no rifle in the holster")
 
 for day = 20000, 20400 do
-	local a = Rules.dailyPick(Config.Quests, day, 3)
-	ok(#a == 3 and a[1] ~= a[2] and a[2] ~= a[3] and a[1] ~= a[3], "assignments repeat on day " .. day)
+	local a = Rules.orders(Config.Orders.Quests, day, 3)
+	ok(#a == 3 and a[1] ~= a[2] and a[2] ~= a[3] and a[1] ~= a[3], "orders repeat on day " .. day)
+	ok(a[3].Team and not a[1].Team and not a[2].Team, "one of the three is for others")
+end
+
+-- the calendar: 29 December 2026 was a Tuesday
+local tuesday = 20816 * 86400
+eq(Rules.week(tuesday), Config.Season.First, "the first week of the first campaign")
+eq(Rules.week(tuesday - 2 * 86400 - 1), Config.Season.First - 1, "Sunday belongs to the week before")
+eq(Rules.week(tuesday + 6 * 86400), Config.Season.First + 1, "and Monday begins the next")
+local number, weeks = Rules.campaign(Config.Season, Config.Season.First + Config.Season.Weeks - 1)
+ok(number == 1 and weeks == 1, "the last week of the first campaign")
+number, weeks = Rules.campaign(Config.Season, Config.Season.First + Config.Season.Weeks)
+ok(number == 2 and weeks == Config.Season.Weeks, "then the second")
+local e, on, when = Rules.event(Config, tuesday)
+ok(e == Config.Events[1] and not on and when == tuesday + 3 * 86400 + 43200, "the first special operation begins on Friday noon")
+e, on, when = Rules.event(Config, when)
+ok(e == Config.Events[1] and on, "and then it runs")
+e, on, when = Rules.event(Config, when - 1)
+ok(e == Config.Events[1] and on and when == tuesday + 6 * 86400 + 43200, "until Monday noon")
+e, on = Rules.event(Config, when)
+ok(e == Config.Events[2] and not on, "after which the second is announced")
+eq(Rules.event(Config, tuesday + #Config.Events * 7 * 86400), Config.Events[1], "after the last comes the first again")
+for _, event in Config.Events do
+	for _, shares in { event.Cost or {}, event.Back or {} } do
+		for kind, share in shares do ok(Config.War.Cost[kind] and share > 0 and share <= 1, event.Id .. " makes " .. kind .. " cheaper") end
+	end
+	for _, name in event.Weather or {} do ok(Config.Weather[name], event.Id .. " has weather " .. name) end
+	ok(not event.Hour or event.Hour >= 0 and event.Hour < 24, event.Id .. " at a time of day")
+end
+eq(Rules.cost(Config, "Steel", "Tank"), math.ceil(Config.War.Cost.Tank / 2), "tanks are cheap in the spearhead")
+eq(Rules.cost(Config, "Steel", "Heli"), Config.War.Cost.Heli, "helicopters are not")
+eq(Rules.cost(Config, "", "Tank"), Config.War.Cost.Tank, "and on other days nothing is")
+eq(Rules.back(Config, "Guns", "Artillery", 70), 35, "the guns are ready sooner")
+for name in Config.Weather do
+	local open = false
+	for _, w in Config.Weather do open = open or table.find(w.Next, name) ~= nil end
+	for _, event in Config.Events do open = open or event.Weather and table.find(event.Weather, name) ~= nil end
+	ok(open, name .. " never comes")
+end
+-- ranks and medals, and that somebody counts what they need
+eq(Rules.rank(Config.Ranks, 1), 1, "everybody starts as a recruit")
+eq(Rules.rank(Config.Ranks, Config.Ranks[5].Level - 1), 4, "one level short")
+eq(Rules.rank(Config.Ranks, 200), #Config.Ranks, "the highest rank")
+eq(Rules.grade({ 5, 10, 20 }, 4) + Rules.grade({ 5, 10, 20 }, 5) * 10 + Rules.grade({ 5, 10, 20 }, 99) * 100, 310, "grades")
+local counted = ""
+for _, file in fs.readDir("src/server") do counted ..= fs.readFile("src/server/" .. file) end
+local function isCounted(id: string, by: string) ok(counted:find('Progress%.%a+%([%w%.]+, "' .. id .. '"'), by .. " needs " .. id .. ", which nobody counts") end
+for _, m in Config.Medals do isCounted(m.Id, m.Name) ok(#m.Goals == 3 and m.Goals[1] < m.Goals[2] and m.Goals[2] < m.Goals[3], m.Name .. " gets harder") end
+for kind, list in Config.Orders do
+	for _, o in list do isCounted(o.Stat or o.Id, kind) ok(o.Goal > 0 and o.Coins > 0 and #o.Text:format(o.Goal) > 5, kind .. " " .. o.Id) end
 end
 
 -- config: every finish that can be given exists, every gun is listed and has a sound

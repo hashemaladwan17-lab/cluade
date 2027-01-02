@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Land = require(ReplicatedStorage.War.Land)
+local Rules = require(ReplicatedStorage.War.Rules)
 
 local Far = {}
 local V = Vector3.new
@@ -38,11 +39,15 @@ end
 
 local CROPS = { { 128, 120, 76 }, { 146, 132, 86 }, { 108, 108, 64 }, { 104, 92, 70 }, { 92, 98, 58 }, { 138, 124, 92 }, { 118, 116, 70 }, { 98, 104, 62 } }
 -- The picture of 2048 x 2048 studs of it, in RGBA. rest: called now and then, to let the game go on.
-function Far.paint(size: number, rest: () -> ()): buffer
+function Far.paint(size: number, rest: () -> (), snow: boolean?): buffer
 	local out = buffer.create(size * size * 4)
 	local wide, woods, copse, crowns, blotch = repeats(5, 1), repeats(7, 2), repeats(26, 3), repeats(size // 4, 4), repeats(60, 5)
 	local studs = SIDE / size
 	local function put(x: number, y: number, r: number, g: number, b: number)
+		if snow then
+			local k = 0.5 + 0.35 * blotch(x % size / size, y % size / size) -- it lies thinner here and there
+			r, g, b = r + (206 - r) * k, g + (210 - g) * k, b + (214 - b) * k
+		end
 		buffer.writeu32(out, (y % size * size + x % size) * 4, math.clamp(r, 0, 255) // 1 + math.clamp(g, 0, 255) // 1 * 256 + math.clamp(b, 0, 255) // 1 * 65536 + 0xFF000000)
 	end
 	for y = 0, size - 1 do
@@ -213,6 +218,8 @@ function Far.build()
 		end
 	end
 	local assets = AssetService :: any
+	local event = Rules.eventOf(Config, (ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle") :: Instance):GetAttribute("Event"))
+	local snow = event ~= nil and event.Snow == true
 	local folder = Instance.new("Folder")
 	folder.Name = "Far"
 	folder.Parent = workspace
@@ -242,7 +249,7 @@ function Far.build()
 	local ok, why = pcall(function()
 		local size = 1024
 		local image = assets:CreateEditableImage({ Size = Vector2.new(size, size) })
-		image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), Far.paint(size, rest))
+		image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), Far.paint(size, rest, snow))
 		local picture = still(image)
 		for tx = 0, ACROSS - 1 do
 			for tz = 0, DEEP - 1 do

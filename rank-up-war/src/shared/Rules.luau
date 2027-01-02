@@ -338,6 +338,87 @@ function Rules.advance(active: number, by: string, sectors: number): (number?, s
 	return nxt, nil
 end
 
+-- The week of a moment, counted from 1970. Weeks begin on Monday at 00:00 UTC.
+function Rules.week(unix: number): number
+	return (unix // 86400 + 3) // 7
+end
+-- The campaign a week belongs to, and how many weeks of it are left, this one included.
+function Rules.campaign(season: any, week: number): (number, number)
+	local since = math.max(0, week - season.First)
+	return since // season.Weeks + 1, season.Weeks - since % season.Weeks
+end
+-- The special operation that runs now, or else the next one; whether it runs; and when that changes.
+function Rules.event(config: any, unix: number): (any, boolean, number)
+	local WEEK, LASTS = 7 * 86400, 3 * 86400
+	local noon = 8 * 86400 + 43200 -- a Friday in 1970
+	local n = (unix - noon) // WEEK
+	local began = noon + n * WEEK
+	local on = unix < began + LASTS
+	if not on then
+		n += 1
+	end
+	local list = config.Events
+	return list[(n + 1 - config.Season.First) % #list + 1], on, if on then began + LASTS else began + WEEK
+end
+function Rules.eventOf(config: any, id: unknown): any
+	for _, e in config.Events do
+		if e.Id == id then
+			return e
+		end
+	end
+	return nil
+end
+-- What something costs, and how long it takes to come back, while this special operation runs.
+function Rules.cost(config: any, event: unknown, kind: string): number
+	local e = Rules.eventOf(config, event)
+	return math.ceil(config.War.Cost[kind] * (e and e.Cost and e.Cost[kind] or 1))
+end
+function Rules.back(config: any, event: unknown, kind: string, usual: number): number
+	local e = Rules.eventOf(config, event)
+	return usual * (e and e.Back and e.Back[kind] or 1)
+end
+
+-- The place in the list of ranks that a career level has earned.
+function Rules.rank(ranks: { any }, level: number): number
+	local n = 1
+	for i, r in ranks do
+		if level >= r.Level then
+			n = i
+		end
+	end
+	return n
+end
+-- How many of a medal's goals are reached.
+function Rules.grade(goals: { number }, n: number): number
+	local grade = 0
+	for i, goal in goals do
+		if n >= goal then
+			grade = i
+		end
+	end
+	return grade
+end
+
+-- What an order says. kind: Quests, Weekly or Special.
+function Rules.order(config: any, kind: string, id: string): any
+	for _, o in config.Orders[kind] do
+		if o.Id == id then
+			return o
+		end
+	end
+	return nil
+end
+-- The orders for a day or a week: one of those done for others, and the rest from the others.
+function Rules.orders(list: { any }, n: number, count: number): { any }
+	local own, team = {}, {}
+	for _, o in list do
+		table.insert(if o.Team then team else own, o)
+	end
+	local out = Rules.dailyPick(own, n, count - 1)
+	table.insert(out, Rules.dailyPick(team, n, 1)[1])
+	return out
+end
+
 -- Same answer for everyone on the same day, without a server: `count` distinct picks from `list`.
 function Rules.dailyPick(list: { any }, day: number, count: number): { any }
 	local pool = table.clone(list)

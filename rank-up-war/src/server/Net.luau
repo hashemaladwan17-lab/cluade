@@ -31,6 +31,7 @@ local Net = {
 	-- The war as attributes: Phase ("Live" once the map stands), Active (the sector being fought over), WonRed/Blue
 	-- (operations), StockRed/Blue (supplies), PlayersRed/Blue,
 	-- Weather and Began (server time at the start of the first day; see Sky), Opens (when capturing starts), and per sector Live, Progress, Owner, Push (men ahead: - Red, + Blue),
+	-- Event, Hour, WeekRed/Blue (see Calendar),
 	-- and per army and squad Lead (its leader's name) and Goal ("Take 3 name": what, which sector, and who set it),
 	-- Hot (enemies of its owner are on it), Post (its command post works), PostAt (where it is) and Y (ground height), each followed by 1..5
 	Battle = Instance.new("Folder"),

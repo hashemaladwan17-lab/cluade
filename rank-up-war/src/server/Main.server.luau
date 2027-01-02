@@ -10,6 +10,9 @@ Profile.start()
 local function join(player: Player)
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
+	local rank = Instance.new("StringValue") -- see Progress.push
+	rank.Name = "Rank"
+	rank.Parent = stats
 	for _, name in { "Kills", "Deaths" } do
 		local v = Instance.new("IntValue")
 		v.Name = name

@@ -6,6 +6,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+export type Order = { Id: string, N: number, Claimed: boolean }
 export type Data = {
 	V: number,
 	Coins: number,
@@ -19,8 +20,13 @@ export type Data = {
 	Stats: { [string]: number },
 	Daily: { Day: number, Streak: number },
 	Gifts: { Day: number, Seconds: number, Claimed: number },
-	Quests: { Day: number, List: { { Id: string, N: number, Claimed: boolean } } },
-	Season: { Xp: number, Free: number, Gold: number },
+	Quests: { Day: number, List: { Order } },
+	Weekly: { Week: number, List: { Order } },
+	Special: { Week: number, List: { Order } }, -- while a special operation runs
+	Medals: { [string]: number }, -- the grade that was paid for
+	Served: { Week: number, Red: number, Blue: number }, -- this week's experience, by army
+	Due: { Week: number, Red: number, Blue: number }, -- that of an earlier week, until its contest is settled
+	Season: { N: number?, Xp: number, Free: number, Gold: number },
 	Once: { [string]: boolean },
 	Receipts: { string },
 }
@@ -54,6 +60,11 @@ local function fresh(): Data
 		Daily = { Day = 0, Streak = 0 },
 		Gifts = { Day = 0, Seconds = 0, Claimed = 0 },
 		Quests = { Day = 0, List = {} },
+		Weekly = { Week = 0, List = {} },
+		Special = { Week = 0, List = {} },
+		Medals = {},
+		Served = { Week = 0, Red = 0, Blue = 0 },
+		Due = { Week = 0, Red = 0, Blue = 0 },
 		Season = { Xp = 0, Free = 0, Gold = 0 },
 		Once = {},
 		Receipts = {},

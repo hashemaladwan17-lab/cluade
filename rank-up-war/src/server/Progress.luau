@@ -1,5 +1,6 @@
 --!strict
--- Everything that outlives a battle: coins, career level, quests, daily rewards, season, skins, Robux.
+-- Everything that outlives a battle: coins, career level and rank, orders, medals, daily rewards, the campaign, the contest
+-- of the week, skins, Robux.
 local AnalyticsService = game:GetService("AnalyticsService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -8,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Models = require(ReplicatedStorage.War.Models)
+local Calendar = require(script.Parent.Calendar)
+local Campaign = require(script.Parent.Campaign)
 local Net = require(script.Parent.Net)
 local Profile = require(script.Parent.Profile)
 
@@ -48,7 +51,13 @@ function Progress.push(player: Player)
 	if not (s and d) then
 		return
 	end
-	player:SetAttribute("Level", (Rules.level(d.Xp)))
+	local level = Rules.level(d.Xp)
+	player:SetAttribute("Level", level)
+	local board = player:FindFirstChild("leaderstats")
+	local rank = board and board:FindFirstChild("Rank")
+	if rank then
+		(rank :: StringValue).Value = Config.Ranks[Rules.rank(Config.Ranks, level)].Short
+	end
 	player:SetAttribute("Skin", d.Skin)
 	player:SetAttribute("Primary", d.Primary)
 	player:SetAttribute("Vip", s.Passes.Vip == true)
@@ -95,29 +104,92 @@ local function grant(player: Player, reward: any, source: string)
 		end
 		d.Owned[reward.Skin] = true
 	end
-	Net.Fx:FireClient(player, "Reward", { Source = source, Coins = reward.Coins, Skin = reward.Skin })
+	Net.Fx:FireClient(player, "Reward", { Source = source, Coins = reward.Coins, Skin = reward.Skin, Xp = reward.Xp })
+	if reward.Xp then
+		Progress.addXp(player, reward.Xp)
+	end
 end
 
-local function rollDay(d: Profile.Data)
-	local day = today()
-	if d.Quests.Day ~= day then
-		d.Quests = { Day = day, List = {} }
-		for _, q in Rules.dailyPick(Config.Quests, day, Config.QuestsPerDay) do
-			table.insert(d.Quests.List, { Id = q.Id, N = 0, Claimed = false })
+-- A new day, a new week, a new campaign.
+local function roll(d: Profile.Data)
+	local day, week = today(), Rules.week(os.time())
+	local function give(kind: string, n: number): { Profile.Order }
+		local list = {}
+		for _, o in Rules.orders(Config.Orders[kind], n, Config.OrdersGiven) do
+			table.insert(list, { Id = o.Id, N = 0, Claimed = false })
 		end
+		return list
+	end
+	if d.Quests.Day ~= day then
+		d.Quests = { Day = day, List = give("Quests", day) }
+	end
+	if d.Weekly.Week ~= week then
+		d.Weekly = { Week = week, List = give("Weekly", week) }
 	end
 	if d.Gifts.Day ~= day then
 		d.Gifts = { Day = day, Seconds = 0, Claimed = 0 }
 	end
+	local event, first = Calendar.Event, d.Special.List[1]
+	if event ~= "" and not (first and first.Id == event and week - d.Special.Week < 2) then -- the same one is back after weeks
+		d.Special = { Week = week, List = { { Id = event, N = 0, Claimed = false } } }
+	end
+	if d.Served.Week ~= week then
+		if d.Served.Red + d.Served.Blue > 0 then
+			d.Due = d.Served
+		end
+		d.Served = { Week = week, Red = 0, Blue = 0 }
+	end
+	local campaign = Rules.campaign(Config.Season, week)
+	if d.Season.N ~= campaign then
+		-- saves from before campaigns had numbers keep what they have: that was the first one
+		d.Season = if d.Season.N then { N = campaign, Xp = 0, Free = 0, Gold = 0 } else { N = campaign, Xp = d.Season.Xp, Free = d.Season.Free, Gold = d.Season.Gold }
+	end
 end
 
-local function questDef(id: string): any
-	for _, q in Config.Quests do
-		if q.Id == id then
-			return q
+-- The contest of a week that is over, once its result is known: see Config.Contest.
+local function settle(player: Player, d: Profile.Data)
+	local due: any = d.Due
+	local final = if due.Week > 0 then Campaign.final(due.Week) else nil
+	if not final or d.Due ~= due or Profile.get(player) ~= d then
+		return
+	end
+	d.Due = { Week = 0, Red = 0, Blue = 0 }
+	local army = if due.Red >= due.Blue then "Red" else "Blue"
+	local other = if army == "Red" then "Blue" else "Red"
+	if due[army] >= Config.Contest.Need then
+		local won = final[army] >= final[other]
+		grant(player, { Coins = if won then Config.Contest.Won else Config.Contest.Lost }, ("%s %s LAST WEEK'S CONTEST"):format(Config.Teams[army].Name, if won then "WON" else "LOST"))
+	end
+end
+
+-- Medals whose next grade is reached. id: what was counted, or nil for all of them.
+local function medals(player: Player, d: Profile.Data, id: string?)
+	for _, m in Config.Medals do
+		if id == nil or m.Id == id then
+			while (d.Medals[m.Id] or 0) < Rules.grade(m.Goals, d.Stats[m.Id] or 0) do
+				local grade = (d.Medals[m.Id] or 0) + 1
+				d.Medals[m.Id] = grade
+				grant(player, Config.MedalPay[grade], ("%s, %s"):format(string.upper(m.Name), Config.Grades[grade]))
+			end
 		end
 	end
-	return nil
+end
+
+-- Only for the record: no order asks for it and nobody is told.
+function Progress.note(player: Player, id: string, n: number)
+	local d = Profile.get(player)
+	if d then
+		d.Stats[id] = (d.Stats[id] or 0) + n
+	end
+end
+
+-- The best he has ever done.
+function Progress.best(player: Player, id: string, n: number)
+	local d = Profile.get(player)
+	if d and n > (d.Stats[id] or 0) then
+		d.Stats[id] = n
+		medals(player, d, id)
+	end
 end
 
 function Progress.count(player: Player, id: string, n: number?)
@@ -126,15 +198,21 @@ function Progress.count(player: Player, id: string, n: number?)
 		return
 	end
 	d.Stats[id] = (d.Stats[id] or 0) + (n or 1)
-	for _, q in d.Quests.List do
-		local def = questDef(q.Id)
-		if q.Id == id and def and q.N < def.Goal then
-			q.N = math.min(def.Goal, q.N + (n or 1))
-			if q.N == def.Goal then
-				Net.Fx:FireClient(player, "Toast", { Text = "Assignment complete. Collect your pay.", Good = true })
+	for kind, list in { Quests = d.Quests.List, Weekly = d.Weekly.List, Special = if Calendar.Event ~= "" then d.Special.List else {} } :: { [string]: { Profile.Order } } do
+		for _, q in list do
+			local def = Rules.order(Config, kind, q.Id)
+			if def and (def.Stat or def.Id) == id and q.N < def.Goal then
+				if kind == "Special" and q.N == 0 then
+					Progress.count(player, "Special")
+				end
+				q.N = math.min(def.Goal, q.N + (n or 1))
+				if q.N == def.Goal then
+					Net.Fx:FireClient(player, "Toast", { Text = "Orders carried out. Collect your pay under MISSIONS", Good = true })
+				end
 			end
 		end
 	end
+	medals(player, d, id)
 	Progress.push(player)
 end
 
@@ -143,6 +221,9 @@ local function claimSeason(player: Player, d: Profile.Data, gold: boolean)
 	while d.Season.Free < tier do
 		d.Season.Free += 1
 		grant(player, Config.Season.Free[d.Season.Free], "CAMPAIGN TIER " .. d.Season.Free)
+		if d.Season.Free == 20 then
+			Progress.count(player, "Campaigns")
+		end
 	end
 	while gold and d.Season.Gold < tier do
 		d.Season.Gold += 1
@@ -150,15 +231,19 @@ local function claimSeason(player: Player, d: Profile.Data, gold: boolean)
 	end
 end
 
--- Battle XP also feeds the career level and the season.
+-- Experience also feeds the campaign and the contest of the week. More of it while a special operation runs.
 function Progress.addXp(player: Player, amount: number)
 	local d, s = Profile.get(player), sessions[player]
 	if not (d and s) then
 		return
 	end
+	amount = math.floor(amount * (if Calendar.Event ~= "" then Config.EventXp else 1) + 0.5)
 	local before = Rules.level(d.Xp)
 	d.Xp += amount
 	d.Season.Xp += amount
+	if d.Army ~= "" then
+		(d.Served :: any)[d.Army] += amount
+	end
 	local after = Rules.level(d.Xp)
 	if after > before then
 		local gun = nil
@@ -168,8 +253,11 @@ function Progress.addXp(player: Player, amount: number)
 				gun = id
 			end
 		end
-		d.Coins += 50 * (after - before)
-		Net.Fx:FireClient(player, "LevelUp", { Level = after, Gun = gun, Coins = 50 * (after - before) })
+		local rank = Rules.rank(Config.Ranks, after)
+		local up = rank - Rules.rank(Config.Ranks, before)
+		local coins = 50 * (after - before) + Config.RankPay * up
+		d.Coins += coins
+		Net.Fx:FireClient(player, "LevelUp", { Level = after, Rank = if up > 0 then rank else nil, Gun = gun, Coins = coins })
 	end
 	claimSeason(player, d, s.Passes.Season == true)
 	Progress.push(player)
@@ -270,12 +358,18 @@ function actions.Gift(player, d)
 		grant(player, nextGift, "SERVICE PAY")
 	end
 end
-function actions.Quest(player, d, index)
-	local q = type(index) == "number" and d.Quests.List[index]
-	local def = q and questDef(q.Id)
+-- Pay for orders that are carried out: { "Weekly", 2 } is the second of the week.
+function actions.Order(player, d, which)
+	local kind, index = nil, nil
+	if type(which) == "table" then
+		kind, index = which[1], which[2]
+	end
+	local lists: { [string]: { Profile.Order } } = { Quests = d.Quests.List, Weekly = d.Weekly.List, Special = d.Special.List }
+	local q = if type(kind) == "string" and lists[kind] and type(index) == "number" then lists[kind][index] else nil
+	local def = q and Rules.order(Config, kind, q.Id)
 	if q and def and not q.Claimed and q.N >= def.Goal then
 		q.Claimed = true
-		grant(player, { Coins = def.Coins }, "ASSIGNMENT")
+		grant(player, { Coins = def.Coins, Xp = def.Xp }, "ORDERS CARRIED OUT")
 	end
 end
 
@@ -292,7 +386,7 @@ Net.Action.OnServerEvent:Connect(function(player: Player, name: unknown, arg: un
 	if not (ok and d and fn) then
 		return
 	end
-	rollDay(d)
+	roll(d)
 	fn(player, d, arg)
 	Progress.push(player)
 end)
@@ -379,7 +473,8 @@ function Progress.join(player: Player)
 		return
 	end
 	s.New = d.Xp == 0
-	rollDay(d)
+	roll(d)
+	medals(player, d, nil) -- for what was done before there were any
 	Progress.push(player)
 	Progress.funnel(player, 1, "Joined")
 	task.spawn(checkPasses, player)
@@ -411,7 +506,8 @@ task.spawn(function()
 		for player in sessions do
 			local d = Profile.get(player)
 			if d then
-				rollDay(d)
+				roll(d)
+				task.spawn(settle, player, d)
 				d.Gifts.Seconds += 10
 				local gift = Config.Playtime[d.Gifts.Claimed + 1]
 				if gift and d.Gifts.Seconds >= gift.Minutes * 60 and d.Gifts.Seconds - 10 < gift.Minutes * 60 then

@@ -1,7 +1,7 @@
 --!strict
 -- The war outlives the server: where the front stood, what the armies had left, and who has won how often.
 -- One key for the whole game. A new server takes the front up where the last save left it; victories are added up
--- over all servers. If the first read fails, nothing is ever written, so an outage can't wipe the war.
+-- over all servers. The same goes for the contest of the week, which has a key of its own every week. If the first read fails, nothing is ever written, so an outage can't wipe the war.
 -- shortcut: one key for all servers, written every two minutes by each; a few hundred servers, then it needs a queue.
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,9 +14,14 @@ local Campaign = {
 	Active = 3,
 	Stock = { Red = Config.War.Start, Blue = Config.War.Start } :: { [string]: number },
 	Won = { Red = 0, Blue = 0 } :: { [string]: number }, -- operations, on all servers
+	Week = { Red = 0, Blue = 0 } :: { [string]: number }, -- points in this week's contest, on all servers
 }
 Campaign.Owner, Campaign.Active = Rules.front(nil, nil, #Config.Sectors)
 local fresh: { [string]: number } = { Red = 0, Blue = 0 } -- won here and not saved yet
+local points: { [number]: { [string]: number } } = {} -- by week: made here and not saved yet
+local week = Rules.week(os.time()) -- the one Campaign.Week is about
+local finals: { [number]: { [string]: number } } = {} -- of weeks that are over
+local askAgain = 0
 local canSave = false
 local store: DataStore? = nil
 pcall(function()
@@ -32,11 +37,61 @@ function Campaign.win(team: string)
 	fresh[team] += 1
 end
 
+function Campaign.score(team: string, n: number)
+	local now = Rules.week(os.time())
+	if now ~= week then
+		week = now
+		Campaign.Week = { Red = 0, Blue = 0 }
+	end
+	points[now] = points[now] or { Red = 0, Blue = 0 }
+	points[now][team] += n
+	Campaign.Week[team] += n
+end
+
+local function saveWeeks(s: DataStore)
+	for w, added in table.clone(points) do
+		points[w] = nil
+		local total: { [string]: number } = {}
+		local ok = pcall(function()
+			s:UpdateAsync("week" .. w, function(old: any)
+				for team, n in added do
+					total[team] = count(type(old) == "table" and old[team]) + n
+				end
+				return total
+			end)
+		end)
+		local since = points[w] -- made while that was being written
+		if not ok then
+			points[w] = { Red = added.Red + (if since then since.Red else 0), Blue = added.Blue + (if since then since.Blue else 0) }
+		elseif w == week then
+			Campaign.Week = { Red = total.Red + (if since then since.Red else 0), Blue = total.Blue + (if since then since.Blue else 0) }
+		end
+	end
+end
+
+-- How the contest of a week ended. nil: not over, or not known yet, so ask again. Every server has saved its points by
+-- ten minutes after the end. Yields now and then.
+function Campaign.final(w: number): { [string]: number }?
+	local s = store
+	if finals[w] or not (s and canSave) or Rules.week(os.time() - 600) <= w or os.time() < askAgain then
+		return finals[w]
+	end
+	askAgain = os.time() + 30
+	local ok, raw: any = pcall(function()
+		return s:GetAsync("week" .. w)
+	end)
+	if ok then
+		finals[w] = { Red = count(type(raw) == "table" and raw.Red), Blue = count(type(raw) == "table" and raw.Blue) }
+	end
+	return finals[w]
+end
+
 function Campaign.save(): boolean
 	local s = store
 	if not (s and canSave) then
 		return false
 	end
+	saveWeeks(s)
 	local added = fresh -- taken out, so that two saves at the same time can't both count them
 	fresh = { Red = 0, Blue = 0 }
 	local won: { [string]: number } = {}
@@ -79,6 +134,12 @@ function Campaign.load()
 		task.wait(attempt)
 	end
 	canSave = ok
+	local _, so = pcall(function() -- how the contest stands; the first save puts it right if this fails
+		return s:GetAsync("week" .. week)
+	end)
+	for team in Campaign.Week do
+		Campaign.Week[team] = count(type(so) == "table" and so[team])
+	end
 	if not ok then
 		warn("[War] the front was not loaded (this server won't save it):", raw)
 	elseif type(raw) == "table" then

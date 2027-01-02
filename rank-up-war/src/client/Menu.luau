@@ -42,6 +42,9 @@ Ui.new("Frame", { Size = UDim2.new(0, 4000, 0, 1), AnchorPoint = V2(0.5, 0), Pos
 Ui.text(page, Config.Title, 20, { Position = UDim2.fromOffset(150, 8), FontFace = Ui.Head })
 local nav = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 40), Position = UDim2.fromOffset(290, 0), Parent = page }, { Ui.list(Enum.FillDirection.Horizontal, 0, Enum.HorizontalAlignment.Center) })
 local money = Ui.text(page, "", 16, { Position = UDim2.fromOffset(780, 10), Size = UDim2.fromOffset(160, 20), TextXAlignment = X.Right, TextColor3 = C.Accent, FontFace = Ui.Head })
+-- the special operation that runs now, or the next one
+local special = Ui.text(page, "", 15, { Position = UDim2.fromOffset(620, 58), Size = UDim2.fromOffset(560, 18), TextXAlignment = X.Right, TextColor3 = C.Accent, FontFace = Ui.Head })
+local specialSub = Ui.text(page, "", 13, { Position = UDim2.fromOffset(520, 77), Size = UDim2.fromOffset(660, 17), TextXAlignment = X.Right, TextColor3 = C.Sub })
 local rank = Ui.text(page, "", 14, { Position = UDim2.fromOffset(950, 4), Size = UDim2.fromOffset(230, 18), TextXAlignment = X.Right, FontFace = Ui.Head })
 local rankBar = Ui.new("Frame", { Size = UDim2.fromOffset(150, 2), AnchorPoint = V2(1, 0), Position = UDim2.fromOffset(1180, 30), BackgroundColor3 = C.Line, Parent = page })
 local rankFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Accent, Parent = rankBar })
@@ -121,14 +124,7 @@ local function rewardText(r: any): string
 	end
 	return table.concat(out, ", ")
 end
-local function questDef(id: string): any
-	for _, q in Config.Quests do
-		if q.Id == id then
-			return q
-		end
-	end
-	return nil
-end
+local ORDERS = { "Special", "Quests", "Weekly" }
 local function giftReady(): boolean
 	local g = Config.Playtime[state.Gifts.Claimed + 1]
 	return g ~= nil and state.Gifts.Seconds >= g.Minutes * 60
@@ -137,10 +133,12 @@ local function toCollect(): boolean
 	if state.Daily.Day < state.Today or giftReady() then
 		return true
 	end
-	for _, q in state.Quests.List do
-		local def = questDef(q.Id)
-		if def and not q.Claimed and q.N >= def.Goal then
-			return true
+	for _, kind in ORDERS do
+		for _, q in state[kind].List do
+			local def = Rules.order(Config, kind, q.Id)
+			if def and not q.Claimed and q.N >= def.Goal then
+				return true
+			end
 		end
 	end
 	return false
@@ -265,11 +263,11 @@ local function updateMap()
 	local costs = {}
 	for kind, spec in Config.Vehicles do
 		if not spec.Fixed and Models.hasVehicle(side, kind) then
-			table.insert(costs, ("%s %d"):format(string.lower(spec.Name), Config.War.Cost[kind]))
+			table.insert(costs, ("%s %d"):format(string.lower(spec.Name), Rules.cost(Config, battle:GetAttribute("Event"), kind)))
 		end
 	end
 	table.sort(costs)
-	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "), Config.War.Cost.Artillery)
+	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s, artillery strike %d."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "), Rules.cost(Config, battle:GetAttribute("Event"), "Artillery"))
 	where.Text = if Down.Where == -3 then "THE AIRFIELD, WITH THE PLANES" elseif Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
@@ -554,27 +552,50 @@ function pages.STORE()
 	end
 end
 
-function pages.REWARDS()
-	section("TODAY'S ASSIGNMENTS")
-	local g = grid(300, 116)
-	for i, q in state.Quests.List do
-		local def = questDef(q.Id)
+-- "2 days", "5 hours", "12 minutes"
+local function left(seconds: number): string
+	local m = math.max(1, seconds // 60)
+	local n, unit = if m >= 2880 then m // 1440 elseif m >= 120 then m // 60 else m, if m >= 2880 then " days" elseif m >= 120 then " hours" else " minutes"
+	return n .. unit
+end
+local function unix(): number
+	return workspace:GetServerTimeNow() // 1
+end
+
+local function orders(kind: string)
+	local g = grid(382, 116)
+	for i, q in state[kind].List do
+		local def = Rules.order(Config, kind, q.Id)
 		if def then
 			local c = card(g, not q.Claimed and q.N >= def.Goal)
 			put(c, def.Text:format(def.Goal), 15, 12, 10)
 			local track = Ui.new("Frame", { Size = UDim2.new(1, -24, 0, 3), Position = UDim2.fromOffset(12, 40), BackgroundColor3 = C.Line, Parent = c })
-			Ui.new("Frame", { Size = UDim2.fromScale(q.N / def.Goal, 1), BackgroundColor3 = C.Accent, Parent = track })
+			Ui.new("Frame", { Size = UDim2.fromScale(math.min(1, q.N / def.Goal), 1), BackgroundColor3 = C.Accent, Parent = track })
+			local pay = ("%s pay, %s experience"):format(Ui.comma(def.Coins), Ui.comma(def.Xp))
 			if q.Claimed then
 				status(c, "Paid", C.Good)
 			elseif q.N >= def.Goal then
-				footer(c, "COLLECT " .. def.Coins .. " PAY", true, function()
-					action:FireServer("Quest", i)
+				footer(c, "COLLECT " .. string.upper(pay), true, function()
+					action:FireServer("Order", { kind, i })
 				end)
 			else
-				status(c, q.N .. " of " .. def.Goal .. "     " .. def.Coins .. " pay")
+				status(c, q.N .. " of " .. def.Goal .. "     " .. pay)
 			end
 		end
 	end
+end
+
+function pages.MISSIONS()
+	local now = unix()
+	local event, on, ends = Rules.event(Config, now)
+	if on and battle:GetAttribute("Event") == event.Id then
+		section(("SPECIAL OPERATION, %s MORE:  %s"):format(string.upper(left(ends - now)), event.Name))
+		orders("Special")
+	end
+	section("TODAY")
+	orders("Quests")
+	section(("THIS WEEK, %s LEFT"):format(string.upper(left(((Rules.week(now) + 1) * 7 - 3) * 86400 - now))))
+	orders("Weekly")
 	section("DAILY PAY.  MISS A DAY AND YOU KEEP YOUR PLACE")
 	local d = grid(123, 112)
 	local ready = state.Daily.Day < state.Today
@@ -614,9 +635,23 @@ function pages.REWARDS()
 end
 
 function pages.CAMPAIGN()
+	local week = Rules.week(unix())
+	-- the contest of the week
+	local red, blue = (battle:GetAttribute("WeekRed") or 0) :: number, (battle:GetAttribute("WeekBlue") or 0) :: number
+	section(("THIS WEEK'S CONTEST, ALL SERVERS TOGETHER, %s LEFT"):format(string.upper(left(((week + 1) * 7 - 3) * 86400 - unix()))))
+	order += 1
+	local top = Ui.new("Frame", { Size = UDim2.fromOffset(1156, 92), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, LayoutOrder = order, Parent = body }, { Ui.stroke(C.Line) })
+	put(top, Config.Teams.Red.Name .. "   " .. Ui.comma(red), 18, 14, 10, { TextColor3 = Ui.team("Red"), FontFace = Ui.Head })
+	put(top, Ui.comma(blue) .. "   " .. Config.Teams.Blue.Name, 18, 14, 10, { TextColor3 = Ui.team("Blue"), FontFace = Ui.Head, Size = UDim2.new(1, -28, 0, 22), TextXAlignment = X.Right })
+	local bar = Ui.new("Frame", { Size = UDim2.new(1, -28, 0, 6), Position = UDim2.fromOffset(14, 40), BackgroundColor3 = Ui.team("Blue"), Parent = top })
+	Ui.new("Frame", { Size = UDim2.fromScale(if red + blue > 0 then red / (red + blue) else 0.5, 1), BackgroundColor3 = Ui.team("Red"), Parent = bar })
+	local mine = (state.Served.Week == week and state.Served[World.side()] or 0) :: number
+	local con = Config.Contest
+	put(top, ("A point for every soldier who helps take a sector, %d for each one there when the valley is won. Winners get %s pay, the others %s, if they earned %s experience in that army this week. You have %s."):format(con.Operation, Ui.comma(con.Won), Ui.comma(con.Lost), Ui.comma(con.Need), Ui.comma(mine)), 13, 14, 52, { TextColor3 = if mine >= con.Need then C.Good else C.Sub, TextWrapped = true, Size = UDim2.new(1, -28, 0, 36), TextYAlignment = Enum.TextYAlignment.Center })
 	local per = Config.Season.XpPerTier
 	local tier = math.min(20, state.Season.Xp // per)
-	section(("%s     TIER %d OF 20     %d / %d"):format(Config.Season.Name, tier, if tier >= 20 then per else state.Season.Xp % per, per))
+	local campaign, weeks = Rules.campaign(Config.Season, week)
+	section(("CAMPAIGN %d, %s     TIER %d OF 20     %d / %d"):format(campaign, if weeks > 1 then weeks .. " WEEKS LEFT" else "THE LAST WEEK", tier, if tier >= 20 then per else state.Season.Xp % per, per))
 	local gold, pass = state.Passes.Season == true, Config.Passes.Season
 	if not gold and pass.Id > 0 then
 		order += 1
@@ -634,8 +669,71 @@ function pages.CAMPAIGN()
 	section("Every tier reward arrives by itself. The first line is free for everyone.")
 end
 
+-- Your service record: rank, what was counted, medals, and what you did as each fighter.
+function pages.RECORD()
+	local s, level = state.Stats, Rules.level(state.Xp)
+	local function n(id: string): number
+		return s[id] or 0
+	end
+	local at = Rules.rank(Config.Ranks, level)
+	local now, nxt = Config.Ranks[at], Config.Ranks[at + 1]
+	order += 1
+	local c = Ui.new("Frame", { Size = UDim2.fromOffset(1156, 104), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, LayoutOrder = order, Parent = body }, { Ui.stroke(Ui.team(World.side())) })
+	Ui.rank(c, at, 80, UDim2.fromOffset(12, 12))
+	put(c, string.upper(now.Name .. " " .. me.DisplayName), 26, 108, 12, { FontFace = Ui.Head })
+	put(c, ("%s     Level %d     %s experience"):format(if World.side() == "" then "" else Config.Teams[World.side()].Name, level, Ui.comma(state.Xp)), 14, 108, 44, { TextColor3 = C.Sub })
+	if nxt then
+		local bar = Ui.new("Frame", { Size = UDim2.fromOffset(420, 3), Position = UDim2.fromOffset(108, 72), BackgroundColor3 = C.Line, Parent = c })
+		Ui.new("Frame", { Size = UDim2.fromScale((level - now.Level) / (nxt.Level - now.Level), 1), BackgroundColor3 = C.Accent, Parent = bar })
+		put(c, ("%s at level %d, with %s pay"):format(nxt.Name, nxt.Level, Ui.comma(Config.RankPay)), 13, 108, 78, { TextColor3 = C.Sub })
+		for i = at + 1, math.min(at + 5, #Config.Ranks) do -- what lies ahead
+			Ui.rank(c, i, 48, UDim2.fromOffset(600 + (i - at - 1) * 108, 14))
+			put(c, Config.Ranks[i].Name, 11, 572 + (i - at - 1) * 108, 66, { Size = UDim2.fromOffset(104, 28), TextXAlignment = X.Center, TextWrapped = true, TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+		end
+	end
+	local g = grid(138, 58)
+	local hours = n("Minutes") / 60
+	for _, cell in {
+		{ "ELIMINATED", Ui.comma(n("Kills")) }, { "FALLEN", Ui.comma(n("Deaths")) },
+		{ "PER LIFE", ("%.2f"):format(n("Kills") / math.max(1, n("Deaths"))) }, { "ASSISTS", Ui.comma(n("Assists")) },
+		{ "ROUNDS ON TARGET", if n("Shots") > 0 then ("%.0f%%"):format(math.min(1, n("Hits") / n("Shots")) * 100) else "-" }, { "HEADSHOTS", if n("Kills") > 0 then ("%.0f%%"):format(n("Headshots") / n("Kills") * 100) else "-" },
+		{ "LONGEST SHOT", if n("Longest") > 0 then n("Longest") .. " m" else "-" }, { "BEST LIFE", Ui.comma(n("Streak")) },
+		{ "REVIVED", Ui.comma(n("Revives")) }, { "TREATED", Ui.comma(n("Treated")) }, { "VEHICLES", Ui.comma(n("Vehicles")) }, { "SECTORS", Ui.comma(n("Captures")) },
+		{ "SQUAD OBJECTIVES", Ui.comma(n("Objectives")) }, { "COMMAND POSTS", Ui.comma(n("Posts")) },
+		{ "OPERATIONS WON", ("%d of %d"):format(n("Wins"), n("Operations")) }, { "AT THE FRONT", if hours < 2 then n("Minutes") .. " min" else ("%d h"):format(hours) },
+	} :: { { string } } do
+		local box = card(g)
+		put(box, cell[2], 20, 10, 6, { FontFace = Ui.Head })
+		put(box, cell[1], 11, 10, 34, { TextColor3 = C.Sub })
+	end
+	section("AS EACH FIGHTER")
+	local f = grid(159, 64)
+	for _, id in Config.PrimaryOrder do
+		local box, minutes = card(f, state.Primary == id), n("Minutes." .. id)
+		put(box, string.upper(Config.Fighters[id].Name), 14, 10, 6, { FontFace = Ui.Head })
+		put(box, ("%s eliminated\n%s"):format(Ui.comma(n("Kills." .. id)), if minutes < 120 then minutes .. " minutes" else minutes // 60 .. " hours"), 12, 10, 26, { TextColor3 = C.Sub, Size = UDim2.new(1, -16, 0, 32), TextYAlignment = Enum.TextYAlignment.Top })
+	end
+	local earned = 0
+	for _, grade in state.Medals do
+		earned += grade
+	end
+	section(("MEDALS, %d OF %d"):format(earned, #Config.Medals * 3))
+	local m = grid(284, 84)
+	for i, medal in Config.Medals do
+		local grade = state.Medals[medal.Id] or 0
+		local goal = medal.Goals[math.min(3, grade + 1)]
+		local box = card(m, false)
+		Ui.medal(box, i, grade, UDim2.fromOffset(8, 11))
+		put(box, medal.Name, 15, 58, 8, { FontFace = Ui.Head, TextColor3 = if grade > 0 then C.Text else C.Sub })
+		put(box, if grade > 0 then Config.Grades[grade] else "NOT EARNED YET", 11, 58, 28, { TextColor3 = if grade > 0 then C.Accent else C.Sub })
+		put(box, medal.Text:format(Ui.comma(goal)), 12, 58, 43, { TextColor3 = C.Sub })
+		local bar = Ui.new("Frame", { Size = UDim2.new(1, -70, 0, 3), Position = UDim2.fromOffset(58, 68), BackgroundColor3 = C.Line, Parent = box })
+		Ui.new("Frame", { Size = UDim2.fromScale(math.clamp(n(medal.Id) / goal, 0, 1), 1), BackgroundColor3 = if grade == 3 then C.Good else C.Accent, Parent = bar })
+	end
+end
+
 ----------------------------------------------------------------------------------------------------
-local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "STORE", "REWARDS", "CAMPAIGN" }
+local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "MISSIONS", "CAMPAIGN", "RECORD", "STORE" }
 local render: () -> ()
 local tabs: { [string]: TextButton } = {}
 function Menu.go(name: string)
@@ -645,7 +743,7 @@ function Menu.go(name: string)
 	render()
 end
 for i, name in TABS do
-	local b = Ui.new("TextButton", { Text = name, TextSize = 13, FontFace = Ui.Head, Size = UDim2.fromOffset(#name * 8 + 14, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
+	local b = Ui.new("TextButton", { Text = name, TextSize = 13, FontFace = Ui.Head, Size = UDim2.fromOffset(#name * 7.5 + 13, 40), LayoutOrder = i, Parent = nav }, { Ui.new("Frame", { Name = "Line", Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -1) }) })
 	b.Activated:Connect(function()
 		Menu.go(name)
 	end)
@@ -672,12 +770,12 @@ render = function()
 		local line = b:FindFirstChild("Line") :: Frame
 		local here = name == tab or name == "LOADOUT" and tab == "BENCH"
 		line.Visible, line.BackgroundColor3 = here, Ui.team(World.side())
-		b.TextColor3 = if here then C.Text elseif name == "STORE" or name == "REWARDS" then C.Accent else C.Sub
-		b.Text = if name == "REWARDS" and toCollect() then name .. "  •" else name
+		b.TextColor3 = if here then C.Text elseif name == "STORE" or name == "MISSIONS" and toCollect() then C.Accent else C.Sub
+		b.Text = if name == "MISSIONS" and toCollect() then name .. "  •" else name
 	end
 	local level, into, need = Rules.level(state.Xp)
 	money.Text = Ui.comma(state.Coins) .. " PAY"
-	rank.Text = ("%s     LV %d     %d / %d"):format(me.DisplayName, level, into, need) .. (if state.Saved then "" else "     NOT SAVING")
+	rank.Text = ("%s %s     LV %d     %d / %d"):format(Config.Ranks[Rules.rank(Config.Ranks, level)].Short, me.DisplayName, level, into, need) .. (if state.Saved then "" else "     NOT SAVING")
 	rankFill.Size = UDim2.fromScale(into / need, 1)
 	title.Text = if tab == ENLIST then "CHOOSE YOUR ARMY" elseif tab == "BENCH" then "WEAPON BENCH" else tab
 	pane.Visible, Bench.Frame.Visible, Wardrobe.Frame.Visible = tab == "DEPLOYMENT", tab == "BENCH", tab == "EQUIPMENT"
@@ -744,6 +842,11 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 		updateMap()
 	end
 	local at = Config.Sectors[(battle:GetAttribute("Active") or 3) :: number]
+	local now = workspace:GetServerTimeNow() // 1
+	local event, on, when = Rules.event(Config, now)
+	on = on and battle:GetAttribute("Event") == event.Id
+	special.Text = if on then event.Name .. ", " .. string.upper(left(when - now)) .. " LEFT" else "NEXT SPECIAL OPERATION:  " .. event.Name
+	specialSub.Text = event.Text
 	sub.Text = ("VARNA VALLEY     %s     FIGHTING FOR %s     OPERATIONS WON:  FEDERATION %s,  COALITION %s"):format(Sky.text(), at.Name, Ui.comma((battle:GetAttribute("WonRed") or 0) :: number), Ui.comma((battle:GetAttribute("WonBlue") or 0) :: number))
 	go.BackgroundColor3, (go:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = Ui.team(World.side()), Ui.team(World.side())
 	local wait = math.ceil(Down.ReadyAt - os.clock())

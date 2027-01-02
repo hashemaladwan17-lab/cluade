@@ -125,7 +125,7 @@ if RunService:IsClient() then
 				task.wait(0.03)
 			end
 		end
-		for _, name in { "Buy", "Equip", "Primary", "Setup", "Look", "Daily", "Gift", "Quest", "Season", "Robux", "" } do
+		for _, name in { "Buy", "Equip", "Primary", "Setup", "Look", "Daily", "Gift", "Order", "Season", "Robux", "" } do
 			for _, b in bad do
 				action:FireServer(name, b)
 				task.wait(0.25)

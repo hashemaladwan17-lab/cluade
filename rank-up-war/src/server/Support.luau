@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Calendar = require(script.Parent.Calendar)
 local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
@@ -63,6 +64,7 @@ function Support.revive(unit: Unit, by: Unit): boolean
 		Net.Fx:FireClient(fresh.Player, "Toast", { Text = by.Name .. " got you back on your feet", Good = true })
 	end
 	if by.Player then
+		Progress.count(by.Player, "Revives")
 		local paid = Progress.pay(by.Player, Config.Coins.Revive)
 		Progress.addXp(by.Player, Config.Xp.Revive)
 		Net.Fx:FireClient(by.Player, "Pay", { Text = "REVIVED " .. string.upper(unit.Name), Coins = paid })
@@ -254,12 +256,12 @@ function Support.gadgets.Radio(unit, player, dir)
 		Net.Fx:FireClient(player, "Toast", { Text = if hit then "Too close to call artillery" else "Look at the ground you want hit" })
 		return false
 	end
-	if Campaign.Stock[unit.Team] < Config.War.Cost.Artillery then
+	if Campaign.Stock[unit.Team] < Calendar.cost("Artillery") then
 		Net.Fx:FireClient(player, "Toast", { Text = "The guns are out of shells. Your army has no supplies left" })
 		return false
 	end
-	Campaign.Stock[unit.Team] -= Config.War.Cost.Artillery
-	gunsReady[unit.Team] = os.clock() + a.Every
+	Campaign.Stock[unit.Team] -= Calendar.cost("Artillery")
+	gunsReady[unit.Team] = os.clock() + Calendar.back("Artillery", a.Every)
 	Posts.tell(unit.Team, ("%s called artillery. Shells land in %d s"):format(unit.Name, a.Delay), true)
 	task.delay(a.Delay, function()
 		for _ = 1, a.Shells do

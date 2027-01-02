@@ -208,4 +208,38 @@ kept.war = { Active = 99, Holder = "Green", Stock = "much", Won = { Red = 0 / 0,
 local four = front()
 eq(table.concat(four.Owner, " ") .. four.Active, "Red Red  Blue Blue3", "a broken front starts again in the middle")
 eq(four.Won.Red + four.Won.Blue + four.Stock.Red, Config.War.Low, "broken numbers start low")
+-- the contest of the week: points of all servers, settled once it is over
+kept.war = nil
+now = Config.Season.First * 7 * 86400 -- some day of a week
+local week = Rules.week(now)
+local five, six = front(), front()
+five.score("Red", 3)
+six.score("Red", 2)
+six.score("Blue", 4)
+eq(five.Week.Red, 3, "points made here count at once")
+task.spawn(five.save)
+task.spawn(six.save)
+eq(six.Week.Red .. " " .. six.Week.Blue, "5 4", "the points of two servers add up")
+task.spawn(six.save)
+eq(kept["week" .. week].Red, 5, "and count once")
+local seven = front()
+eq(seven.Week.Red, 5, "a new server knows how it stands")
+five.score("Blue", 2) -- not saved when the week ends
+eq(five.final(week), nil, "nobody has won yet")
+now = ((week + 1) * 7 - 3) * 86400 + 60
+five.score("Red", 1)
+eq(five.Week.Red .. " " .. five.Week.Blue, "1 0", "the next week starts at nothing")
+eq(five.final(week), nil, "and the old one is not settled before every server has saved")
+task.spawn(five.save)
+eq(kept["week" .. week].Blue .. " " .. kept["week" .. week + 1].Red, "6 1", "each week gets its own points")
+now += 700
+broken = 1
+eq(six.final(week), nil, "a store that is down")
+now += 40
+eq(six.final(week) and six.final(week).Red .. " " .. six.final(week).Blue, "5 6", "says later who won")
+broken = 1
+six.score("Red", 7)
+task.spawn(six.save)
+task.spawn(six.save)
+eq(kept["week" .. week + 1].Red, 8, "a save that fails loses no points")
 print("ok", n, "checks on the saves")

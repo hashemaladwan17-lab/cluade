@@ -12,6 +12,7 @@ local Fly = require(ReplicatedStorage.War.Fly)
 local Wing = require(ReplicatedStorage.War.Wing)
 local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Calendar = require(script.Parent.Calendar)
 local Campaign = require(script.Parent.Campaign)
 local Combat = require(script.Parent.Combat)
 local Net = require(script.Parent.Net)
@@ -468,6 +469,7 @@ function Tanks.mend(tank: Tank, unit: Unit)
 	show(tank)
 	toast(tank, unit.Name .. " repaired " .. (if part then "the " .. string.lower(Config.Breaks[part]) else "the armour"), true)
 	if unit.Player then
+		Progress.count(unit.Player, "Repairs")
 		local paid = Progress.pay(unit.Player, Config.Coins.Repair)
 		Progress.addXp(unit.Player, Config.Xp.Repair)
 		Net.Fx:FireClient(unit.Player, "Pay", { Text = "VEHICLE REPAIRED", Coins = paid })
@@ -527,11 +529,12 @@ local function destroy(tank: Tank, by: Unit?, weapon: string) -- by: nobody, whe
 		Combat.hurt(unit, 999, by, weapon, false, 0, V(0, 1, 0))
 	end
 	if by and by.Player then
+		Progress.count(by.Player, "Vehicles")
 		local paid = Progress.pay(by.Player, (Config.Coins :: any)[tank.Kind])
 		Progress.addXp(by.Player, (Config.Xp :: any)[tank.Kind])
 		Net.Fx:FireClient(by.Player, "Pay", { Text = string.upper(tank.Spec.Name) .. " DESTROYED", Coins = paid })
 	end
-	dueAt[tank.Key] = os.clock() + tank.Spec.Respawn
+	dueAt[tank.Key] = os.clock() + Calendar.back(tank.Kind, tank.Spec.Respawn)
 	task.delay(25, function()
 		tank.Model:Destroy()
 	end)

@@ -94,7 +94,12 @@ function events.Operation(info)
 	Hud.headline(Config.Teams[info.By].Name .. " HAS TAKEN THE WHOLE VALLEY", (if info.Won then "Operation won. Hold it: they are coming back with reinforcements" else "Operation lost. Reinforcements are at headquarters. Take the valley back") .. "   +" .. Ui.comma(info.Coins) .. " pay", 10, info.By)
 end
 function events.LevelUp(info)
-	Hud.note("Level " .. info.Level .. (if info.Gun then ".  " .. Config.Fighters[info.Gun].Name .. " unlocked" else "") .. "   +" .. info.Coins .. " pay", Ui.C.Accent)
+	local more = (if info.Gun then Config.Fighters[info.Gun].Name .. " unlocked   " else "") .. "+" .. Ui.comma(info.Coins) .. " pay"
+	if info.Rank then
+		Hud.headline("PROMOTED TO " .. string.upper(Config.Ranks[info.Rank].Name), "Level " .. info.Level .. "   " .. more, 6)
+	else
+		Hud.note("Level " .. info.Level .. ".  " .. more, Ui.C.Accent)
+	end
 end
 function events.Reward(info)
 	local what = {}
@@ -103,6 +108,9 @@ function events.Reward(info)
 	end
 	if info.Skin then
 		table.insert(what, Config.Skins[info.Skin].Name .. " finish")
+	end
+	if info.Xp then
+		table.insert(what, Ui.comma(info.Xp) .. " experience")
 	end
 	Hud.note(info.Source .. ":  " .. table.concat(what, " and "), Ui.C.Accent)
 end

@@ -1,5 +1,5 @@
 --!strict
--- Light, clouds, rain and thunder, for the hour and the weather the server gives (server Sky).
+-- Light, clouds, rain, snow and thunder, for the hour and the weather the server gives (server Sky).
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,7 +24,7 @@ local function weather(): string
 	return (battle:GetAttribute("Weather") :: string?) or "Clear"
 end
 function Sky.hour(): number
-	return Rules.hour(Config.Day, workspace:GetServerTimeNow() - ((battle:GetAttribute("Began") :: number?) or workspace:GetServerTimeNow()))
+	return (battle:GetAttribute("Hour") :: number?) or Rules.hour(Config.Day, workspace:GetServerTimeNow() - ((battle:GetAttribute("Began") :: number?) or workspace:GetServerTimeNow()))
 end
 function Sky.clock(): string -- "0840"
 	local h = Sky.hour()
@@ -72,24 +72,30 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------------------------------------------------------
--- Rain: 49 squares around you, each falling as far as the roof or the ground under it, so houses stay dry
+-- Rain and snow: 49 squares around you, each falling as far as the roof or the ground under it, so houses stay dry
 ----------------------------------------------------------------------------------------------------
-local STEP, SIDE, FALL, TOP = 10, 3, 105, 42 -- studs a square, squares each way, studs a second, studs over your head
+local STEP, SIDE, TOP = 10, 3, 42 -- studs a square, squares each way, studs over your head
+local FALL = { Rain = 105, Snow = 13 } -- studs a second
 local fx = workspace:WaitForChild("Fx")
 local rays = RaycastParams.new()
 rays.FilterDescendantsInstances = { fx, workspace:WaitForChild("Soldiers") }
 
 type Square = { Part: Part, Drops: ParticleEmitter }
 local squares: { Square } = {}
+local function falls(e: any, snow: boolean) -- what comes out of a square
+	e.Color, e.Transparency = ColorSequence.new(if snow then Color3.fromRGB(236, 240, 244) else Color3.fromRGB(196, 206, 216)), NumberSequence.new(if snow then 0.15 else 0.45)
+	e.Size, e.Squash = NumberSequence.new(if snow then 0.16 else 0.6), NumberSequence.new(if snow then 0 else -2.4) -- the long side of a drop lies along the way it falls
+	e.Speed = NumberRange.new(if snow then FALL.Snow * 0.8 else FALL.Rain, if snow then FALL.Snow * 1.2 else FALL.Rain)
+	e.SpreadAngle = if snow then Vector2.new(14, 14) else Vector2.new(1.5, 1.5)
+end
+local snowing = false
 local function square(): Square
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Transparency = true, false, false, false, false, 1
 	p.Size = V(STEP, STEP, 0.2)
 	local e: any = Instance.new("ParticleEmitter")
 	e.Texture, e.Orientation = "rbxasset://textures/particles/sparkles_main.dds", Enum.ParticleOrientation.VelocityParallel
-	e.Color, e.Transparency = ColorSequence.new(Color3.fromRGB(196, 206, 216)), NumberSequence.new(0.45)
-	e.Size, e.Squash = NumberSequence.new(0.6), NumberSequence.new(-2.4) -- the long side lies along the way it falls
-	e.Speed, e.SpreadAngle = NumberRange.new(FALL), Vector2.new(1.5, 1.5)
+	falls(e, snowing)
 	e.EmissionDirection, e.LightInfluence, e.LightEmission = Enum.NormalId.Front, 1, 0
 	e.Rate = 0
 	e.Parent = p
@@ -128,7 +134,15 @@ end
 
 local turn, roof = 0, 0 -- which square is looked after next; and whether you are under one, 0 to 1
 RunService.Heartbeat:Connect(function(dt)
-	local wet = math.max(0, now.Rain - 0.05)
+	local snow = now.Snow > now.Rain
+	local wet = math.max(0, math.max(now.Rain, now.Snow) - 0.05)
+	if snow ~= snowing and wet > 0 then
+		snowing = snow
+		for _, s in squares do
+			falls(s.Drops, snow)
+		end
+	end
+	local fall = if snow then FALL.Snow else FALL.Rain
 	local eye = World.eye()
 	if wet <= 0 then
 		if squares[1] and squares[1].Drops.Rate > 0 then
@@ -143,7 +157,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local wide = SIDE * 2 + 1
 	local cx, cz = math.round(eye.X / STEP), math.round(eye.Z / STEP)
-	local lean = workspace.GlobalWind / FALL -- studs downwind for each stud it falls
+	local lean = workspace.GlobalWind / (if snow then FALL.Snow * 2 else fall) -- studs downwind for each stud it falls
 	local down = V(lean.X, -1, lean.Z)
 	for _ = 1, 3 do -- every square about four times a second
 		turn = turn % (wide * wide) + 1
@@ -162,20 +176,20 @@ RunService.Heartbeat:Connect(function(dt)
 			far = if hit then math.min(far, hit.Distance) else far
 		end
 		s.Part.CFrame = CFrame.lookAlong(from, down, Vector3.zAxis)
-		s.Drops.Lifetime = NumberRange.new(far / FALL)
-		s.Drops.Rate = (if math.abs(x - cx) < 2 and math.abs(z - cz) < 2 then 150 else 50) * wet -- the near ones are those you see one by one
+		s.Drops.Lifetime = NumberRange.new(far / (fall * if snow then 1.2 else 1))
+		s.Drops.Rate = (if math.abs(x - cx) < 2 and math.abs(z - cz) < 2 then 150 else 50) * wet * (if snow then 0.2 else 1) -- the near ones are those you see one by one
 	end
 	for _ = 1, 2 do
 		local a, r = math.random() * math.pi * 2, 3 + math.random() * 22
 		local hit = workspace:Raycast(eye + V(math.cos(a) * r, TOP, math.sin(a) * r), V(0, -TOP - 30, 0), rays)
-		if hit and math.random() < wet then
+		if hit and not snow and math.random() < wet then
 			splash(hit.Position + hit.Normal * 0.05)
 		end
 	end
 	local over = workspace:Raycast(eye, V(0, TOP, 0), rays) ~= nil
 	roof += ((if over then 1 else 0) - roof) * math.min(1, dt * 4)
 	if loop and muffle then
-		loop.Playing = true
+		loop.Playing = not snow
 		loop.Volume = Config.Sounds.Rain.Volume * wet * (1 - 0.35 * roof)
 		muffle.HighGain = -20 * roof
 	end
@@ -198,7 +212,7 @@ task.spawn(function()
 				RunService.Heartbeat:Wait()
 			end
 			Lighting.ExposureCompensation = base
-		elseif now.Rain < 0.1 and Sky.hour() > Config.Day.Dawn and Sky.hour() < Config.Day.Dusk then
+		elseif now.Rain < 0.1 and now.Snow < 0.1 and Sky.hour() > Config.Day.Dawn and Sky.hour() < Config.Day.Dusk then
 			local a = math.random() * math.pi * 2
 			World.sound("Crows", World.eye() + V(math.cos(a) * 160, 40, math.sin(a) * 160), 0.9 + math.random() * 0.2)
 		end

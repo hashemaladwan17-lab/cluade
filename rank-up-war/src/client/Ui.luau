@@ -163,6 +163,44 @@ function Ui.paint(sign: Sign, owner: any, hot: boolean?)
 	sign.Back.BackgroundColor3 = if held and not blink then Ui.team(owner) else Ui.C.Ink
 end
 
+-- The badge of a rank, drawn from its numbers in Config.Ranks: bars at the bottom, chevrons or stars over them.
+function Ui.rank(parent: Instance, rank: number, px: number, pos: UDim2): Frame
+	local r = Config.Ranks[rank]
+	local f = Ui.new("Frame", { Size = UDim2.fromOffset(px, px), Position = pos, BackgroundColor3 = rgb(38, 42, 34), Parent = parent }, { Ui.stroke(Ui.C.Line) })
+	local gold, thick = Ui.C.Accent, math.max(2, px * 0.075 // 1)
+	local step = px * 0.17
+	local y = px / 2 + ((r.Bars - 1) * step + math.max(r.Chevrons, if r.Stars > 0 then 2 else 0) * step) / 2
+	for _ = 1, r.Bars do
+		Ui.new("Frame", { Size = UDim2.fromOffset(px * 0.56, thick), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(px / 2, y), BackgroundColor3 = gold, Parent = f })
+		y -= step
+	end
+	for _ = 1, r.Chevrons do
+		for _, side in { -1, 1 } do
+			Ui.new("Frame", { Size = UDim2.fromOffset(px * 0.34, thick), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(px / 2 + side * px * 0.14, y), Rotation = side * 28, BackgroundColor3 = gold, Parent = f })
+		end
+		y -= step
+	end
+	if r.Stars > 0 then
+		Ui.text(f, string.rep("★", r.Stars), px * 0.3 // 1, { Size = UDim2.fromOffset(px, px * 0.34), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(0, y - step * 0.5), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = gold })
+	elseif r.Chevrons + r.Bars == 0 then
+		Ui.new("Frame", { Size = UDim2.fromOffset(px * 0.56, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Ui.C.Sub, Parent = f }) -- nothing on it yet
+	end
+	return f
+end
+
+-- A medal on its ribbon. Every medal has a ribbon of its own; the metal is the grade, 0 while it is not earned.
+local METAL = { [0] = rgb(44, 47, 52), rgb(150, 102, 62), rgb(178, 182, 188), rgb(212, 170, 82) }
+local CLOTH = { rgb(112, 40, 36), rgb(44, 66, 98), rgb(62, 82, 52), rgb(196, 186, 160), rgb(52, 52, 58), rgb(150, 112, 50) }
+function Ui.medal(parent: Instance, index: number, grade: number, pos: UDim2)
+	local f = Ui.new("Frame", { Size = UDim2.fromOffset(40, 62), Position = pos, BackgroundTransparency = 1, Parent = parent })
+	local a, b = CLOTH[index % #CLOTH + 1], CLOTH[(index * 2 + index // #CLOTH + 1) % #CLOTH + 1]
+	for i, c in { a, b, if a == b then Ui.C.Text else a, b, a } do -- five stripes
+		Ui.new("Frame", { Size = UDim2.fromOffset(6, 28), Position = UDim2.fromOffset(5 + (i - 1) * 6, 0), BackgroundColor3 = if grade == 0 then c:Lerp(METAL[0], 0.75) else c, Parent = f })
+	end
+	local disc = Ui.new("Frame", { Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(5, 30), BackgroundColor3 = METAL[grade], Parent = f }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(METAL[grade]:Lerp(Color3.new(0, 0, 0), 0.4), 2) })
+	Ui.text(disc, "★", 20, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = METAL[grade]:Lerp(Color3.new(0, 0, 0), if grade == 0 then -0.25 else 0.45) })
+end
+
 -- A gun with what is fitted to it (see Rules.code), seen from its left side.
 function Ui.gun(parent: Instance, code: string, skinId: string, size: UDim2, pos: UDim2): ViewportFrame?
 	local source = Guns.model(code)

@@ -339,6 +339,7 @@ function Squads.step()
 				for _, p in Squads.members(team, squad) do
 					local unit = Soldiers.forPlayer(p)
 					if unit and unit.Alive and ((unit.Root.Position - Vector3.new(s.X, unit.Root.Position.Y, s.Z)).Magnitude < Config.Objective.Near) then
+						Progress.count(p, "Objectives")
 						Progress.addXp(p, Config.Xp.Objective)
 						Net.Fx:FireClient(p, "Pay", { Text = Config.Squads[squad] .. ": OBJECTIVE DONE", Coins = Progress.pay(p, Config.Coins.Objective) })
 					end

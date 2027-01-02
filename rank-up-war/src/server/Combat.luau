@@ -11,7 +11,7 @@ local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
 
 type Unit = Soldiers.Unit
-type Round = { Weapon: string, Gun: any, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean } }
+type Round = { Weapon: string, Gun: any, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean }, Hit: boolean? }
 
 local Combat = {
 	Live = false,
@@ -88,6 +88,9 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 		return
 	end
 	target.Stats.Deaths += 1
+	if target.Player then
+		Progress.note(target.Player, "Deaths", 1)
+	end
 	Soldiers.fall(target, dir * 9)
 	if by and by ~= target then
 		by.Stats.Kills += 1
@@ -103,6 +106,11 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 			if distance > 100 / 0.28 then
 				Progress.count(p, "LongShots")
 			end
+			Progress.note(p, "Kills." .. by.Fighter, 1)
+			Progress.best(p, "Streak", by.Stats.Kills)
+			if Config.Weapons[weapon] and Config.Weapons[weapon].Class ~= "Vehicle" then
+				Progress.best(p, "Longest", math.floor(distance * 0.28))
+			end
 			local paid = Progress.pay(p, Config.Coins.Kill)
 			Progress.addXp(p, Config.Xp.Kill + (if head then Config.Xp.Headshot else 0))
 			Net.Fx:FireClient(p, "Pay", { Text = if head then "ENEMY DOWN, HEADSHOT" else "ENEMY DOWN", Coins = paid })
@@ -111,12 +119,14 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 	end
 	local seen = target.Seen
 	if by and seen and os.clock() < seen.Until and seen.By ~= by and seen.By.Team == by.Team and seen.By.Player and seen.By.Player.Parent and (target.Hurt[seen.By] or 0) < 25 then
+		Progress.count(seen.By.Player, "Spotted")
 		local paid = Progress.pay(seen.By.Player, Config.Coins.Assist)
 		Progress.addXp(seen.By.Player, Config.Xp.Assist)
 		Net.Fx:FireClient(seen.By.Player, "Pay", { Text = "ENEMY YOU SPOTTED DOWN", Coins = paid })
 	end
 	for helper, dealt in target.Hurt do
 		if helper ~= by and helper.Player and helper.Player.Parent and dealt >= 25 then
+			Progress.count(helper.Player, "Assists")
 			local paid = Progress.pay(helper.Player, Config.Coins.Assist)
 			Progress.addXp(helper.Player, Config.Xp.Assist)
 			Net.Fx:FireClient(helper.Player, "Pay", { Text = "ASSIST", Coins = paid })
@@ -137,6 +147,9 @@ end
 -- A body that fell out of the world: without this its owner would stay "alive" with nothing to move.
 local function lost(unit: Unit)
 	unit.Stats.Deaths += 1
+	if unit.Player then
+		Progress.note(unit.Player, "Deaths", 1)
+	end
 	Soldiers.fall(unit, Vector3.zero)
 	Net.Fx:FireAllClients("Kill", { Who = unit.Name, Team = unit.Team, Weapon = "", Head = false, Metres = 0 })
 	Combat.onDeath(unit, nil)
@@ -360,13 +373,14 @@ function Combat.track(unit: Unit, player: Player, id: string, w: any, shotId: nu
 			(mine :: any)[n] = nil
 		end
 	end
+	Progress.note(player, "Shots", 1)
 	mine[shotId] = { Weapon = id, Gun = w, At = now, Origin = origin, Dirs = dirs, Used = {} }
 	local first = workspace:Raycast(origin, dirs[1] * w.MaxRange, cover)
 	passes(unit, w, origin, dirs[1], if first then first.Distance else w.MaxRange)
 	Net.others(player, Net.Shot, from, id, origin, dirs)
 end
 
-function requests.Hit(unit, _, shotId, pellet, claim)
+function requests.Hit(unit, player, shotId, pellet, claim)
 	local round = rounds[unit] and type(shotId) == "number" and rounds[unit][shotId]
 	if not round or type(pellet) ~= "number" or type(claim) ~= "table" or round.Used[pellet] or not round.Dirs[pellet] then
 		return
@@ -391,6 +405,10 @@ function requests.Hit(unit, _, shotId, pellet, claim)
 	end
 	if (path - at).Magnitude > 1.5 + distance * 0.008 or (part.Position - at).Magnitude > math.max(13, part.Size.Magnitude / 2 + 3) or not Combat.clear(round.Origin, at, if target then target.Riding else nil) then
 		return
+	end
+	if not round.Hit then -- one for a shot, however many of its pellets arrive
+		round.Hit = true
+		Progress.note(player, "Hits", 1)
 	end
 	if drone or not target then
 		if drone then
@@ -446,6 +464,7 @@ function requests.Bandage(unit, player, mate)
 			if unit.Alive and patient.Alive and unit.Bandages > 0 and h.Health < Config.Health.Max and (patient.Root.Position - unit.Root.Position).Magnitude < Config.Treat.Reach + 5 then
 				unit.Bandages -= 1
 				h.Health = math.min(Config.Health.Max, h.Health + Config.Treat.Heal)
+				Progress.count(player, "Treated")
 				local paid = Progress.pay(player, Config.Coins.Assist)
 				Progress.addXp(player, Config.Xp.Assist)
 				Net.Fx:FireClient(player, "Pay", { Text = "TREATED " .. string.upper(patient.Name), Coins = paid })
