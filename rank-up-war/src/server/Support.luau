@@ -12,6 +12,7 @@ local Net = require(script.Parent.Net)
 local Posts = require(script.Parent.Posts)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
+local Watch = require(script.Parent.Watch)
 
 type Unit = Soldiers.Unit
 type Flight = { Unit: Unit, Player: Player, Model: Model, Body: BasePart, Since: number }
@@ -455,6 +456,9 @@ local function launch(unit: Unit, player: Player, dir: Vector3, armed: boolean):
 			local at = body.Position
 			bad = if (at - last).Magnitude > d.Speed * dt * 2.5 + 6 then bad + 1 else 0
 			last = at
+			if bad >= 3 then
+				Watch.note(player, "Moved")
+			end
 			if not (unit.Alive and Combat.Live and player.Parent and body.Parent) or bad >= 3 or os.clock() - f.Since > d.Battery or (at - unit.Root.Position).Magnitude > d.Range then
 				finish(f)
 				break

@@ -4,6 +4,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Arms = require(ReplicatedStorage.War.Arms)
@@ -13,6 +14,7 @@ local Guns = require(ReplicatedStorage.War.Guns)
 local Pose = require(ReplicatedStorage.War.Pose)
 local Rules = require(ReplicatedStorage.War.Rules)
 local Options = require(script.Parent.Options)
+local Touch = require(script.Parent.Touch)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -502,43 +504,63 @@ local KEYS: { [string]: { any } } = {
 	Salute = { K.N },
 	More = { K.ButtonL1 },
 }
-local TOUCH: { [string]: UDim2 } = {
-	Fire = UDim2.new(1, -150, 1, -190),
-	Aim = UDim2.new(1, -230, 1, -130),
-	Sprint = UDim2.new(1, -310, 1, -70),
-	Crouch = UDim2.new(1, -230, 1, -60),
-	Reload = UDim2.new(1, -80, 1, -250),
-	Swap = UDim2.new(1, -150, 1, -260),
-	Frag = UDim2.new(1, -220, 1, -210),
-	Bandage = UDim2.new(1, -80, 1, -320),
-	Gadget = UDim2.new(1, -150, 1, -330),
-	Mark = UDim2.new(1, -220, 1, -290),
-	More = UDim2.new(1, -80, 1, -390),
-}
+local function use(name: string, down: boolean, input: InputObject)
+	if down and Gun.Busy and Gun.Busy.Kind == "Inspect" then
+		Gun.Busy = nil -- never in the way of anything that matters
+	end
+	if not (down and (Gun.Reading or Gun.Choosing and (name == "Fire" or name == "Aim"))) then
+		controls[name](down, input)
+	end
+end
+local function left(text: string, n: number): (string, string?) -- what a button says that uses something up
+	return text .. "\n" .. n, if n <= 0 then "none" else nil
+end
+local THUMB: { Touch.Button } = {}
+for name, b in {
+	Fire = { At = "Fire", Text = "FIRE" },
+	Aim = { At = "Aim", Text = "AIM", Now = function()
+		return "AIM", if held.Aim then "on" else nil
+	end },
+	Sprint = { At = "Run", Text = "RUN", Now = function()
+		return "RUN", if held.Sprint then "on" else nil
+	end },
+	Crouch = { At = "Crouch", Text = "CROUCH", Now = function()
+		return if stance == "Stand" then "CROUCH" elseif stance == "Crouch" then "LIE\nDOWN" else "STAND\nUP"
+	end },
+	Reload = { At = "Reload", Text = "RELOAD" },
+	Swap = { At = "Swap", Text = "SWAP\nGUN" },
+	Frag = { At = "Frag", Text = "", Now = function()
+		return left("GRENADE", Gun.Frags)
+	end },
+	Bandage = { At = "Bandage", Text = "", Now = function()
+		return left("BANDAGE", Gun.Bandages)
+	end },
+	Gadget = { At = "Gadget", Text = "", Now = function()
+		return left(string.upper(Config.Gadgets[Gun.Kit].Name):gsub(" ", "\n"), Gun.Gadget)
+	end },
+	Mark = { At = "Mark", Text = "MARK" },
+	More = { At = "More", Text = "MORE" },
+} :: { [string]: any } do
+	b.Do = function(down: boolean, input: InputObject)
+		use(name, down, input)
+	end
+	table.insert(THUMB, b)
+end
 local function bind(on: boolean)
 	for name, keys in KEYS do
 		if on then
-			local touch = TOUCH[name] :: UDim2?
 			ContextActionService:BindActionAtPriority("War" .. name, function(_, state, input)
-				if state == Enum.UserInputState.Begin then
-					if Gun.Busy and Gun.Busy.Kind == "Inspect" then
-						Gun.Busy = nil -- never in the way of anything that matters
-					end
-					if not (Gun.Reading or Gun.Choosing and (name == "Fire" or name == "Aim")) then
-						controls[name](true, input)
-					end
-				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-					controls[name](false, input)
-				end
+				use(name, state == Enum.UserInputState.Begin, input)
 				return if name == "Aim" or name == "Fire" then Enum.ContextActionResult.Pass else Enum.ContextActionResult.Sink
-			end, touch ~= nil, 2000, table.unpack(keys))
-			if touch then
-				ContextActionService:SetTitle("War" .. name, name)
-				ContextActionService:SetPosition("War" .. name, touch)
-			end
+			end, false, 2000, table.unpack(keys))
 		else
 			ContextActionService:UnbindAction("War" .. name)
 		end
+	end
+	if on then
+		Touch.set(THUMB)
+	else
+		Touch.clear()
 	end
 end
 UserInputService.InputBegan:Connect(function(input, taken)
@@ -565,6 +587,24 @@ end)
 local walls = RaycastParams.new()
 walls.FilterDescendantsInstances = { field, workspace:WaitForChild("Vehicles") }
 walls.IgnoreWater = true
+local stuck, lookedAt = 1, 0
+-- Thumbs are coarse, so the view turns slower while an enemy you can see is by the aim point. It never turns by itself.
+local function sticky(): number
+	if os.clock() - lookedAt > 0.05 then
+		stuck, lookedAt = 1, os.clock()
+		local eye = (workspace.CurrentCamera :: Camera).CFrame
+		for _, m in field:GetChildren() do
+			local torso, h = m:FindFirstChild("UpperTorso"), m:FindFirstChildOfClass("Humanoid")
+			if torso and torso:IsA("BasePart") and h and h.Health > 0 and m:GetAttribute("Team") ~= World.side() then
+				local slow = Rules.sticky(eye:PointToObjectSpace(torso.Position))
+				if slow < stuck and not workspace:Raycast(eye.Position, torso.Position - eye.Position, walls) then
+					stuck = slow
+				end
+			end
+		end
+	end
+	return stuck
+end
 local climb: { From: Vector3, To: Vector3, At: number }? = nil
 local leapt = 0 -- your last jump; the key repeats while it is down, and the next try would measure the wall from up in the air
 
@@ -713,7 +753,7 @@ local function update(dt: number)
 	local fov = (wide + (w.AimFov - wide) * aim) * (1 - (1 - Config.Aim.Focus) * focus * aim)
 	local zoom = Rules.lookSpeed(fov, wide)
 	cam.FieldOfView = fov + sprinting * 3
-	cam.CFrame = Options.turn(lastLook, cam.CFrame, fov, aim)
+	cam.CFrame = Options.turn(lastLook, cam.CFrame, fov, aim, sticky)
 
 	-- recoil turns the camera itself, then you settle most of the way back
 	local step = push * math.min(1, dt * 20)
@@ -838,6 +878,8 @@ function Gun.also(what: string)
 		held.Left, held.Right = false, not held.Right
 	elseif what == "Settings" then
 		Gun.settings()
+	elseif what == "Soldiers" then
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList))
 	else
 		controls[what](true)
 	end
@@ -867,6 +909,7 @@ end
 -- Into the drone or tank and back out again.
 function Gun.read(on: boolean)
 	Gun.Reading, held.Fire, held.Aim, held.Sprint, held.Left, held.Right = on, false, false, false, false, false
+	Touch.Covered = on
 end
 function Gun.fly(what: string?)
 	Gun.Flying = what

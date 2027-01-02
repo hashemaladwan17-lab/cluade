@@ -22,7 +22,7 @@ local body: Model? = nil -- the one that fell
 
 local gui = Ui.new("ScreenGui", { Name = "WarDown", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 local dark = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.25, BackgroundColor3 = Color3.fromRGB(20, 2, 3), Modal = true, Parent = gui })
-local column = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.56), V2(380, 330))
+local column = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.56), V2(380, 330), 0.95)
 
 local function panel(y: number, h: number): Frame
 	return Ui.new("Frame", { Size = UDim2.fromOffset(380, h), Position = UDim2.fromOffset(0, y), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.12, Parent = column }, {
@@ -30,8 +30,9 @@ local function panel(y: number, h: number): Frame
 		Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.Bad }),
 	})
 end
-local function key(parent: Instance, name: string)
-	Ui.new("TextLabel", { Text = name, TextSize = 12, FontFace = Ui.Head, TextColor3 = C.Ink, BackgroundColor3 = C.Text, BackgroundTransparency = 0, Size = UDim2.fromOffset(#name * 7 + 12, 18), AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = parent })
+local keys: { { Label: TextLabel, Name: string, Pad: Enum.KeyCode } } = {}
+local function key(parent: Instance, name: string, pad: Enum.KeyCode)
+	table.insert(keys, { Name = name, Pad = pad, Label = Ui.new("TextLabel", { TextSize = 12, FontFace = Ui.Head, TextColor3 = C.Ink, BackgroundColor3 = C.Text, BackgroundTransparency = 0, AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = parent }) })
 end
 
 local hope = panel(0, 96)
@@ -67,13 +68,13 @@ local function giveUp()
 end
 local medic = Ui.button(hope, "      CALL MEDIC", UDim2.fromOffset(132, 34), false, call)
 medic.Position, medic.TextSize = UDim2.new(1, -148, 0, 46), 14
-key(medic, "F")
+key(medic, "F", Enum.KeyCode.ButtonX)
 local again = Ui.button(choice, "", UDim2.new(1, -32, 0, 36), false, Down.redeploy)
 again.Position, again.TextSize = UDim2.fromOffset(16, 72), 15
-key(again, "ENTER")
+key(again, "ENTER", Enum.KeyCode.ButtonA)
 local quit = Ui.button(choice, "GIVE UP", UDim2.new(1, -32, 0, 30), false, giveUp)
 quit.Position, quit.TextSize = UDim2.fromOffset(16, 114), 14
-key(quit, "BACKSPACE")
+key(quit, "BACKSPACE", Enum.KeyCode.ButtonB)
 Ui.text(choice, "Redeploy: back to your last deployment point.  Give up: choose another.", 11, { Position = UDim2.fromOffset(16, 152), TextColor3 = C.Sub })
 
 UserInputService.InputBegan:Connect(function(input, taken)
@@ -93,6 +94,10 @@ function Down.show(info: any)
 	Down.ReadyAt = os.clock() + info.Wait
 	ends, window = os.clock() + info.Window, info.Window
 	by.Text = if info.By then "Killed by " .. info.By else "Killed in action"
+	for _, k in keys do
+		k.Label.Text = if Ui.input() == "Pad" then Ui.pad(k.Pad) else k.Name
+		k.Label.Size, k.Label.Visible = UDim2.fromOffset(#k.Label.Text * 7 + 12, 18), Ui.input() ~= "Touch"
+	end
 end
 
 -- Every frame while you have no living body. `at`: where you fell.

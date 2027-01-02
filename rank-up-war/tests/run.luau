@@ -140,6 +140,27 @@ for _, yaw in { 0, 3.13, -3.13, 1.5 } do
 	ok(half.LookVector:Dot(want.LookVector) > 0.99999 and half.Position == is.Position, "half the turn at " .. yaw)
 end
 ok(Rules.slow(rbx.CFrame.new(), rbx.CFrame.fromOrientation(0, 2, 0), 0.5).LookVector:Dot(rbx.CFrame.fromOrientation(0, 2, 0).LookVector) > 0.9999, "a view put somewhere else stays there")
+ok(Rules.tooGood(60, 55, 45) and not Rules.tooGood(60, 30, 30) and not Rules.tooGood(60, 55, 20), "only hitting nearly always and in the head is too good to be true")
+do -- what it takes to be put off the server, see Watch
+	local W = Config.Cheats
+	local function score(what: string, times: number, every: number): number
+		local n = 0
+		for _ = 1, times do
+			n = Rules.pressure(n, every, 1 / W.Fade, W.Weight[what])
+		end
+		return n
+	end
+	ok(score("Moved", 5, 5) < 1 and score("Moved", 6, 5) >= 1, "put back six times in half a minute is enough")
+	ok(score("Moved", 50, 70) < 1, "once in a while is not")
+	ok(score("Spam", 200, 0) < 0.5, "a stored up burst after a lost connection is nothing")
+	ok(score("Behind", 100, 10) < 0.1, "quick turns never add up")
+	ok(score("Aim", 100, 0) == 0, "and a good shot is never thrown out by a machine")
+end
+do
+	local V = rbx.Vector3.new
+	ok(Rules.sticky(V(0, 0, -100)) == 0.5 and Rules.sticky(V(1, 1, -100)) == 0.5, "a thumb turns slower on an enemy")
+	ok(Rules.sticky(V(8, 0, -100)) == 1 and Rules.sticky(V(0, 0, 100)) == 1 and Rules.sticky(V(0, 0, -900)) == 1, "but not beside, behind or out of sight of him")
+end
 eq(Rules.finite(rbx.Vector3.new(0 / 0, 0, 0)), false, "NaN rejected")
 eq(Rules.finite(rbx.Vector3.new(math.huge, 0, 0)), false, "inf rejected")
 eq(Rules.finite("x"), false, "string rejected")

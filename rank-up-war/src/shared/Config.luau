@@ -515,13 +515,25 @@ Config.WearNames = { Head = "Headgear", Face = "Face", Eyes = "Eyes", Ears = "Ea
 -- the sights wander, degrees. Focus: Shift with the sights up holds your breath and narrows the view to this share.
 Config.Aim = { Fov = 74, Steady = 0.6, Breath = 0.25, Focus = 0.72 }
 Config.Gravity = 35 -- real gravity at this scale, for bullets
+-- Signs of cheating, see Watch: 1 is enough to be taken off the server, and all of it is forgotten after Fade seconds.
+Config.Cheats = {
+	Fade = 300,
+	Weight = {
+		Moved = 0.2, -- put back where he was last in order, on foot, at the wheel or with a drone
+		Spam = 0.002, -- a message beyond the many a second that are allowed
+		Broken = 0.05, -- a message the game never sends
+		Behind = 0.01, -- a round that left his gun backwards
+		Aim = 0, -- see Rules.tooGood
+	} :: { [string]: number },
+	Run = 60, -- shots that are looked at together
+}
 -- What every player sets for himself. Words: for a choice of two, 0 and 1.
 Config.Settings = {
 	{ Id = "Look", Name = "LOOKING AROUND", Text = "How fast the view turns", Low = 0.2, High = 3, Step = 0.05, Start = 1 },
 	{ Id = "Sights", Name = "WITH THE SIGHTS UP", Text = "On top of that, while you aim", Low = 0.2, High = 2, Step = 0.05, Start = 1 },
 	{ Id = "Scope", Name = "THROUGH A SCOPE", Text = "On top of that, with 3x and more", Low = 0.2, High = 2, Step = 0.05, Start = 1 },
-	{ Id = "Fov", Name = "FIELD OF VIEW", Text = "Degrees from the top of the screen to the bottom. More shows more, and everything smaller", Low = 62, High = 90, Step = 1, Start = Config.Aim.Fov },
-	{ Id = "AimKey", Name = "AIMING", Text = "Hold the button, or press it once to aim and once to stop. On a phone it is always a press", Low = 0, High = 1, Step = 1, Start = 0, Words = { "HOLD", "PRESS" } },
+	{ Id = "Fov", Name = "FIELD OF VIEW", Text = "In degrees, from top to bottom. More shows more, but smaller", Low = 62, High = 90, Step = 1, Start = Config.Aim.Fov },
+	{ Id = "AimKey", Name = "AIMING", Text = "Hold the button, or press it once to aim and once to stop", Low = 0, High = 1, Step = 1, Start = 0, Words = { "HOLD", "PRESS" } },
 	{ Id = "RunKey", Name = "SPRINTING", Text = "The same for the sprint key", Low = 0, High = 1, Step = 1, Start = 0, Words = { "HOLD", "PRESS" } },
 	{ Id = "Radio", Name = "VOICES ON THE RADIO", Text = "What headquarters tells you, spoken. It is always there to read as well", Low = 0, High = 1, Step = 0.05, Start = 0.6 },
 	{ Id = "Valley", Name = "WIND, RAIN AND DISTANT GUNS", Text = "What you hear when nothing happens near you", Low = 0, High = 1.5, Step = 0.05, Start = 1 },
@@ -618,13 +630,13 @@ Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Compact", "Dmr", "Lmg", "Sni
 -- many more of one he carries than others do. Quick: the work he is faster at, by the name of its prompt, in shares of
 -- the usual time. Spots: seconds an enemy he marks stays on his army's maps.
 Config.Fighters = {
-	Rifle = { Name = "Assault", Text = "Takes ground and holds it. Good at any range, and the one to be while you learn. T flies an FPV drone into the enemy.", Frags = 2, Bandages = 2, Gadgets = { "Drone", "Launcher", "Frags", "Smoke" }, Guns = { "Rifle", "Battle" } },
-	Smg = { Name = "Medic", Text = "Keeps the squad alive: gets the fallen up in half the time, and H treats a wounded teammate. T throws smoke to work behind.", Frags = 1, Bandages = 6, Heals = true, Gadgets = { "Smoke", "Frags" }, Quick = { Revive = 0.5 }, Guns = { "Smg", "Compact" } },
-	Shotgun = { Name = "Engineer", Text = "Repairs vehicles and command posts, or blows them up, in half the time. T lays anti-tank mines. Deadly indoors and in trenches.", Frags = 3, Bandages = 2, Gadgets = { "Mines", "Frags", "Smoke" }, Quick = { Repair = 0.5, Blow = 0.5, Disarm = 0.5 }, Guns = { "Shotgun", "AutoShotgun" } },
-	Compact = { Name = "Anti-vehicle", Text = "Three rockets for tanks, carriers and low helicopters. T fires. Two in the side or the back end a tank, the front takes three.", Frags = 1, Bandages = 2, Gadgets = { "Launcher", "Mines" }, More = { Launcher = 2 }, Guns = { "Compact", "Smg" } },
-	Dmr = { Name = "Marksman", Text = "Follows the squad and picks off targets far away, shot after shot. T calls artillery where you look.", Frags = 1, Bandages = 2, Gadgets = { "Radio", "Scout", "Smoke" }, Spots = 10, Guns = { "Dmr", "HeavyDmr" } },
-	Lmg = { Name = "Support", Text = "A hundred rounds without stopping, and ammunition for everybody else: T puts down a box your teammates can load up at.", Frags = 1, Bandages = 2, Gadgets = { "Ammo", "Frags" }, Guns = { "Lmg", "LightLmg" } },
-	Sniper = { Name = "Recon sniper", Text = "One round, one enemy. T flies a small drone that shows the enemies it sees on your whole army's maps. So does marking them, V.", Frags = 0, Bandages = 2, Gadgets = { "Scout", "Radio" }, Spots = 15, Guns = { "Sniper", "Precision" } },
+	Rifle = { Name = "Assault", Text = "Takes ground and holds it. Good at any range, and the one to be while you learn. Flies an FPV drone into the enemy (<Gadget>).", Frags = 2, Bandages = 2, Gadgets = { "Drone", "Launcher", "Frags", "Smoke" }, Guns = { "Rifle", "Battle" } },
+	Smg = { Name = "Medic", Text = "Keeps the squad alive: gets the fallen up in half the time, treats the wounded (<Bandage>) and throws smoke to work behind (<Gadget>).", Frags = 1, Bandages = 6, Heals = true, Gadgets = { "Smoke", "Frags" }, Quick = { Revive = 0.5 }, Guns = { "Smg", "Compact" } },
+	Shotgun = { Name = "Engineer", Text = "Repairs vehicles and command posts, or blows them up, in half the time. Lays anti-tank mines (<Gadget>). Deadly indoors and in trenches.", Frags = 3, Bandages = 2, Gadgets = { "Mines", "Frags", "Smoke" }, Quick = { Repair = 0.5, Blow = 0.5, Disarm = 0.5 }, Guns = { "Shotgun", "AutoShotgun" } },
+	Compact = { Name = "Anti-vehicle", Text = "Three rockets for tanks, carriers and low helicopters (<Gadget>). Two in the side or the back end a tank, the front takes three.", Frags = 1, Bandages = 2, Gadgets = { "Launcher", "Mines" }, More = { Launcher = 2 }, Guns = { "Compact", "Smg" } },
+	Dmr = { Name = "Marksman", Text = "Follows the squad and picks off targets far away, shot after shot. Calls artillery where you look (<Gadget>).", Frags = 1, Bandages = 2, Gadgets = { "Radio", "Scout", "Smoke" }, Spots = 10, Guns = { "Dmr", "HeavyDmr" } },
+	Lmg = { Name = "Support", Text = "A hundred rounds without stopping, and ammunition for everybody else: puts down a box your teammates can load up at (<Gadget>).", Frags = 1, Bandages = 2, Gadgets = { "Ammo", "Frags" }, Guns = { "Lmg", "LightLmg" } },
+	Sniper = { Name = "Recon sniper", Text = "One round, one enemy. Flies a small drone that shows the enemies it sees on your whole army's maps (<Gadget>). So does marking them (<Mark>).", Frags = 0, Bandages = 2, Gadgets = { "Scout", "Radio" }, Spots = 15, Guns = { "Sniper", "Precision" } },
 } :: { [string]: { Name: string, Text: string, Frags: number, Bandages: number, Heals: boolean?, Gadgets: { string }, More: { [string]: number }?, Quick: { [string]: number }?, Spots: number?, Guns: { string } } }
 Config.Treat = { Reach = 10, Heal = 60, Time = 2 } -- a medic helping someone else
 

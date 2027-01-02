@@ -26,7 +26,7 @@ local C, V2, X = Ui.C, Vector2.new, Enum.TextXAlignment
 local Squad = {
 	note = (function() end) :: (string) -> (), -- a line of text on the screen, set by Hud
 }
-local gui = Ui.new("ScreenGui", { Name = "WarSquad", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
+local gui = Ui.new("ScreenGui", { Name = "WarSquad", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 
 function Squad.mine(): number
 	return (me:GetAttribute("Squad") or 1) :: number
@@ -44,10 +44,16 @@ end
 -- The list, bottom left over what you carry
 ----------------------------------------------------------------------------------------------------
 local ROWS = math.max(1, Config.Match.TeamSize // #Config.Squads)
-local list = Ui.cluster(gui, V2(0, 1), UDim2.new(0, 8, 1, -8), V2(250, 400))
+local edge = Ui.new("ScreenGui", { Name = "WarRoster", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2, Enabled = false, Parent = gui.Parent }) -- clear of a phone's notch
+local list = Ui.cluster(edge, V2(0, 1), UDim2.new(0, 8, 1, -8), V2(250, 400))
 local sheet = Ui.new("Frame", { Size = UDim2.fromOffset(242, 46 + ROWS * 19), AnchorPoint = V2(0, 1), Position = UDim2.fromOffset(0, 176), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.45, Parent = list }, { Ui.stroke(C.Line) })
 local name = Ui.text(sheet, "", 13, { Position = UDim2.fromOffset(8, 3), FontFace = Ui.Head, TextColor3 = C.Good })
 local task_ = Ui.text(sheet, "", 12, { Position = UDim2.fromOffset(8, 20), FontFace = Ui.Head })
+Ui.fit(function(phone) -- on a phone the left thumb is down there: at the top, under Roblox's own buttons
+	local at = V2(0, if phone then 0 else 1)
+	list.AnchorPoint, list.Position = at, if phone then UDim2.fromOffset(8, 56) else UDim2.new(0, 8, 1, -8)
+	sheet.AnchorPoint, sheet.Position = at, UDim2.fromOffset(0, if phone then 0 else 176)
+end)
 type Row = { Frame: Frame, Fire: TextLabel, Name: TextLabel, Kind: TextLabel, Fill: Frame }
 local rows: { Row } = {}
 for i = 1, ROWS do
@@ -133,7 +139,7 @@ local postText = Ui.text(post.Frame, "", 12, { AnchorPoint = V2(0.5, 0), Size = 
 -- (see Gun.also). Now: what stands under the name at the moment, and whether you can have it.
 type Choice = { Name: string, Text: string, Do: () -> (), Now: (() -> (string, boolean))? }
 local wheel = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, Modal = true, Visible = false, ZIndex = 5, Parent = gui }) -- Modal frees the mouse
-local round = Ui.cluster(wheel, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(560, 400))
+local round = Ui.cluster(wheel, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(576, 400), 0.95)
 local middle = Ui.text(round, "", 14, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(150, 60), TextXAlignment = X.Center, TextWrapped = true, TextColor3 = C.Sub })
 local options: { { Button: TextButton, Edge: UIStroke } } = {}
 local choices: { Choice }, hint = {}, ""
@@ -154,7 +160,7 @@ for i = 1, #Config.CallOrder.Leader + 1 do
 	options[i] = { Button = b, Edge = b:FindFirstChildOfClass("UIStroke") :: UIStroke }
 end
 wheel.Activated:Connect(function() -- beside them all: a finger's way out, and a click on what the mouse points to
-	close(if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then nil else picked)
+	close(if Ui.input() == "Touch" then nil else picked)
 end)
 local function open(what: { Choice }, text: string)
 	choices, hint = what, text
@@ -163,7 +169,7 @@ local function open(what: { Choice }, text: string)
 		o.Button.Visible = c ~= nil
 		if c then
 			o.Button.Text = c.Name
-			o.Button.Position = UDim2.new(0.5, math.sin(a) * 215, 0.5, -math.cos(a) * 156)
+			o.Button.Position = UDim2.new(0.5, math.sin(a) * 224, 0.5, -math.cos(a) * 156)
 			o.Button.Size = UDim2.fromOffset(146, if c.Now then 46 else 36)
 		end
 	end
@@ -248,7 +254,7 @@ local function calls()
 	open(list, if Squad.leads() then "Your bots do what you order" else "Tell your squad")
 end
 local also: { Choice } = {}
-for i, a in { { "Salute", "SALUTE", "Salute. Your own side returns it" }, { "LeanRight", "LEAN RIGHT", "Lean out to the right, and back again" }, { "Mode", "FIRE MODE", "Automatic or one round at a time" }, { "Light", "LIGHT", "The lamp on your gun, if it has one" }, { "Settings", "SETTINGS", "Sound, controls and picture" }, { "Laser", "LASER", "The laser on your gun, if it has one" }, { "Inspect", "LOOK AT YOUR GUN", "Turn it over in your hands" }, { "LeanLeft", "LEAN LEFT", "Lean out to the left, and back again" } } do
+for i, a in { { "Salute", "SALUTE", "Salute. Your own side returns it" }, { "LeanRight", "LEAN RIGHT", "Lean out to the right, and back again" }, { "Mode", "FIRE MODE", "Automatic or one round at a time" }, { "Light", "LIGHT", "The lamp on your gun, if it has one" }, { "Settings", "SETTINGS", "Sound, controls and picture" }, { "Laser", "LASER", "The laser on your gun, if it has one" }, { "Inspect", "LOOK AT YOUR GUN", "Turn it over in your hands" }, { "LeanLeft", "LEAN LEFT", "Lean out to the left, and back again" }, { "Soldiers", "SOLDIERS", "Everybody on this front, on and off" } } do
 	also[i] = { Name = a[2], Text = a[3], Do = function()
 		Gun.also(a[1])
 	end }
@@ -257,17 +263,13 @@ end
 local pressed = 0 -- since when the key is down, 0 while it is up
 function Squad.key(down: boolean)
 	if down and Gun.Alive and not Gun.Reading then
-		if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
-			calls()
-		else
-			pressed = os.clock()
-		end
+		pressed = os.clock()
 	elseif not down and pressed > 0 then
 		pressed = 0
-		if wheel.Visible then
-			close(picked)
-		else
+		if not wheel.Visible then
 			call("Mark")
+		elseif Ui.input() ~= "Touch" then -- a finger taps what it wants
+			close(picked)
 		end
 	end
 end
@@ -275,7 +277,7 @@ Gun.mark = Squad.key
 function Gun.more(down: boolean)
 	if down and Gun.Alive and not Gun.Reading and not wheel.Visible then
 		open(also, "What else you can do")
-	elseif not down and wheel.Visible and UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
+	elseif not down and wheel.Visible and Ui.input() ~= "Touch" then
 		close(picked)
 	end
 end
@@ -283,6 +285,7 @@ end
 RunService.RenderStepped:Connect(function()
 	local cam = workspace.CurrentCamera
 	gui.Enabled = Gun.Alive and not Gun.Reading and cam ~= nil
+	edge.Enabled = gui.Enabled and Gun.Flying ~= "Drone"
 	if not (Gun.Alive and cam) then
 		if wheel.Visible then
 			close()
@@ -314,7 +317,6 @@ RunService.RenderStepped:Connect(function()
 		end
 		middle.Text = if picked then picked.Text else hint
 	end
-	list.Visible = Gun.Flying ~= "Drone"
 	local number = Squad.mine()
 	name.Text = Config.Squads[number] .. (if Squad.leads() then ", YOU LEAD" else "")
 	task_.Text = Squad.goalText()

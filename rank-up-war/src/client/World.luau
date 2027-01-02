@@ -39,6 +39,19 @@ function World.eye(): Vector3
 	return if cam then cam.CFrame.Position else Vector3.zero
 end
 
+local rumble: HapticEffect? = nil
+-- Shakes the view, and from a wound or a near blast on the gamepad or phone in your hands too. n: about 0.1 to 1.6
+function World.jolt(n: number)
+	if n >= 0.3 and World.Shake < 0.25 and Options.get("Shake") > 0 then
+		local r = rumble or Instance.new("HapticEffect")
+		r.Type = if n > 0.7 then Enum.HapticEffectType.GameplayExplosion else Enum.HapticEffectType.GameplayCollision
+		r.Parent = workspace
+		r:Play()
+		rumble = r
+	end
+	World.Shake = math.max(World.Shake, n)
+end
+
 -- A battle fires dozens of rounds a second, and building parts, emitters and sounds for each one and throwing
 -- them away again costs far more than showing them. So every effect is built once, `size` of each kind, and
 -- handed out in turn: when all are in use, the oldest is used again.
@@ -248,7 +261,7 @@ function World.blast(at: Vector3, size: number?)
 	b.Dirt:Emit(34)
 	blink(b.Light, 0.1)
 	local d = (at - World.eye()).Magnitude
-	World.Shake = math.max(World.Shake, math.clamp(1.4 * k - d / 130, 0, 1.6))
+	World.jolt(math.clamp(1.4 * k - d / 130, 0, 1.6))
 	World.Pressed = Rules.pressure(World.Pressed, 0, 0, Config.Press.Blast * math.clamp(1 - d / (70 * k), 0, 1))
 end
 
@@ -309,7 +322,7 @@ RunService.RenderStepped:Connect(function(dt)
 			if t > 0 and t < 1 and miss < 14 then
 				r.Passed = true
 				World.sound(if miss < 5 then "Whiz" else "Crack", r.P + step * t, 1, 1.2 - miss / 16)
-				World.Shake = math.max(World.Shake, 0.16 * (1 - miss / 14))
+				World.jolt(0.16 * (1 - miss / 14))
 				World.Pressed = Rules.pressure(World.Pressed, 0, 0, r.Press * math.max(0, 1 - miss / Config.Press.Near))
 			end
 		end
@@ -418,7 +431,7 @@ function World.missile(weapon: string, from: Vector3, dir: Vector3, speed: numbe
 	end
 	if shell and not bomb then
 		dust(from, dir, Color3.fromRGB(140, 132, 118), 9)
-		World.Shake = math.max(World.Shake, math.clamp(0.8 - (from - World.eye()).Magnitude / 120, 0, 0.8))
+		World.jolt(math.clamp(0.8 - (from - World.eye()).Magnitude / 120, 0, 0.8))
 	end
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false

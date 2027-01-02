@@ -23,8 +23,11 @@ local X = Enum.TextXAlignment
 
 local Hud = {}
 local playerGui = me:WaitForChild("PlayerGui")
-local gui = Ui.new("ScreenGui", { Name = "WarHud", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui })
+-- What belongs to a spot in the world or to the middle of the view goes by the whole screen. What lies along the edges
+-- keeps clear of the notch of a phone.
+local gui = Ui.new("ScreenGui", { Name = "WarHud", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, DisplayOrder = 2, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui })
 local field2d = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = gui }) -- only while deployed
+local edges = Ui.new("ScreenGui", { Name = "WarEdges", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 3, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = playerGui })
 local always = Ui.new("ScreenGui", { Name = "WarNotes", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 8, Parent = playerGui })
 
 local calls = Ui.new("ScreenGui", { Name = "WarCalls", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 3, Parent = playerGui }) -- feed and headlines: never over a menu
@@ -102,7 +105,7 @@ local FADE = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequen
 local function plate(parent: Instance, size: Vector2, y: number, clear: number): Frame -- a dark strip that fades out at both ends
 	return Ui.new("Frame", { Size = UDim2.fromOffset(size.X, size.Y), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), BackgroundColor3 = C.Ink, BackgroundTransparency = clear, Parent = parent }, { Ui.new("UIGradient", { Transparency = FADE }) })
 end
-local top = Ui.cluster(field2d, V2(0.5, 0), UDim2.new(0.5, 0, 0, 6), V2(520, 150))
+local top = Ui.cluster(edges, V2(0.5, 0), UDim2.new(0.5, 0, 0, 6), V2(520, 150))
 plate(top, V2(500, 28), 0, 0.35)
 local clock = Ui.text(top, "", 17, { Position = UDim2.fromOffset(0, 3), TextXAlignment = X.Center, FontFace = Ui.Head })
 local tallies: { [string]: { Text: TextLabel, Bar: Frame } } = {}
@@ -137,7 +140,7 @@ local zoneFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), Parent = zoneBa
 ----------------------------------------------------------------------------------------------------
 -- Bottom left: what you carry. Bottom centre: condition. Top right: the map. M: the big map.
 ----------------------------------------------------------------------------------------------------
-local ammo = Ui.cluster(field2d, V2(0, 1), UDim2.new(0, 8, 1, -8), V2(250, 260))
+local ammo = Ui.cluster(edges, V2(0, 1), UDim2.new(0, 8, 1, -8), V2(250, 260))
 local rack = Ui.new("Frame", { Size = UDim2.new(0, 126, 1, 0), BackgroundTransparency = 1, Parent = ammo }, { Ui.list(Enum.FillDirection.Vertical, 4, nil, Enum.VerticalAlignment.Bottom) })
 type Row = { Frame: Frame, Name: TextLabel, Count: TextLabel, Edge: UIStroke, Gun: ViewportFrame?, Shown: string }
 local rows: { Row } = {}
@@ -160,20 +163,33 @@ local fireEdge = Ui.new("Frame", { Size = UDim2.new(0, 2, 1, 0), Parent = fire }
 local mode = Ui.text(fire, "", 11, { Position = UDim2.fromOffset(10, 3), TextColor3 = C.Sub })
 local mag = Ui.text(fire, "", 25, { Position = UDim2.fromOffset(10, 15), FontFace = Ui.Head })
 local spare = Ui.text(fire, "", 14, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, -10, 0, 18), TextXAlignment = X.Right, TextColor3 = C.Sub, FontFace = Ui.Head })
-local cond = Ui.cluster(field2d, V2(0.5, 1), UDim2.new(0.5, 0, 1, -8), V2(260, 60))
+local cond = Ui.cluster(edges, V2(0.5, 1), UDim2.new(0.5, 0, 1, -8), V2(260, 60))
 local state = Ui.text(cond, "", 15, { FontFace = Ui.Head, TextXAlignment = X.Center })
 local breathText = Ui.text(cond, "STAMINA", 10, { Position = UDim2.fromOffset(0, 34), TextColor3 = C.Sub })
 local breathBar = Ui.new("Frame", { Size = UDim2.new(1, 0, 0, 2), Position = UDim2.fromOffset(0, 50), BackgroundColor3 = C.Text, Parent = cond })
-local safe = Ui.cluster(field2d, V2(0.5, 0), UDim2.fromScale(0.5, 0.78), V2(260, 26))
+local safe = Ui.cluster(edges, V2(0.5, 0), UDim2.fromScale(0.5, 0.78), V2(260, 26))
 plate(safe, V2(260, 24), 0, 0.35)
 local safeText = Ui.text(safe, "", 14, { TextXAlignment = X.Center, FontFace = Ui.Head, Position = UDim2.fromOffset(0, 2) })
 
-local corner = Ui.cluster(field2d, V2(1, 0), UDim2.new(1, -8, 0, 8), V2(176, 176))
+local corner = Ui.cluster(edges, V2(1, 0), UDim2.new(1, -8, 0, 8), V2(176, 176), 0.62)
 local small = Chart.new(corner, V2(176, 176), 0.42, true)
 local facing = Ui.text(small.Frame, "", 11, { Position = UDim2.new(0, 6, 1, -17), ZIndex = 6, TextStrokeTransparency = 0.3 })
 local sheetGui = Ui.new("ScreenGui", { Name = "WarMap", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = playerGui })
 local large = Chart.new(Ui.cluster(sheetGui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.52), V2(930, 620)), V2(930, 620), 0.645, false)
 local supplies = Ui.text(large.Frame, "", 15, { Position = UDim2.fromOffset(12, 8), FontFace = Ui.Head, ZIndex = 6, TextStrokeTransparency = 0.3 })
+-- Without keys the map opens with a tap on the small one and closes with a tap beside it.
+local away = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), ZIndex = 0, Selectable = false, Parent = sheetGui })
+local function spread(on: boolean)
+	sheetGui.Enabled = on and Gun.Alive and not Gun.Reading
+	away.Visible = Ui.input() == "Touch" -- a mouse goes on shooting
+	World.sound("Click")
+end
+away.Activated:Connect(function()
+	spread(false)
+end)
+Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), ZIndex = 8, Selectable = false, Parent = corner }).Activated:Connect(function()
+	spread(true)
+end)
 -- The leader of a squad picks its objective on the field map; only he has the mouse there. A ring is round the one it has.
 local orders = Ui.text(large.Frame, "", 15, { Position = UDim2.new(0, 12, 1, -26), FontFace = Ui.Head, ZIndex = 6, TextStrokeTransparency = 0.3 })
 local picks: { { Button: TextButton, Ring: UIStroke } } = {}
@@ -196,12 +212,16 @@ local function plan()
 		p.Button.Position, p.Button.Modal = large.Signs[i].Sign.Frame.Position, leads
 		p.Ring.Enabled = i == goal
 	end
-	orders.Text = Config.Squads[Squad.mine()] .. ":  " .. Squad.goalText() .. (if leads then "      CLICK A SECTOR TO CHANGE IT" else "")
+	orders.Text = Config.Squads[Squad.mine()] .. ":  " .. Squad.goalText() .. (if leads then (if Ui.input() == "Touch" then "      TAP" elseif Ui.input() == "Pad" then "      PICK" else "      CLICK") .. " A SECTOR TO CHANGE IT" else "")
 end
 UserInputService.InputBegan:Connect(function(input, taken)
 	if not taken and (input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect) then
-		sheetGui.Enabled = Gun.Alive and not Gun.Reading and not sheetGui.Enabled
+		spread(not sheetGui.Enabled)
 	end
+end)
+sheetGui:GetPropertyChangedSignal("Enabled"):Connect(function()
+	local _, goal = Squad.goal()
+	Ui.focus(if sheetGui.Enabled and Squad.leads() then sheetGui else nil, picks[math.max(1, goal)].Button)
 end)
 
 ----------------------------------------------------------------------------------------------------
@@ -233,7 +253,7 @@ end
 ----------------------------------------------------------------------------------------------------
 function Hud.hurt(from: Vector3, amount: number)
 	pain = math.min(1, pain + amount / 45)
-	World.Shake = math.max(World.Shake, 0.35)
+	World.jolt(0.35)
 	local holder = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(280, 280), BackgroundTransparency = 1, Parent = field2d })
 	local mark = Ui.new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(70, 3), BackgroundColor3 = Color3.fromRGB(176, 56, 44), Parent = holder }, { Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }) })
 	Ui.tween(mark, 1.3, { BackgroundTransparency = 1 })
@@ -311,7 +331,7 @@ local notes = Ui.cluster(always, V2(0, 0), UDim2.new(0, 28, 0.28, 0), V2(420, 16
 Ui.list(Enum.FillDirection.Vertical, 6).Parent = notes
 function Hud.note(text: string, color: Color3?, seconds: number?) -- seconds: longer than usual, for several lines
 	n += 1
-	local label = Ui.text(notes, text, 16, { LayoutOrder = n, TextColor3 = color or C.Text, Size = UDim2.fromOffset(420, 22), TextWrapped = seconds ~= nil, AutomaticSize = if seconds then Enum.AutomaticSize.Y else Enum.AutomaticSize.None })
+	local label = Ui.text(notes, Ui.keys(text), 16, { LayoutOrder = n, TextColor3 = color or C.Text, Size = UDim2.fromOffset(420, 22), TextWrapped = seconds ~= nil, AutomaticSize = if seconds then Enum.AutomaticSize.Y else Enum.AutomaticSize.None })
 	task.delay(seconds or 5, function()
 		Ui.tween(label, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
 		task.wait(0.5)
@@ -401,6 +421,16 @@ function Hud.briefing()
 		end
 	end
 end
+
+-- On a phone both lower corners belong to the thumbs, and what you carry stands on the buttons under the right one.
+Ui.fit(function(phone)
+	rack.Visible = not phone
+	fire.Position = UDim2.new(0, if phone then 142 else 134, 1, 0)
+	ammo.AnchorPoint, ammo.Position = V2(if phone then 1 else 0, 1), if phone then UDim2.new(0.5, -102, 1, -8) else UDim2.new(0, 8, 1, -8)
+	feed.Position = if phone then UDim2.new(1, -126, 0, 78) else UDim2.new(1, -8, 0, 192)
+	head.Position = UDim2.new(0.5, 0, 0.2, if phone then 40 else 14)
+	brief.Position = if phone then UDim2.new(0, -86, 1, -46) else UDim2.new(0, 8, 1, -8)
+end)
 
 ----------------------------------------------------------------------------------------------------
 function Hud.sectorPoint(i: number): Vector3
@@ -529,8 +559,9 @@ RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
 	local open = not Gun.Alive or Gun.Reading
 	field2d.Visible, calls.Enabled = not open and Gun.Flying ~= "Drone", not open
+	edges.Enabled = field2d.Visible
 	ammo.Visible, cond.Visible = not Gun.Flying, not Gun.Flying
-	notes.AnchorPoint, notes.Position = V2(if open then 0.5 else 0, 0), if open then UDim2.fromScale(0.5, 0.87) else UDim2.new(0, 28, 0.28, 0) -- in the menu between its two lowest buttons
+	notes.AnchorPoint, notes.Position = V2(if open then 0.5 else 0, 0), if open then (if Ui.phone() then UDim2.new(0.5, 0, 0, 34) else UDim2.fromScale(0.5, 0.87)) elseif Ui.phone() then UDim2.fromOffset(12, 164) else UDim2.new(0, 28, 0.28, 0) -- in the menu between its two lowest buttons
 	sheetGui.Enabled = sheetGui.Enabled and not open
 	corner.Visible = not sheetGui.Enabled
 	if not (Gun.Alive and cam) then
@@ -647,7 +678,7 @@ RunService.RenderStepped:Connect(function(dt)
 	safe.Visible = Gun.Quiet and left > 0
 	safeText.Text = "SPAWN PROTECTION " .. math.ceil(left)
 	local patient = Gun.patient()
-	state.Text = if patient and not Gun.Busy then "H TO TREAT " .. string.upper(patient.Name) elseif Gun.Busy and Gun.Busy.Kind == "Bandage" then "BANDAGING" elseif health > 0.75 then "" elseif Gun.Bandages > 0 then (if health > 0.4 then "WOUNDED" else "BADLY WOUNDED") .. "   H TO BANDAGE" else "WOUNDED"
+	state.Text = if patient and not Gun.Busy then Ui.keys("<Bandage> TO TREAT ") .. string.upper(patient.Name) elseif Gun.Busy and Gun.Busy.Kind == "Bandage" then "BANDAGING" elseif health > 0.75 then "" elseif Gun.Bandages > 0 then (if health > 0.4 then "WOUNDED" else "BADLY WOUNDED") .. (if Ui.input() == "Touch" then "" else Ui.keys("   <Bandage> TO BANDAGE")) else "WOUNDED"
 	state.TextColor3 = if health > 0.4 then C.Text else C.Bad
 	breathBar.Size = UDim2.new(Gun.Stamina, 0, 0, 2)
 	breathBar.Visible, breathText.Visible = Gun.Stamina < 0.99, Gun.Stamina < 0.99

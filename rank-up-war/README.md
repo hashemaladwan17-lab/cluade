@@ -54,7 +54,7 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 
 ## Where things are
 - `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Land.luau` the shape of the land; `Drive`, `Fly` and `Wing` how vehicles, helicopters and planes move; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
-- `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
+- `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Watch` signs of cheating, `Support` revives, crates,
   drones, artillery, rockets and smoke, `Tools` mines and ammunition boxes, `Squads` leaders, fireteams, orders, calls and objectives, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
   `Progress` pay, ranks, orders, medals, papers, Robux, `Calendar` seasons and events, `Profile` saves, `Base` everything that can be done at a headquarters, `Command` what headquarters sends and the radar
 - `WorldBuilder` puts invisible marks in `Map.Spots` where something can be used or someone works; `Base` on the server and `People` on the client read them
@@ -76,7 +76,12 @@ Helicopter: the nose follows the mouse, W A S D fly, Space up, Shift down, right
 out, in the air by rope from a low hover or by parachute. A bot pilot takes passengers over the front and comes back.
 Planes (deploy at the airfield): the nose follows the mouse, W more power, S less and brakes on the ground, Space drops a bomb,
 left button fires, right button looks about; F jumps out. Too slow and it falls. Back on the runway it gets new bombs and repairs.
-Gamepads (hold L1) and touch (button MORE) have a wheel for the rest: salute, lean, fire mode, inspect, laser, light, settings. On touch, crouch cycles through lying down.
+
+Gamepad: right trigger fires, left trigger aims, A jump, B crouch and lie down, X reload, Y switch gun, left stick in sprint or steady,
+R1 grenade, D-pad up bandage, left gadget, down use, right mark (hold: orders and calls), View map, L1 (hold) a wheel with the rest:
+salute, lean, fire mode, inspect, laser, light, soldiers, settings. In the menu L1 and R1 turn the pages, the right stick turns the gun or figure.
+Phone and tablet: round buttons for the right thumb (`src/client/Touch.luau`), MORE opens the same wheel, the small map opens the
+large one. Every button also turns the view while the thumb slides on it. The view turns slower with an enemy by the aim point, for thumbs only.
 
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
@@ -88,7 +93,7 @@ Gamepads (hold L1) and touch (button MORE) have a wheel for the rest: salute, le
 `lune run tests/command`: air strikes, surveillance, supply drops and smoke over the real ground, who may ask for them, and the radar  
 `lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war  
 `lune run tests/career`: ranks, orders, medals, season, events and contest over many days  
-`lune run tests/screens/run <folder> && node tests/screens/shot.js <folder>`: draws every menu page and the field screen as pictures, without Studio (fonts and models differ from Roblox)
+`lune run tests/screens/run <folder> && node tests/screens/shot.js <folder>`: draws every menu page and the field screen as pictures, without Studio (fonts and models differ from Roblox); with a screen size behind the folder (`844 390` a phone, `1280 720 pad` a console)
 
 In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: choosing an army, taking a
 sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/crew.luau` (one player and the tank: every seat, guns, armour, repairs, smoke), `tests/squad.luau` (one player and the squad: orders, calls, objectives, chat channels, what T does), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames), `tests/rack.luau` (all guns with all parts on a wall, for pictures). Each says at its top how to run it.

@@ -9,6 +9,7 @@ local Rules = require(ReplicatedStorage.War.Rules)
 local Net = require(script.Parent.Net)
 local Progress = require(script.Parent.Progress)
 local Soldiers = require(script.Parent.Soldiers)
+local Watch = require(script.Parent.Watch)
 
 type Unit = Soldiers.Unit
 type Round = { Weapon: string, Gun: any, At: number, Origin: Vector3, Dirs: { Vector3 }, Used: { [number]: boolean }, Hit: boolean? }
@@ -335,16 +336,22 @@ local requests = Combat.requests
 function requests.Fire(unit, player, shotId, origin, dirs)
 	local slot = unit.Slots[unit.Slot]
 	local w = Rules.weapon(Config, slot.Code)
-	if type(shotId) ~= "number" or shotId ~= shotId or not Rules.finite(origin) or type(dirs) ~= "table" or #dirs ~= w.Pellets then
+	if type(shotId) ~= "number" or shotId ~= shotId or not Rules.finite(origin) or type(dirs) ~= "table" then
+		Watch.note(player, "Broken")
+		return
+	elseif #dirs ~= w.Pellets then -- he has changed guns in between
 		return
 	end
 	if slot.Mag <= 0 or os.clock() < unit.BusyUntil or (origin - unit.Head.Position).Magnitude > 9 then
 		return
+	elseif (origin - unit.Head.Position).Magnitude > 4 and not Combat.clear(unit.Head.Position, origin) then
+		return -- lag doesn't carry anybody through a wall
 	end
 	local clean: { Vector3 } = {}
 	for i = 1, w.Pellets do
 		local d = dirs[i]
 		if not Rules.finite(d) or math.abs(d.Magnitude - 1) > 0.01 then
+			Watch.note(player, "Broken")
 			return
 		end
 		clean[i] = d
@@ -359,6 +366,9 @@ function requests.Fire(unit, player, shotId, origin, dirs)
 		return
 	end
 	slot.Mag -= 1
+	if clean[1]:Dot(unit.Root.CFrame.LookVector) < -0.3 then -- now and then it is a quick turn
+		Watch.note(player, "Behind")
+	end
 	unit.SafeUntil = 0 -- shooting ends spawn protection
 	Combat.track(unit, player, slot.Id, w, shotId, origin, clean, unit.Model)
 end
@@ -374,6 +384,7 @@ function Combat.track(unit: Unit, player: Player, id: string, w: any, shotId: nu
 		end
 	end
 	Progress.note(player, "Shots", 1)
+	Watch.aim(player, "Shots")
 	mine[shotId] = { Weapon = id, Gun = w, At = now, Origin = origin, Dirs = dirs, Used = {} }
 	local first = workspace:Raycast(origin, dirs[1] * w.MaxRange, cover)
 	passes(unit, w, origin, dirs[1], if first then first.Distance else w.MaxRange)
@@ -419,6 +430,12 @@ function requests.Hit(unit, player, shotId, pellet, claim)
 		return
 	end
 	local zone = Rules.zone(part.Name)
+	if pellet == 1 then
+		Watch.aim(player, "Hits")
+		if zone == "Head" then
+			Watch.aim(player, "Heads")
+		end
+	end
 	Combat.hurt(target, Rules.damage(w, distance, soft(target, zone)), unit, round.Weapon, zone == "Head", distance, round.Dirs[pellet])
 end
 
@@ -514,12 +531,24 @@ Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, a: any,
 	t.T = now
 	if ok then
 		fn(unit, player, a, b, c)
+	else
+		Watch.note(player, "Spam")
 	end
 end)
 
 -- Movement is simulated by each player's own machine, so watch for the impossible: too fast, or in the air for longer
 -- than any fall here takes. One odd sample means nothing (falls, lag); three in a row puts them back, and holds them there for
 -- a moment: a machine that cheats would otherwise undo it in the next frame.
+local near = OverlapParams.new()
+near.FilterDescendantsInstances = cover.FilterDescendantsInstances
+local function climbs(p: Vector3): boolean -- on a ladder
+	for _, part in workspace:GetPartBoundsInRadius(p, 4, near) do
+		if part:IsA("TrussPart") then
+			return true
+		end
+	end
+	return false
+end
 task.spawn(function()
 	local seen: { [Unit]: { P: Vector3, Bad: number } } = setmetatable({}, { __mode = "k" }) :: any
 	while true do
@@ -532,12 +561,13 @@ task.spawn(function()
 			elseif unit.Player and unit.Alive then
 				local p, s = unit.Root.Position, seen[unit]
 				local stand = unit.Humanoid.HipHeight + unit.Root.Size.Y / 2
-				local flies = not workspace:Spherecast(p, 0.9, Vector3.new(0, -stand - 6, 0), cover)
+				local flies = not workspace:Spherecast(p, 0.9, Vector3.new(0, -stand - 6, 0), cover) and not climbs(p)
 				-- measured from where it was last in order, so with the time that has passed since
 				if s and (flies or ((p - s.P) * Vector3.new(1, 0, 1)).Magnitude > Config.Move.Run * 1.6 * (s.Bad + 1)) then
 					s.Bad += 1
 					if s.Bad >= 3 then
 						s.Bad = 0
+						Watch.note(unit.Player, "Moved")
 						unit.Root.Anchored = true
 						unit.Model:PivotTo(CFrame.new(s.P) * unit.Root.CFrame.Rotation)
 						task.delay(2, function()

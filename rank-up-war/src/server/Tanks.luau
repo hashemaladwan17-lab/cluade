@@ -22,6 +22,7 @@ local Rig = require(script.Parent.Rig)
 local Sky = require(script.Parent.Sky)
 local Soldiers = require(script.Parent.Soldiers)
 local Support = require(script.Parent.Support)
+local Watch = require(script.Parent.Watch)
 
 type Unit = Soldiers.Unit
 type Mount = { Name: string, At: Drive.Mounting, Spec: Config.Mount, Ready: number, Belt: number } -- its machine gun: when it can fire again, and rounds left in the belt
@@ -603,7 +604,7 @@ local function wound(tank: Tank, power: number, by: Unit?, weapon: string, spot:
 		tank.Parts[part] = math.max(0, left - power)
 		if left <= power then
 			local name = Config.Breaks[part]
-			toast(tank, name .. (if part == "TrackL" or part == "TrackR" then " off, you can't move" else " broken") .. (if tank.Spec.Air then ". Set it down and press R to repair it" else ". Stand still and press R to repair it"), false)
+			toast(tank, name .. (if part == "TrackL" or part == "TrackR" then " off, you can't move" else " broken") .. (if tank.Spec.Air then ". Set it down and press <Fix> to repair it" else ". Stand still and press <Fix> to repair it"), false)
 			if by and by.Player then
 				Net.Fx:FireClient(by.Player, "Toast", { Text = "Enemy " .. string.lower(tank.Spec.Name) .. ": " .. string.lower(name) .. " knocked out", Good = true })
 			end
@@ -1346,7 +1347,7 @@ local function aviator(tank: Tank): (number) -> ()
 			if if t.BotAfter == math.huge then aboard and now > tank.Boarded + Config.Ride.Wait else now > since + 20 then
 				turns = 0
 				go("Off")
-				tell("Taking off. Press F over the target to jump, V shows the pilot where you want to")
+				tell("Taking off. Press <Leave> over the target to jump, <Mark> shows the pilot where you want to")
 			end
 		elseif phase == "Off" then
 			yawTo, pitchTo, gas, brake = ahead, if speed > wing.Stall * 1.15 then 0.22 else 0, 1, false
@@ -1397,7 +1398,7 @@ local function aviator(tank: Tank): (number) -> ()
 				leg = 1
 			elseif leg == 1 and along > -190 then
 				leg = 2
-				tell("Green light! Press F to jump")
+				tell("Green light! Press <Leave> to jump")
 			elseif leg == 2 and (along > 230 or not aboard) then
 				turns += 1
 				go(if aboard and turns < 3 then "Round" else "Home")
@@ -1558,6 +1559,7 @@ local function watch(tank: Tank, dt: number)
 		tank.Good = p
 	elseif tank.Ahead > 50 then -- back to where it was last in order, and not his for a moment
 		tank.Ahead = 0
+		Watch.note(driver.Player, "Moved")
 		body.Anchored = true
 		tank.Model:PivotTo(CFrame.new(tank.Good) * body.CFrame.Rotation)
 		task.delay(2, settle, tank)

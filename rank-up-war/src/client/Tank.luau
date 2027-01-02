@@ -19,6 +19,8 @@ local Hold = require(script.Parent.Hold)
 local Options = require(script.Parent.Options)
 local Panel = require(script.Parent.Panel)
 local Squad = require(script.Parent.Squad)
+local Touch = require(script.Parent.Touch)
+local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.World)
 
 local me = Players.LocalPlayer
@@ -226,7 +228,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		combat:FireServer("TankShot", id, from.Position, dir)
 		World.sound(w.Sound, nil, w.Pitch)
 		World.flash(from.Position, dir, true)
-		World.Shake = math.max(World.Shake, 0.1)
+		World.jolt(0.1)
 		World.round(from.Position, dir, w, model, from.Position, id % 3 == 0, function(hit)
 			local who = hit.Instance:FindFirstAncestorOfClass("Model")
 			while who and who:GetAttribute("Team") == nil do
@@ -245,17 +247,26 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 	end
 
-	local tips = {}
-	local function bind(name: string, tip: string?, touch: UDim2?, fn: (boolean) -> (), ...: any)
-		ContextActionService:BindActionAtPriority("Tank" .. name, function(_, state)
-			fn(state == Enum.UserInputState.Begin and not (Gun.Reading or Gun.Choosing and name == "Fire"))
-			return Enum.ContextActionResult.Sink
-		end, touch ~= nil, 2100, ...)
-		if touch then
-			ContextActionService:SetTitle("Tank" .. name, name)
-			ContextActionService:SetPosition("Tank" .. name, touch)
+	local tips, thumb, with = {}, {} :: { Touch.Button }, Ui.input()
+	-- tip: its key and what it does, two spaces between them. at, text: where it lies under a thumb (see Touch) and what it says there
+	local function bind(name: string, tip: string?, at: string?, text: string?, fn: (boolean) -> (), ...: any)
+		local function use(down: boolean)
+			fn(down and not (Gun.Reading or Gun.Choosing and name == "Fire"))
 		end
-		if tip then
+		ContextActionService:BindActionAtPriority("Tank" .. name, function(_, state)
+			use(state == Enum.UserInputState.Begin)
+			return Enum.ContextActionResult.Sink
+		end, false, 2100, ...)
+		if at and text then
+			table.insert(thumb, { At = at, Text = text, Do = use })
+		end
+		if tip and with == "Pad" then
+			for _, key in { ... } do
+				if key.Name:find("^Button") or key.Name:find("^DPad") then
+					table.insert(tips, Ui.pad(key) .. tip:match("  .*$") :: string)
+				end
+			end
+		elseif tip then
 			table.insert(tips, tip)
 		end
 	end
@@ -267,23 +278,23 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		end
 	end
 	if wings then
-		table.insert(tips, "Mouse  steer      W  power      S  less, brakes on the ground")
-		bind("Look", "Right mouse  look about", nil, function(down)
+		table.insert(tips, if with == "Keys" then "Mouse  steer      W  power      S  less, brakes on the ground" else "Right stick  steer      Left stick  power")
+		bind("Look", "Right mouse  look about", "Crouch", "LOOK", function(down)
 			free = down
 		end, Enum.UserInputType.MouseButton2, K.ButtonL1)
 	elseif pilots then
-		table.insert(tips, "Mouse  steer      W A S D  fly")
-		bind("Down", "Shift  down", UDim2.new(1, -230, 1, -130), function(down)
+		table.insert(tips, if with == "Keys" then "Mouse  steer      W A S D  fly" else "Right stick  steer      Left stick  fly")
+		bind("Down", "Shift  down", "Jump", "DOWN", function(down)
 			sink = down
 		end, K.LeftShift, K.LeftControl, K.ButtonL2)
-		bind("Look", "Right mouse  look about", nil, function(down)
+		bind("Look", "Right mouse  look about", "Crouch", "LOOK", function(down)
 			free = down
 		end, Enum.UserInputType.MouseButton2, K.ButtonL1)
 	elseif steers then
-		table.insert(tips, "W A S D  drive")
+		table.insert(tips, if with == "Keys" then "W A S D  drive" else "Left stick  drive")
 	end
 	if own then
-		bind("Fire", "Left mouse  fire", UDim2.new(1, -150, 1, -190), function(down)
+		bind("Fire", "Left mouse  fire", "Fire", "FIRE", function(down)
 			held = down and not main
 			if down and main then
 				combat:FireServer("TankFire", own.Yaw, own.Pitch)
@@ -292,7 +303,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	end
 	-- Space would make you jump out of the seat, so every seat takes it
 	local bombs = steers and spec.Shells.Bomb ~= nil
-	bind("MG", if main then "Space  machine gun" elseif bombs then "Space  bomb" elseif pilots and not wings then "Space  up" else nil, if main or bombs or pilots and not wings then UDim2.new(1, -230, 1, -210) else nil, function(down)
+	bind("MG", if main then "Space  machine gun" elseif bombs then "Space  bomb" elseif pilots and not wings then "Space  up" else nil, if main or bombs then "Jump" elseif pilots and not wings then "Aim" else nil, if main then "MG" elseif bombs then "BOMB" else "UP", function(down)
 		if bombs then
 			if down then
 				combat:FireServer("TankBomb")
@@ -302,35 +313,35 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 		held, rise = down and main, down and pilots
 	end, K.Space, K.ButtonR1)
 	if VIEWS[views[1]].Zoom and not pilots then
-		bind("Zoom", "Right mouse  zoom", UDim2.new(1, -230, 1, -130), function(down)
+		bind("Zoom", "Right mouse  zoom", "Aim", "ZOOM", function(down)
 			zoom = down
 		end, Enum.UserInputType.MouseButton2, K.ButtonL2)
 	end
 	if main then
-		bind("Round", "X  other shell", UDim2.new(1, -310, 1, -210), press(function()
+		bind("Round", "X  other shell", "Reload", "OTHER\nSHELL", press(function()
 			combat:FireServer("TankRound", if model:GetAttribute("Round") == "AP" then "HE" else "AP")
 		end), K.X, K.ButtonX)
 	end
 	if #views > 1 then
-		bind("View", if role == "Commander" then "C  hatch" else "C  view", UDim2.new(1, -310, 1, -130), press(function()
+		bind("View", if role == "Commander" then "C  hatch" else "C  view", "Swap", if role == "Commander" then "HATCH" else "VIEW", press(function()
 			looking = looking % #views + 1
 			if role == "Commander" then
 				combat:FireServer("TankHatch", views[looking] == "Hatch")
 			end
 		end), K.C, K.ButtonB)
 	end
-	bind("Mark", if rides then "V  tell the driver where to, hold for calls" else "V  mark a target, hold for calls", UDim2.new(1, -230, 1, -290), Squad.key, K.V, K.DPadRight, Enum.UserInputType.MouseButton3)
+	bind("Mark", if rides then "V  tell the driver where to, hold for calls" else "V  mark a target, hold for calls", "Mark", "MARK", Squad.key, K.V, K.DPadRight, Enum.UserInputType.MouseButton3)
 	if spec.Smoke > 0 and not rides then
-		bind("Smoke", "G  smoke", UDim2.new(1, -390, 1, -130), press(function()
+		bind("Smoke", "G  smoke", "Frag", "SMOKE", press(function()
 			combat:FireServer("TankSmoke")
 		end), K.G, K.ButtonL1)
 	end
 	if next(spec.Parts) then
-		bind("Fix", "R  repair", UDim2.new(1, -390, 1, -210), press(function()
+		bind("Fix", "R  repair", "Bandage", "REPAIR", press(function()
 			combat:FireServer("TankFix")
 		end), K.R, K.DPadUp)
 	end
-	bind("Seat", "1 to " .. math.min(9, #spec.Crew) .. "  change places", UDim2.new(1, -150, 1, -290), press(function()
+	bind("Seat", "1 to " .. math.min(9, #spec.Crew) .. "  change places", "More", "SEAT", press(function()
 		local here = table.find(spec.Crew, role) or 1
 		for i = 1, #spec.Crew - 1 do -- the next one that no player has
 			local r = spec.Crew[(here + i - 1) % #spec.Crew + 1]
@@ -341,7 +352,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			end
 		end
 	end), K.DPadLeft)
-	bind("Leave", if spec.Air then (if wings then "F  get out, in the air by parachute" else "F  get out, in the air by rope or parachute") else "F  climb out", UDim2.new(1, -80, 1, -250), press(function()
+	bind("Leave", if spec.Air then (if wings then "F  get out, in the air by parachute" else "F  get out, in the air by rope or parachute") else "F  climb out", "Gadget", "GET OUT", press(function()
 		combat:FireServer("TankLeave")
 	end), K.F, K.ButtonY)
 	local numbers = UserInputService.InputBegan:Connect(function(input, taken)
@@ -350,7 +361,8 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 			move(spec.Crew[n])
 		end
 	end)
-	Panel.open(table.concat(tips, "      "))
+	Touch.set(thumb)
+	Panel.open(if with == "Touch" then "" else table.concat(tips, "      "))
 	ProximityPromptService.Enabled = false -- the doors are for those outside
 
 	local state: Drive.State = { Speed = 0, Yaw = nil }
@@ -515,6 +527,7 @@ local function drive(model: Model, h: Humanoid, seat: Instance)
 	for _, name in BINDS do
 		ContextActionService:UnbindAction("Tank" .. name)
 	end
+	Touch.clear()
 	mine = nil
 	Panel.Note = ""
 	Panel.bomb(nil)

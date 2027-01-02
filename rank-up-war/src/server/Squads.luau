@@ -99,7 +99,7 @@ local function settle()
 			if was ~= is then
 				Net.Battle:SetAttribute(key, is)
 				if leader then
-					toast(leader, ("You lead %s. Its bots do what you order: hold V. Headquarters sends you aircraft, supplies and smoke: hold J. Set the objective on the map: M"):format(name), true)
+					toast(leader, ("You lead %s. Its bots do what you order: hold <Mark>. Headquarters sends you aircraft, supplies and smoke: hold <Orders>. Set the objective on the map: <Map>"):format(name), true)
 				end
 			end
 			for i, p in list do

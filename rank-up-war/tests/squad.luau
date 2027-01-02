@@ -42,7 +42,7 @@ if RunService:IsClient() then
 		task.wait(0.8)
 	end
 	function told.screen(): any
-		local gui = me:WaitForChild("PlayerGui"):FindFirstChild("WarSquad") :: ScreenGui?
+		local gui = me:WaitForChild("PlayerGui"):FindFirstChild("WarRoster") :: ScreenGui?
 		local rows, text = 0, ""
 		for _, l in if gui then gui:GetDescendants() else {} do
 			if l:IsA("TextLabel") and l.Visible and l.Text ~= "" and (l.Parent :: any).Visible then

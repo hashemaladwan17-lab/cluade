@@ -1,6 +1,6 @@
 -- Draws the game's own screens without Roblox: the real client modules run on stand-in instances, are clicked through,
 -- and what they made is written down for shot.js, which turns it into pictures. 3D pictures are dashed boxes.
---   lune run tests/screens/run <folder> [width height] && node tests/screens/shot.js <folder>
+--   lune run tests/screens/run <folder> [width height [pad]] && node tests/screens/shot.js <folder>
 local fs, luau, rbx, serde, process = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox"), require("@lune/serde"), require("@lune/process")
 local OUT, WIDE, TALL = process.args[1] or "/tmp", tonumber(process.args[2]) or 1280, tonumber(process.args[3]) or 720
 local V3, CF, V2 = rbx.Vector3, rbx.CFrame, rbx.Vector2
@@ -13,7 +13,7 @@ local function signal()
 	return s
 end
 local BASE = { GuiObject = { Frame = 1, TextLabel = 1, TextButton = 1, ImageLabel = 1, ScrollingFrame = 1, ViewportFrame = 1 }, GuiButton = { TextButton = 1 }, Model = { Model = 1 }, BasePart = { Part = 1 } }
-local DEF = { Visible = true, ZIndex = 1, LayoutOrder = 0, Rotation = 0, BackgroundTransparency = 0, Position = rbx.UDim2.new(), Size = rbx.UDim2.new(), AnchorPoint = V2.zero, BackgroundColor3 = rbx.Color3.new(1, 1, 1), Enabled = true, TextTransparency = 0, TextStrokeTransparency = 1, CanvasPosition = V2.zero }
+local DEF = { Visible = true, ZIndex = 1, LayoutOrder = 0, Rotation = 0, BackgroundTransparency = 0, Position = rbx.UDim2.new(), Size = rbx.UDim2.new(), AnchorPoint = V2.zero, BackgroundColor3 = rbx.Color3.new(1, 1, 1), Enabled = true, TextTransparency = 0, TextStrokeTransparency = 1, CanvasPosition = V2.zero, AbsoluteSize = V2.zero, AbsolutePosition = V2.zero, Selectable = true }
 local SIGNALS = {}
 for _, n in { "Activated", "MouseEnter", "MouseLeave", "ChildAdded", "ChildRemoved", "DescendantAdded", "OnClientEvent", "AttributeChanged", "CharacterAdded", "InputBegan", "InputChanged", "InputEnded", "Destroying", "AncestryChanged", "HealthChanged", "PromptShown" } do SIGNALS[n] = 1 end
 local methods, mt = {}, {}
@@ -33,6 +33,11 @@ mt.__newindex = function(t, k, v)
 		local old = t._p.Parent
 		if old then table.remove(old._c, table.find(old._c, t)) end
 		if v then table.insert(v._c, t) end
+		local up = v
+		while up do
+			if up._s.DescendantAdded then up._s.DescendantAdded:Fire(t) end
+			up = up._p.Parent
+		end
 	end
 	t._p[k] = v
 end
@@ -94,17 +99,19 @@ input._p.GetLastInputType = function() return "Mouse" end
 input._p.GetMouseLocation = function() return V2.new(WIDE * 0.62, TALL * 0.4) end
 input._p.MouseEnabled = true
 input._p.GetFocusedTextBox = function() return nil end
+input._p.GetStringForKeyCode = function(_, k) return k.Name end
 local services = {
 	Players = { LocalPlayer = me, GetPlayers = function() return { me } end }, ReplicatedStorage = RS, UserInputService = input, MarketplaceService = {},
 	RunService = { RenderStepped = step, Heartbeat = signal(), BindToRenderStep = function(_, n, _, f) bound[n] = f end, UnbindFromRenderStep = function() end, IsStudio = function() return true end },
 	ContextActionService = { BindActionAtPriority = function() end, UnbindAction = function() end },
 	TweenService = { Create = function(_, inst, _, goal) return { Play = function() for k, v in goal do inst[k] = v end end } end },
-	SoundService = new("SoundService"), ProximityPromptService = new("Service"),
+	GuiService = {}, SoundService = new("SoundService"), ProximityPromptService = new("Service"),
 	AssetService = { CreateEditableImage = function(_, o) local i = new("EditableImage") i.Size = o.Size return i end },
 }
-local clock, loaded, items = 100, {}, {}
+local clock, loaded, items, later = 100, {}, {}, {}
 local Gun = { Alive = true, Slot = 1, Slots = { { Id = "Rifle", Code = "Rifle", Mag = 24, Spare = 150 }, { Id = "Pistol", Code = "Pistol", Mag = 17, Spare = 51 } }, Frags = 2, Bandages = 2, Gadget = 1, Fighter = "Rifle", Kit = "Drone", Stamina = 0.6, Aim = 0, Scoped = false, Quiet = true, patient = function() return nil end, auto = function() return true end, Reading = false }
-local enums = setmetatable({}, { __index = function(_, k) items[k] = items[k] or setmetatable({}, { __index = function(t, n) local v = { EnumName = k .. "." .. n, Value = 0 } rawset(t, n, v) return v end }) return items[k] end })
+local enums = setmetatable({}, { __index = function(_, k) items[k] = items[k] or setmetatable({}, { __index = function(t, n) local v = { EnumName = k .. "." .. n, Value = 0 } rawset(t, n, v) v.Name = n return v end }) return items[k] end })
+input.PreferredInput = enums.PreferredInput[if process.args[4] == "pad" then "Gamepad" elseif TALL < 500 then "Touch" else "KeyboardAndMouse"]
 local function mod(path)
 	if loaded[path] then return loaded[path] end
 	local folder = path:match("^(%a+)/")
@@ -114,7 +121,7 @@ local function mod(path)
 		require = function(p) if type(p) == "table" then p = "shared/" .. p._p.Name end return mod(p) end,
 		Instance = { new = new }, Enum = enums, Color3 = rbx.Color3, UDim = rbx.UDim, UDim2 = rbx.UDim2, Vector2 = V2, Vector3 = V3, CFrame = CF, NumberSequence = rbx.NumberSequence, NumberSequenceKeypoint = rbx.NumberSequenceKeypoint, NumberRange = rbx.NumberRange, ColorSequence = rbx.ColorSequence, TweenInfo = { new = function() end },
 		Font = { fromEnum = function(n) return { Family = n.EnumName } end }, Content = { fromObject = function(o) return o end },
-		typeof = typeof, warn = warn, task = { delay = function() end, spawn = function(f, ...) if path == "client/Base" then coroutine.wrap(f)(...) else f(...) end end, defer = function() end, wait = function() if path == "client/Base" then coroutine.yield() end end },
+		typeof = typeof, warn = warn, task = { delay = function() end, spawn = function(f, ...) if path == "client/Base" then coroutine.wrap(f)(...) else f(...) end end, defer = function(f, ...) if path == "client/Menu" then table.insert(later, { f, ... }) end end, wait = function() if path == "client/Base" then coroutine.yield() end end },
 		os = setmetatable({ clock = function() return clock end }, { __index = os }),
 	}
 	loaded[path] = luau.load(fs.readFile("src/" .. path .. ".luau"), { debugName = path, environment = e, injectGlobals = true })()
@@ -167,7 +174,13 @@ end
 local shots = {}
 local function shot(name)
 	clock += 2
-	bound.WarMenuCam(0.016)
+	for _ = 1, 2 do
+		for _, d in later do d[1](table.unpack(d, 2)) end
+		table.clear(later)
+		bound.WarMenuCam(0.016)
+	end
+	for _, d in later do d[1](table.unpack(d, 2)) end
+	table.clear(later)
 	for _ = 1, 40 do step:Fire(0.1) end
 	shots[name] = dump(me.PlayerGui)
 end
@@ -182,6 +195,12 @@ end
 battle:SetAttribute("RadarAtRed", V3.new(-636, 60, -190))
 battle:SetAttribute("RadarAtBlue", V3.new(636, 60, 190))
 battle:SetAttribute("RadarRed", true)
+if TALL < 500 then -- what lies under the right thumb
+	local list = {}
+	for at, text in { Fire = "FIRE", Aim = "AIM", Run = "RUN", Crouch = "CROUCH", Reload = "RELOAD", Swap = "SWAP\nGUN", Frag = "GRENADE\n2", Bandage = "BANDAGE\n2", Gadget = "FPV\nDRONE\n1", Mark = "MARK", More = "MORE", Jump = "(jump)" } do table.insert(list, { At = at, Text = text, Do = function() end }) end
+	mod("client/Touch").set(list)
+	me.PlayerGui.WarTouch.Enabled = true
+end
 Hud.briefing()
 for _, i in me.PlayerGui:GetDescendants() do if i._p.MaxVisibleGraphemes then i.TextTransparency = 0 end end
 Hud.kill({ By = "Hashem", ByTeam = "Red", Who = "[BOT] Hale", Team = "Blue", Weapon = "Rifle", Head = true, Metres = 84 })

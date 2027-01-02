@@ -211,6 +211,20 @@ function Rules.slow(from: CFrame, to: CFrame, share: number): CFrame
 	return CFrame.new(to.Position) * CFrame.fromOrientation(math.clamp(p0 + (p1 - p0) * share, -1.4, 1.4), y0 + turn * share, 0)
 end
 
+-- Over a run of shots at other soldiers: nearly every round a hit, and most of them in the head.
+function Rules.tooGood(shots: number, hits: number, heads: number): boolean
+	return hits >= shots * 0.8 and heads >= hits * 0.7
+end
+
+-- How much slower a thumb turns the view with an enemy by the aim point: `at` is where he stands as the eye sees him.
+function Rules.sticky(at: Vector3): number
+	if at.Z > -6 or at.Z < -500 then
+		return 1
+	end
+	local off = math.sqrt(at.X * at.X + at.Y * at.Y) - 1.5 + at.Z * 0.01 -- past his body and half a degree
+	return math.clamp(0.5 + off * 0.25, 0.5, 1)
+end
+
 function Rules.blast(maxDamage: number, radius: number, distance: number): number
 	if distance >= radius then
 		return 0

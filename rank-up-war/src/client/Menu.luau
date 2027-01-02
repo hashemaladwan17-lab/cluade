@@ -37,20 +37,21 @@ local tab = "DEPLOYMENT"
 
 local gui = Ui.new("ScreenGui", { Name = "WarMenu", ResetOnSpawn = false, IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false, Parent = me:WaitForChild("PlayerGui") })
 -- A visible Modal button frees the mouse, which first person otherwise locks to the centre.
-local sheet = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new(0.06, 0.24) }) })
-local page = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1180, 660))
+local sheet = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, BackgroundColor3 = C.Ink, Modal = true, Selectable = false, Parent = gui }, { Ui.new("UIGradient", { Transparency = NumberSequence.new(0.06, 0.24) }) })
+local page = Ui.cluster(gui, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(1180, 660), 1)
 -- along the top: title, pages, pay and level
 Ui.new("Frame", { Size = UDim2.new(0, 4000, 0, 1), AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), BackgroundColor3 = C.Line, Parent = page })
-Ui.text(page, Config.Title, 20, { Position = UDim2.fromOffset(150, 8), FontFace = Ui.Head })
+local banner = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = page }) -- what a phone has no room for
+Ui.text(banner, Config.Title, 20, { Position = UDim2.fromOffset(150, 8), FontFace = Ui.Head })
 local nav = Ui.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(560, 40), Position = UDim2.fromOffset(290, 0), Parent = page }, { Ui.list(Enum.FillDirection.Horizontal, 0, Enum.HorizontalAlignment.Center) })
 local money = Ui.text(page, "", 16, { Position = UDim2.fromOffset(780, 10), Size = UDim2.fromOffset(160, 20), TextXAlignment = X.Right, TextColor3 = C.Accent, FontFace = Ui.Head })
 -- the special operation that runs now, or the next one
-local special = Ui.text(page, "", 15, { Position = UDim2.fromOffset(620, 58), Size = UDim2.fromOffset(560, 18), TextXAlignment = X.Right, TextColor3 = C.Accent, FontFace = Ui.Head })
-local specialSub = Ui.text(page, "", 13, { Position = UDim2.fromOffset(520, 77), Size = UDim2.fromOffset(660, 17), TextXAlignment = X.Right, TextColor3 = C.Sub })
+local special = Ui.text(banner, "", 15, { Position = UDim2.fromOffset(620, 58), Size = UDim2.fromOffset(560, 18), TextXAlignment = X.Right, TextColor3 = C.Accent, FontFace = Ui.Head })
+local specialSub = Ui.text(banner, "", 13, { Position = UDim2.fromOffset(520, 77), Size = UDim2.fromOffset(660, 17), TextXAlignment = X.Right, TextColor3 = C.Sub })
 local rank = Ui.text(page, "", 14, { Position = UDim2.fromOffset(950, 4), Size = UDim2.fromOffset(230, 18), TextXAlignment = X.Right, FontFace = Ui.Head })
 local rankBar = Ui.new("Frame", { Size = UDim2.fromOffset(150, 2), AnchorPoint = V2(1, 0), Position = UDim2.fromOffset(1180, 30), BackgroundColor3 = C.Line, Parent = page })
 local rankFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Accent, Parent = rankBar })
-local title = Ui.text(page, "", 38, { Position = UDim2.fromOffset(0, 52), FontFace = Ui.Head })
+local title = Ui.text(banner, "", 38, { Position = UDim2.fromOffset(0, 52), FontFace = Ui.Head })
 local sub = Ui.text(page, "", 14, { Position = UDim2.fromOffset(2, 98), TextColor3 = C.Sub })
 local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(1180, 456), Position = UDim2.fromOffset(0, 124), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.Line, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = page }, { Ui.list(Enum.FillDirection.Vertical, 8), Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }) })
 
@@ -75,6 +76,8 @@ go.Position, go.TextSize, go.TextColor3 = UDim2.fromOffset(920, 594), 22, C.Text
 UserInputService.InputBegan:Connect(function(input, taken)
 	if not taken and not visit and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
 		deploy()
+	elseif gui.Enabled and (input.KeyCode == Enum.KeyCode.ButtonL1 or input.KeyCode == Enum.KeyCode.ButtonR1) then
+		Menu.turn(if input.KeyCode == Enum.KeyCode.ButtonL1 then -1 else 1)
 	elseif input.KeyCode == Enum.KeyCode.O and not UserInputService:GetFocusedTextBox() or visit and input.KeyCode == Enum.KeyCode.ButtonB then
 		if visit then
 			leave()
@@ -296,7 +299,7 @@ local function updateMap()
 			table.insert(costs, ("%s %d"):format(if q then string.lower(q.Name) else "artillery", Rules.cost(Config, battle:GetAttribute("Event"), kind)))
 		end
 	end
-	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works. What they pay for: %s."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60), table.concat(costs, ", "))
+	rulesText.Text = ("SUPPLIES %d, %+d A MINUTE\nMore for every sector whose command post works."):format(stock, Rules.supplies(owners, up, Config.Sectors, side, Config.War.Reserve, 60)) .. (if Ui.phone() then "" else " What they pay for: " .. table.concat(costs, ", ") .. ".")
 	where.Text = if Down.Where == -3 then "THE AIRFIELD, WITH THE PLANES" elseif Down.Where == -2 then "HEADQUARTERS, WITH THE VEHICLES" elseif Down.Where == -1 then "WITH YOUR SQUAD, " .. Config.Squads[(me:GetAttribute("Squad") or 1) :: number] elseif Down.Where == 0 then "BEHIND THE FRONT" else Ui.letter(Down.Where) .. ", " .. Config.Sectors[Down.Where].Name
 	whereEdge.BackgroundColor3 = Ui.team(side)
 end
@@ -412,7 +415,7 @@ function pages.LOADOUT()
 			gunCard(g, "Side", id, kit, level)
 		end
 	end
-	choices(g, "GADGET, KEY T", "Gadget", Config.Fighters[state.Primary].Gadgets, kit.Gadget, function(id)
+	choices(g, Ui.keys("GADGET, <Gadget>"), "Gadget", Config.Fighters[state.Primary].Gadgets, kit.Gadget, function(id)
 		return gadgetName(state.Primary, id), Config.Gadgets[id].Text
 	end)
 	choices(g, "VEST", "Vest", Config.VestOrder, kit.Vest, function(id)
@@ -437,6 +440,14 @@ function pages.EQUIPMENT()
 	Wardrobe.show(World.side(), state.Primary, state.Looks and state.Looks[World.side()], setup(), (Rules.level(state.Xp)))
 end
 
+local function padKeys(): string
+	local K = Enum.KeyCode
+	local out = {}
+	for i, k in { { K.ButtonL3, "sprint, or steady your aim" }, { K.ButtonB, "crouch, lie down, get up" }, { K.ButtonX, "reload" }, { K.ButtonY, "switch gun" }, { K.ButtonR1, "grenade" }, { K.DPadUp, "bandage" }, { K.DPadLeft, "gadget" }, { K.DPadRight, "mark, hold: orders" }, { K.ButtonL1, "lean, light, settings" }, { K.ButtonSelect, "map" } } do
+		out[i] = Ui.pad(k[1] :: Enum.KeyCode) .. "  " .. k[2] :: string .. (if i == 3 then "    " else "\n")
+	end
+	return table.concat(out)
+end
 function pages.DEPLOYMENT()
 	for _, child in kitCard:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -455,9 +466,10 @@ function pages.DEPLOYMENT()
 		end)
 		b.Position, b.TextSize = UDim2.fromOffset(({ 12, 78, 148 })[i], 180), 13
 	end
-	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark, hold: orders    J  support\nM  map    N  salute    O  settings\nK  laser    L  light    Tab  soldiers", 12, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
-	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	local with = Ui.input()
+	put(kitCard, if with == "Touch" then "YOUR THUMBS" elseif with == "Pad" then "BUTTONS" else "KEYS", 13, 12, 222, { FontFace = Ui.Head })
+	put(kitCard, if with == "Touch" then "Left  walk.  Right  look, also while it\nholds a button: fire and follow at once\nMARK  what you look at. Hold it to talk\nto your squad\nMORE  lean, salute, light, settings\nTap the small map for the large one" elseif with == "Pad" then padKeys() else "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark, hold: orders    J  support\nM  map    N  salute    O  settings\nK  laser    L  light    Tab  soldiers", 12, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad." .. (if Ui.phone() then "" else " Enemies have nothing."), 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	local change = Ui.button(kitCard, "CHANGE ARMY", UDim2.fromOffset(216, 26), false, function()
 		Menu.go("ENLIST")
 	end)
@@ -506,7 +518,7 @@ function pages.FIGHTERS()
 		local c = card(g, state.Primary == id)
 		portrait(c, id)
 		put(c, string.upper(f.Name), 20, 140, 10, { FontFace = Ui.Head })
-		put(c, f.Text, 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
+		put(c, Ui.keys(f.Text), 14, 140, 36, { TextColor3 = C.Sub, TextWrapped = true, Size = UDim2.new(1, -150, 0, 50), TextYAlignment = Enum.TextYAlignment.Top })
 		Ui.gun(c, id, if open then state.Skin else "Standard", UDim2.fromOffset(260, 66), UDim2.fromOffset(136, 86))
 		put(c, ("%s\nGrenades %d\nBandages %d"):format(w.Name, f.Frags, f.Bandages) .. "\n" .. gadgetName(id, f.Gadgets[1]), 13, 430, 92, { Size = UDim2.fromOffset(130, 68), TextYAlignment = Enum.TextYAlignment.Top })
 		if state.Primary == id then
@@ -747,7 +759,7 @@ function pages.RECORD()
 		earned += grade
 	end
 	section(("MEDALS, %d OF %d"):format(earned, #Config.Medals * 3))
-	local m = grid(284, 84)
+	local m = grid(if Ui.phone() then 382 else 284, 84)
 	for i, medal in Config.Medals do
 		local grade = state.Medals[medal.Id] or 0
 		local goal = medal.Goals[math.min(3, grade + 1)]
@@ -770,9 +782,12 @@ end
 
 -- Your own settings: see Config.Settings.
 function pages.SETTINGS()
-	section("KEPT FOR EVERY DEPLOYMENT, ON EVERY SERVER.  O OPENS THIS PAGE IN THE FIELD")
+	section("KEPT FOR EVERY DEPLOYMENT, ON EVERY SERVER." .. (if Ui.input() == "Keys" then "  O OPENS THIS PAGE IN THE FIELD" elseif Ui.input() == "Pad" then "  IN THE FIELD: " .. Ui.pad(Enum.KeyCode.ButtonL1) .. ", SETTINGS" else "  IN THE FIELD: MORE, SETTINGS"))
 	local g = grid(574, 76)
 	for _, s in Config.Settings do
+		if s.Words and Ui.input() == "Touch" then -- there is nothing to hold on a phone
+			continue
+		end
 		local c = card(g)
 		put(c, s.Name, 15, 12, 8, { FontFace = Ui.Head })
 		put(c, s.Text, 12, 12, 30, { Size = UDim2.fromOffset(238, 40), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
@@ -824,6 +839,16 @@ out.Position, out.TextSize = UDim2.fromOffset(0, 600), 14
 local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "MISSIONS", "CAMPAIGN", "RECORD", "STORE" }
 local render: () -> ()
 local tabs: { [string]: TextButton } = {}
+function Menu.turn(by: number) -- to the page beside this one, with the shoulder buttons of a gamepad
+	local at = table.find(TABS, tab) or 3 -- the bench belongs to the loadout
+	for _ = 1, #TABS do
+		at = (at + by - 1) % #TABS + 1
+		if tabs[TABS[at]].Visible and nav.Visible then
+			Menu.go(TABS[at])
+			return
+		end
+	end
+end
 function Menu.go(name: string)
 	tab = name
 	body.CanvasPosition = Vector2.zero
@@ -871,12 +896,56 @@ render = function()
 	title.Text = if tab == ENLIST then "CHOOSE YOUR ARMY" elseif tab == "BENCH" then "WEAPON BENCH" else tab
 	pane.Visible, Bench.Frame.Visible, Wardrobe.Frame.Visible = tab == "DEPLOYMENT", tab == "BENCH", tab == "EQUIPMENT"
 	body.Visible = not (pane.Visible or Bench.Frame.Visible or Wardrobe.Frame.Visible)
-	where.Visible, whereSub.Visible, whereEdge.Visible = pane.Visible, pane.Visible, pane.Visible
+	where.Visible, whereSub.Visible, whereEdge.Visible = pane.Visible, pane.Visible and not Ui.phone(), pane.Visible
+	sub.Visible = not (pane.Visible and Ui.phone())
 	pages[tab]()
 	task.defer(function()
 		body.CanvasPosition = scroll
+		Ui.focus(if gui.Enabled then page else nil, if tab == "DEPLOYMENT" then go else nil)
 	end)
 end
+gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+	Ui.focus(if gui.Enabled then page else nil, go)
+end)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function() -- a gamepad is picked up, or put away
+	Ui.focus(nil)
+	render()
+end)
+
+-- On a phone: no title, the pages close together, and every text larger.
+local function larger(t: Instance)
+	if Ui.phone() and (t:IsA("TextLabel") or t:IsA("TextButton")) and not t:GetAttribute("Plain") then
+		t:SetAttribute("Plain", t.TextSize)
+		t.TextSize += math.max(0, 24 - t.TextSize) * 0.3
+	end
+end
+page.DescendantAdded:Connect(function(t)
+	task.defer(larger, t) -- when the one who makes it has set its size
+end)
+Ui.fit(function(phone)
+	Ui.resize(page, V2(1180, if phone then 548 else 660))
+	banner.Visible = not phone
+	nav.Position, nav.Size = UDim2.fromOffset(if phone then 0 else 290, 0), UDim2.fromOffset(if phone then 730 else 560, 40)
+	for tab, b in tabs do
+		b.Size = UDim2.fromOffset(#tab * (if phone then 9.6 else 7.5) + (if phone then 17 else 13), 40)
+	end
+	money.Position = UDim2.fromOffset(if phone then 720 else 780, 10)
+	local y = if phone then 46 else 124
+	for _, one in { body, pane, Bench.Frame, Wardrobe.Frame } :: { GuiObject } do
+		one.Position = UDim2.fromOffset(0, y)
+	end
+	sub.Position, sub.Size = if phone then UDim2.fromOffset(262, 508) else UDim2.fromOffset(2, 98), if phone then UDim2.fromOffset(640, 40) else UDim2.new(1, 0, 0, 18)
+	sub.TextWrapped = phone
+	y = if phone then 508 else 594
+	go.Position, go.Size = UDim2.fromOffset(920, y), UDim2.fromOffset(260, if phone then 40 else 54)
+	options.Position, out.Position = UDim2.fromOffset(0, y + (if phone then 1 else 6)), UDim2.fromOffset(0, y + (if phone then 1 else 6))
+	options.Size, out.Size = UDim2.fromOffset(240, if phone then 38 else 34), UDim2.fromOffset(240, if phone then 38 else 34)
+	where.Position, whereEdge.Position = UDim2.fromOffset(268, y + (if phone then 7 else 12)), UDim2.fromOffset(256, y - (if phone then 0 else 4))
+	whereEdge.Size = UDim2.fromOffset(2, if phone then 40 else 48)
+	for _, t in page:GetDescendants() do
+		larger(t)
+	end
+end)
 
 ;(net:WaitForChild("State") :: RemoteEvent).OnClientEvent:Connect(function(view)
 	state = view

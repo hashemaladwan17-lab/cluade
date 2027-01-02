@@ -1,6 +1,7 @@
 --!strict
 -- UI kit: near-black panels, thin lines, condensed capitals. Your army's colour marks what is selected,
 -- gold marks pay.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -79,30 +80,121 @@ function Ui.text(parent: Instance?, text: string, size: number, props: { [string
 	return label
 end
 
--- Designed at 1280x720 and scaled to the screen around its own anchor point.
-local scales: { UIScale } = {}
-local function rescale()
+-- Designed at 1280x720 and scaled to the screen around its own anchor point. On a phone that would be too small to read,
+-- so there it grows as far as it fits, up to `most` (1 is the size it was drawn at).
+local clusters: { { Scale: UIScale, Parent: GuiBase2d, Size: Vector2, Most: number } } = {}
+local function room(): Vector2
 	local cam = workspace.CurrentCamera
-	local view = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-	for _, u in scales do
-		u.Scale = math.clamp(math.min(view.X / 1280, view.Y / 720), 0.5, 1.8)
+	return if cam and cam.ViewportSize.X > 10 then cam.ViewportSize else Vector2.new(1280, 720)
+end
+-- What somebody plays with: "Keys" and a mouse, a "Pad" or "Touch".
+function Ui.input(): string
+	local kind = UserInputService.PreferredInput
+	return if kind == Enum.PreferredInput.Touch then "Touch" elseif kind == Enum.PreferredInput.Gamepad then "Pad" else "Keys"
+end
+-- Texts name what they ask you to press by what it does, "<Mark>": on a keyboard, a gamepad, and as a button on the screen.
+local KEYS: { [string]: { any } } = {
+	Gadget = { "T", Enum.KeyCode.DPadLeft, "gadget button" },
+	Bandage = { "H", Enum.KeyCode.DPadUp, "BANDAGE" },
+	Mark = { "V", Enum.KeyCode.DPadRight, "MARK" },
+	Orders = { "J", Enum.KeyCode.DPadRight, "MARK" }, -- without a key of its own it is one of the things the mark button opens
+	Map = { "M", Enum.KeyCode.ButtonSelect, "tap the small map" },
+	Fix = { "R", Enum.KeyCode.DPadUp, "REPAIR" },
+	Leave = { "F", Enum.KeyCode.ButtonY, "GET OUT" },
+}
+local PAD: { [string]: string } = { DPadUp = "D-pad up", DPadDown = "D-pad down", DPadLeft = "D-pad left", DPadRight = "D-pad right", ButtonL3 = "left stick in", ButtonSelect = "View" }
+function Ui.pad(code: Enum.KeyCode): string
+	return PAD[code.Name] or (UserInputService:GetStringForKeyCode(code):gsub("^Button", ""))
+end
+function Ui.keys(text: string): string
+	local with = Ui.input()
+	return (text:gsub("<(%a+)>", function(what)
+		local key = KEYS[what]
+		return if not key then "<" .. what .. ">" elseif with == "Pad" then Ui.pad(key[2]) elseif with == "Touch" then key[3] else key[1]
+	end))
+end
+function Ui.phone(): boolean
+	return room().Y < 500
+end
+local function rescale()
+	local view, phone = room(), Ui.phone()
+	local plain = math.clamp(math.min(view.X / 1280, view.Y / 720), 0.5, 1.8)
+	for _, c in clusters do
+		local area = c.Parent.AbsoluteSize -- less than the screen where a phone has a notch
+		area = if area.X > 10 then area else view
+		c.Scale.Scale = if phone then math.max(plain, math.min(c.Most, (area.X - 8) / c.Size.X, (area.Y - 8) / c.Size.Y)) else plain
 	end
 end
-function Ui.cluster(parent: Instance, anchor: Vector2, pos: UDim2, size: Vector2): Frame
+function Ui.cluster(parent: GuiBase2d, anchor: Vector2, pos: UDim2, size: Vector2, most: number?): Frame
 	local f = Ui.new("Frame", { BackgroundTransparency = 1, AnchorPoint = anchor, Position = pos, Size = UDim2.fromOffset(size.X, size.Y), Parent = parent })
-	table.insert(scales, Ui.new("UIScale", { Parent = f }))
+	table.insert(clusters, { Scale = Ui.new("UIScale", { Parent = f }), Parent = parent, Size = size, Most = most or 0.72 })
 	rescale()
 	return f
+end
+function Ui.resize(cluster: Frame, size: Vector2) -- a page that is laid out anew
+	cluster.Size = UDim2.fromOffset(size.X, size.Y)
+	for _, c in clusters do
+		c.Size = if c.Scale.Parent == cluster then size else c.Size
+	end
+	rescale()
+end
+-- Called now, and again whenever a phone turns out to be one or a window is pulled smaller.
+local fits: { (boolean) -> () } = {}
+function Ui.fit(fn: (boolean) -> ())
+	table.insert(fits, fn)
+	fn(Ui.phone())
+end
+local was = Ui.phone()
+local function resized()
+	if Ui.phone() ~= was then
+		was = not was
+		for _, fn in fits do
+			fn(was)
+		end
+	end
+	rescale()
+	task.defer(rescale) -- the areas inside the notch follow a moment later
 end
 local function watch()
 	local cam = workspace.CurrentCamera
 	if cam then
-		cam:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(resized)
 	end
-	rescale()
+	resized()
 end
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watch)
 watch()
+
+-- On a gamepad one button of a page is always the chosen one: of those in `root` the one closest to where the last one
+-- was, or `first`. Without a root there is none.
+GuiService.AutoSelectGuiEnabled = false -- its button opens the map here
+local chosen = Vector2.zero
+function Ui.focus(root: Instance?, first: GuiButton?)
+	local now = GuiService.SelectedObject
+	if not root or Ui.input() ~= "Pad" then
+		GuiService.SelectedObject = nil
+		return
+	elseif now and now:IsDescendantOf(root) then
+		chosen = now.AbsolutePosition
+		return
+	end
+	local best, near = first, math.huge
+	local function seek(at: Instance)
+		for _, child in at:GetChildren() do
+			if child:IsA("GuiObject") and child.Visible then
+				local d = (child.AbsolutePosition - chosen).Magnitude
+				if child:IsA("GuiButton") and child.Selectable and d < near then
+					best, near = child, d
+				end
+				seek(child)
+			end
+		end
+	end
+	if not first then
+		seek(root)
+	end
+	GuiService.SelectedObject = best
+end
 
 function Ui.tween(inst: Instance, time: number, goal: { [string]: any }): Tween
 	local t = TweenService:Create(inst, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
@@ -123,8 +215,37 @@ function Ui.button(parent: Instance, text: string, size: UDim2, strong: boolean,
 	return b
 end
 
--- Something you turn by dragging across `on`: `get` tells where it stands, `set` takes the new yaw and pitch.
+local function shown(on: GuiObject): boolean
+	local at: Instance? = on
+	while at and at:IsA("GuiObject") do
+		if not at.Visible then
+			return false
+		end
+		at = at.Parent
+	end
+	return at ~= nil and at:IsA("ScreenGui") and at.Enabled
+end
+
+-- Something you turn by dragging across `on`, or with the right stick: `get` tells where it stands, `set` takes the
+-- new yaw and pitch.
 function Ui.turn(on: GuiButton, get: () -> (number, number), set: (number, number) -> ())
+	local stick, turning = Vector3.zero, false
+	UserInputService.InputChanged:Connect(function(input)
+		if input.KeyCode ~= Enum.KeyCode.Thumbstick2 then
+			return
+		end
+		stick = input.Position
+		if turning then
+			return
+		end
+		turning = true
+		while stick.Magnitude > 0.2 and shown(on) do
+			local dt = RunService.RenderStepped:Wait()
+			local yaw, pitch = get()
+			set(yaw - stick.X * dt * 2.5, pitch - stick.Y * dt * 1.5)
+		end
+		turning = false
+	end)
 	on.InputBegan:Connect(function(input)
 		local touch = input.UserInputType == Enum.UserInputType.Touch
 		if not touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then

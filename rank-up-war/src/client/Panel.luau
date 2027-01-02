@@ -10,10 +10,10 @@ local Ui = require(script.Parent.Ui)
 local C, V2, X = Ui.C, Vector2.new, Enum.TextXAlignment
 local Panel = { Note = "" } -- Note: what a pilot has to know, beside the seats
 
-local gui = Ui.new("ScreenGui", { Name = "WarTank", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, Enabled = false, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
+local gui = Ui.new("ScreenGui", { Name = "WarTank", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, DisplayOrder = 4, Enabled = false, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
 
 -- the glass: a hole in a black sheet, under the map, the score and the messages
-local sheet = Ui.new("ScreenGui", { Name = "WarGlass", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1, Enabled = false, Parent = gui.Parent })
+local sheet = Ui.new("ScreenGui", { Name = "WarGlass", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, DisplayOrder = 1, Enabled = false, Parent = gui.Parent })
 local masks: { [string]: Frame } = {}
 for name, m in ({
 	Slit = { Size = UDim2.fromScale(0.8, 0.4), Constraint = Enum.SizeConstraint.RelativeXY, Corner = UDim.new(0, 26) },
@@ -34,8 +34,8 @@ end
 local drop = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, Visible = false, Parent = gui }, { Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Ui.stroke(C.Bad, 2) })
 Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = C.Bad, Parent = drop })
 
-local box = Ui.cluster(gui, V2(0.5, 1), UDim2.new(0.5, 0, 1, -14), V2(640, 104))
-Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, Parent = box }, { Ui.stroke(C.Line) })
+local box = Ui.cluster(gui, V2(0.5, 1), UDim2.new(0.5, 0, 1, -14), V2(640, 104), 0.68)
+local back = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.35, Parent = box }, { Ui.stroke(C.Line) })
 
 -- the vehicle from above: what is broken is red, and the turret stands as it really does
 local plan = Ui.new("Frame", { Position = UDim2.fromOffset(16, 8), Size = UDim2.fromOffset(64, 88), BackgroundTransparency = 1, Parent = box })
@@ -69,6 +69,13 @@ local fill = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = 
 local function hex(c: Color3): string
 	return "#" .. c:ToHex()
 end
+
+-- On a phone it is the words alone, at the top under the score: below are the thumbs.
+Ui.fit(function(phone)
+	box.AnchorPoint, box.Position = V2(0.5, if phone then 0 else 1), if phone then UDim2.new(0.5, 0, 0, 78) else UDim2.new(0.5, 0, 1, -14)
+	back.Position, back.Size = UDim2.fromOffset(if phone then 86 else 0, 0), if phone then UDim2.new(1, -86, 0, 62) else UDim2.fromScale(1, 1)
+	plan.Visible = not phone
+end)
 
 function Panel.open(text: string)
 	keys.Text = text
@@ -115,7 +122,7 @@ function Panel.show(model: Model, role: string, speed: number, high: number?, ra
 		local part = if name == "Hull" then health else num(name)
 		shape.BackgroundColor3 = if part <= (if name == "Hull" then 0.25 else 0) then C.Bad elseif part < (if name == "Hull" then 0.6 else 1) then C.Accent else (if name == "Turret" or name == "Gun" then C.Text else C.Sub)
 		if part <= 0 and Config.Breaks[name] then
-			broken = string.upper(Config.Breaks[name]) .. (if name:match("^Track") then " OFF" else " BROKEN") .. ", R TO REPAIR"
+			broken = string.upper(Config.Breaks[name]) .. (if name:match("^Track") then " OFF" else " BROKEN") .. Ui.keys(", <Fix> TO REPAIR")
 		end
 	end
 	shapes.TrackL.Visible, shapes.TrackR.Visible, shapes.Wings.Visible = spec.Tracks, spec.Tracks, spec.Wing ~= nil
