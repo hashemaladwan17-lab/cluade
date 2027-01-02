@@ -1518,6 +1518,12 @@ local function furnish()
 					for along = -28, 28, 7 do
 						score += if isFree(x + math.sin(a) * along + math.cos(a) * 5, z - math.cos(a) * along + math.sin(a) * 5) then 1 else 0
 					end
+					for look = -0.6, 0.6, 0.3 do -- and its machine gun has something to shoot at
+						for far = 8, 32, 6 do
+							local lx, lz = x + math.cos(a + look) * far, z + math.sin(a + look) * far
+							score -= if WorldBuilder.height(lx, lz) > WorldBuilder.height(x, z) + 2.5 then 1 else 0
+						end
+					end
 					if score > best then
 						best, bestX, bestZ, bestOut = score, x, z, a
 					end
@@ -1562,9 +1568,11 @@ local function furnish()
 							build(p.X * side[2] :: number, p.Z * side[2] :: number, yaw + turn + (if side[2] == 1 then 0 else pi))
 						end
 					end
-					local function wall(x: number, z: number, y: number)
-						if not place("Props", "Sandbag3", x, z, y) then
-							sandbags(x, z, y, 6.6)
+					local function wall(deep: number?): (number, number, number) -> ()
+						return function(x, z, y)
+							if not place("Props", "Sandbag3", x, z, y, nil, deep) then
+								sandbags(x, z, y, 6.6)
+							end
 						end
 					end
 					-- wire first, it goes where the ground is still free; then tank obstacles; then the position itself
@@ -1576,10 +1584,14 @@ local function furnish()
 							hedgehog(onGround(x, z, y))
 						end)
 					end
-					put(0, 0, 0, 0, wall)
+					put(0, 0, 0, 0, wall(1.6)) -- low, a machine gun fires over it
+					put(0, -2.3, pi, 0, function(x, z, y)
+						local spot = part(root, Vector3.one, onGround(x, z, y), rgb(0, 0, 0), M.SmoothPlastic, true)
+						spot.Name, spot.Transparency, spot.CanQuery = "Nest", 1, false -- Tanks puts the gun there
+					end)
 					for _, s in { -1, 1 } do
-						put(s * 5.8, -1.2, s * -0.42, 0, wall)
-						put(s * 9.6, -5, s * -1.25, 0, wall)
+						put(s * 5.8, -1.2, s * -0.42, 0, wall())
+						put(s * 9.6, -5, s * -1.25, 0, wall())
 						if line == 1 then
 							put(s * 20, -3, s * 0.15, 5, function(x, z, y)
 								sandbags(x, z, y, 12)

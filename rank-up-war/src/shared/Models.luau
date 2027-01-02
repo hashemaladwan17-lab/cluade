@@ -34,7 +34,7 @@ end
 function Models.hasVehicle(team: string, kind: string): boolean
 	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
 	local vehicles = assets and assets:FindFirstChild("Vehicles")
-	return kind == "Tank" or kind == "Truck" or (vehicles ~= nil and vehicles:FindFirstChild(kind .. "_" .. Config.Teams[team].Gear) ~= nil)
+	return kind == "Nest" or kind == "Tank" or kind == "Truck" or (vehicles ~= nil and vehicles:FindFirstChild(kind .. "_" .. Config.Teams[team].Gear) ~= nil)
 end
 
 -- Second guns are only offered once their model is in the place.

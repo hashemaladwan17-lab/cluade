@@ -82,14 +82,14 @@ for _, kind in { "Carrier", "Ifv", "Lorry", "Heli" } do
 	end
 end
 for _, from in { assets or false, boxes } do
-	local war = { Config = Config, Drive = Drive }
+	local war = { Config = Config, Drive = Drive, Guns = { plain = function() return nil end } }
 	local storage = { War = war, FindFirstChild = function() return from or nil end }
 	local function there(kind, team) return from and from.Vehicles:FindFirstChild(`{kind}_{Config.Teams[team].Gear}`) end
 	local Rig = load("src/server/Rig.luau", { game = { GetService = function() return storage end }, require = function(m) return m end })
 	for kind, spec in Config.Vehicles do
 		for _, team in { "Red", "Blue" } do
 			local what = `{kind} {team}{if from ~= boxes then "" else ", stand-in"}: `
-			if not there(kind, team) and kind ~= "Tank" and kind ~= "Truck" then
+			if not there(kind, team) and not table.find({ "Tank", "Truck", "Nest" }, kind) then
 				print(what .. "has no model yet")
 				continue
 			end

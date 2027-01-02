@@ -279,7 +279,18 @@ function Bots.run(unit: Unit)
 				task.wait(0.25 + math.random() * 0.6)
 			end
 		else
-			unit.Model:SetAttribute("Pitch", 0)
+			local nest = if Combat.Live then Tanks.nest(unit) else nil
+			local aim = if nest then nest.Position - unit.Head.Position else Vector3.zAxis
+			unit.Model:SetAttribute("Pitch", math.asin(aim.Unit.Y))
+			if nest then -- a machine gun has them pinned: keep the man behind it busy
+				face(aim)
+				for _ = 1, if w.Auto then math.random(2, 4) else 1 do
+					local err = math.rad(1.3 * skill * (1 + Combat.pressed(unit)))
+					Combat.botFire(unit, (CFrame.lookAlong(Vector3.zero, aim.Unit) * CFrame.Angles((math.random() - 0.5) * 2 * err, (math.random() - 0.5) * 2 * err, 0)).LookVector)
+					task.wait(60 / w.Rpm)
+				end
+				task.wait(0.4 + math.random() * 0.8)
+			end
 		end
 		task.wait(0.2 + math.random() * 0.1)
 	end

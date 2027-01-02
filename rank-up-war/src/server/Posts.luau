@@ -15,7 +15,8 @@ local Soldiers = require(script.Parent.Soldiers)
 type Unit = Soldiers.Unit
 type Post = { Model: Model, Radio: BasePart, Shelter: Model, Stands: CFrame, Smoke: { Instance }, Parts: { [BasePart]: { At: CFrame, Color: Color3 } }, Mend: number, Charged: boolean, Held: number, Bot: number, Worker: Unit? }
 
-local Posts = { Up = {} :: { boolean } }
+-- Nests: where machine guns stand in the defences, for whom, and the defences they belong to
+local Posts = { Up = {} :: { boolean }, Nests = {} :: { { At: CFrame, Team: string, Works: Instance } } }
 local posts: { Post } = {}
 local works: { [string]: Instance } = {}
 local field: Instance -- the map
@@ -172,7 +173,13 @@ function Posts.start(map: Instance)
 		Posts.taken(i)
 		posts[i].Held = -Config.War.DugIn -- what an army already holds when the server starts is dug in
 		for _, team in { "Red", "Blue" } do
-			works["Works" .. i .. team] = map:WaitForChild("Works" .. i .. team)
+			local w = map:WaitForChild("Works" .. i .. team)
+			works["Works" .. i .. team] = w
+			for _, d in w:GetDescendants() do
+				if d.Name == "Nest" and d:IsA("BasePart") then
+					table.insert(Posts.Nests, { At = d.CFrame, Team = team, Works = w })
+				end
+			end
 		end
 	end
 	for _, w in works do

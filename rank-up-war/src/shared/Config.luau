@@ -171,6 +171,7 @@ export type Vehicle = {
 	Views: { [string]: { string } }, -- by place; Rider for all passengers
 	Mounts: { [string]: Mount },
 	Tracks: boolean, -- turns on the spot; wheels have to roll
+	Fixed: boolean?, -- a gun on its tripod: it stays where it is
 	Open: boolean, -- everybody in it can be seen and shot
 	Slit: Vector3?, -- the driver's glass, from the middle of the body
 	-- Room for the passengers: two benches along the sides of a space this big, its floor in the middle at At, as seen from
@@ -270,7 +271,18 @@ Config.Heli = {
 	Hurt = { Rocket = 550, AP = 550, HE = 550, Drone = 550, Shell = 550, Frag = 130, Auto = 95, Heavy = 17, Coax = 9 },
 	Parts = { Engine = 200, Tail = 130 }, Shells = {}, Reload = 0, Smoke = 0,
 } :: Vehicle
-Config.Vehicles = { Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
+-- The machine gun in a defence line. An army finds it there with the rest of what it has dug; a bot mans it when nobody does.
+Config.Nest = {
+	Name = "Machine gun", Crew = { "Gunner" }, Tracks = false, Open = true, Fixed = true,
+	Views = { Gunner = { "Gun" } },
+	Mounts = { Turret = { By = "Gunner", Low = -0.2, High = 0.45, Swing = 2.6, Lift = 2, Gun = "Tripod", Arc = { 0, 0.8 } } },
+	Health = 150, Speed = 0, Accel = 0, Turn = 0,
+	Ride = 1.4, Body = Vector3.new(2.6, 2.4, 2.4), Bullet = 0,
+	First = 0, Respawn = 150, BotAfter = 40, BotStop = 0, BotSight = 300,
+	Hurt = { Rocket = 150, AP = 150, HE = 150, Drone = 150, Shell = 150, Frag = 110, Auto = 50, Heavy = 12 },
+	Parts = {}, Shells = {}, Reload = 0, Smoke = 0,
+} :: Vehicle
+Config.Vehicles = { Nest = Config.Nest, Heli = Config.Heli, Tank = Config.Tank, Truck = Config.Truck, Carrier = Config.Carrier, Ifv = Config.Ifv, Lorry = Config.Lorry } :: { [string]: Vehicle }
 Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engine", Turret = "Turret drive", Gun = "Main gun", Tail = "Tail rotor" } :: { [string]: string }
 -- Inside: seconds for the crew to get a part going again, to that much of its strength, standing still.
 -- Outside: seconds for a soldier beside it, and how much of its health that brings back.
@@ -362,6 +374,7 @@ Config.Weapons = {
 	Dmr = weapon({ Name = "DM-20", Class = "Marksman", Level = 4, Damage = 56, MinDamage = 42, Range = 420, MaxRange = 1400, Velocity = 2900, Rpm = 280, Auto = false, Mag = 20, Spare = 4, Reload = 2.9, Pellets = 1, Spread = 4.6, AimSpread = 0.03, Kick = 1.9, Drift = 0.45, AimFov = 22, AimTime = 0.32, Weight = 0.95, Length = 3.7, Sound = "Dmr", Pitch = 1 }),
 	Lmg = weapon({ Name = "MG-240", Class = "Machine Gunner", Level = 6, Damage = 40, MinDamage = 28, Range = 300, MaxRange = 1200, Velocity = 2800, Rpm = 650, Auto = true, Mag = 100, Spare = 2, Reload = 6.2, Pellets = 1, Spread = 6, AimSpread = 0.14, Kick = 0.95, Drift = 0.5, AimFov = 52, AimTime = 0.42, Weight = 0.82, Length = 4.2, Sound = "Lmg", Pitch = 1 }),
 	Coax = weapon({ Name = "Tank machine gun", Class = "Vehicle", Level = 1, Damage = 34, MinDamage = 24, Range = 320, MaxRange = 1300, Velocity = 2800, Rpm = 620, Auto = true, Mag = 150, Spare = 0, Reload = 6, Pellets = 1, Spread = 0.4, AimSpread = 0.4, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 4, Sound = "Lmg", Pitch = 1.05 }),
+	Tripod = weapon({ Name = "Mounted machine gun", Class = "Vehicle", Level = 1, Damage = 40, MinDamage = 28, Range = 360, MaxRange = 1300, Velocity = 2800, Rpm = 600, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.35, AimSpread = 0.35, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.95 }),
 	Heavy = weapon({ Name = "Heavy machine gun", Class = "Vehicle", Level = 1, Damage = 46, MinDamage = 34, Range = 450, MaxRange = 1500, Velocity = 2900, Rpm = 480, Auto = true, Mag = 100, Spare = 0, Reload = 5, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 5, Sound = "Lmg", Pitch = 0.8 }),
 	Auto = weapon({ Name = "30 mm cannon", Class = "Vehicle", Level = 1, Damage = 95, MinDamage = 85, Range = 700, MaxRange = 1600, Velocity = 2600, Rpm = 210, Auto = true, Mag = 40, Spare = 0, Reload = 7, Pellets = 1, Spread = 0.3, AimSpread = 0.3, Kick = 0, Drift = 0, AimFov = 40, AimTime = 0.2, Weight = 1, Length = 6, Sound = "Sniper", Pitch = 0.72 }),
 	Sniper = weapon({ Name = "LR-308", Class = "Sniper", Level = 8, Damage = 92, MinDamage = 78, Range = 600, MaxRange = 1600, Velocity = 3000, Rpm = 42, Auto = false, Mag = 5, Spare = 5, Reload = 3.4, Pellets = 1, Spread = 7, AimSpread = 0, Kick = 4.6, Drift = 0.8, AimFov = 11, AimTime = 0.4, Weight = 0.92, Length = 4, Sound = "Sniper", Pitch = 1, Works = "BOLT" }),
@@ -429,7 +442,7 @@ Config.Fit = {
 	Precision = { Optic = LONG, Muzzle = { "Suppressor", "", "FlashHider", "Compensator", "Brake" }, Guard = { "", "Covers" }, Grip = { "Bipod", "", "Vertical", "Angled" }, Laser = LASER, Light = LIGHT, Mag = MAG, Stock = { "", "Skeleton", "Pad" } },
 	Pistol = { Optic = { "Irons", "RedDot" }, Muzzle = { "", "Compensator", "Suppressor" }, Laser = LASER, Light = LIGHT, Mag = { "", "Extended" } },
 	Revolver = { Optic = { "Irons", "RedDot" }, Laser = LASER },
-	Heavy = {}, Coax = {}, Auto = {},
+	Heavy = {}, Coax = {}, Auto = {}, Tripod = {},
 } :: { [string]: { [string]: { string } } }
 Config.Lit = 0.85 -- a laser or a light that is on: bots see its owner this far even at night, 1 as by day
 Config.PrimaryOrder = { "Rifle", "Smg", "Shotgun", "Dmr", "Lmg", "Sniper" }
@@ -464,8 +477,8 @@ Config.Skins = {
 Config.SkinOrder = { "Standard", "Tan", "Olive", "Grey", "Forest", "Winter", "Bronze", "Service", "Recon", "Veteran", "Reserve" }
 Config.DailyShopSize = 2
 
-Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Post = 40, Repair = 10, Win = 250, Loss = 100 }
-Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
+Config.Coins = { Kill = 10, Assist = 5, Capture = 40, Revive = 25, Tank = 100, Ifv = 80, Carrier = 60, Truck = 50, Lorry = 30, Heli = 80, Nest = 20, Post = 40, Repair = 10, Win = 250, Loss = 100 }
+Config.Xp = { Kill = 100, Headshot = 25, Assist = 40, Capture = 250, Revive = 100, Tank = 300, Ifv = 250, Carrier = 200, Truck = 150, Lorry = 100, Heli = 250, Nest = 60, Post = 150, Repair = 60, Service = 100, Win = 750, Loss = 300 }
 
 -- Robux. Id = 0 means "not created yet": hidden from players. Nothing random and no weapons for sale.
 Config.Passes = {

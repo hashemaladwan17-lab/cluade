@@ -53,6 +53,7 @@ In a vehicle: 1 to 3 change places, C other view (the commander opens his hatch)
 (an order to the bots of the crew). Driver W A S D; gunner left button main gun, Space machine gun, right button zoom,
 X other shell; commander left button the gun on the roof. Passengers get in at the back; a bot driver waits 8 seconds for
 them and sets off for the front.
+The machine guns in the defence lines work the same way (F, then the mouse); a bot mans one nobody uses and can be shot.
 Helicopter: the nose follows the mouse, W A S D fly, Space up, Shift down, right button looks about without turning; F gets
 out, in the air by rope from a low hover or by parachute. A bot pilot takes passengers over the front and comes back.
 Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).

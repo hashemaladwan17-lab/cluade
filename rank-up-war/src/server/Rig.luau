@@ -5,12 +5,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.War.Config)
 local Drive = require(ReplicatedStorage.War.Drive)
+local Guns = require(ReplicatedStorage.War.Guns)
 
 export type Door = { Prompt: ProximityPrompt, Roles: { string } } -- to the first of these that is free
 export type Rig = { Model: Model, Body: BasePart, Seats: { [string]: Seat }, Doors: { Door }, Repair: ProximityPrompt, Mounts: { [string]: Drive.Mounting } }
 
 local V, rgb = Vector3.new, Color3.fromRGB
-local Rig = { In = 4.9, Out = 1.5 } -- how far below the rim of his hatch the commander's seat is, down in the tank and looking out
+-- In, Out: how far below the rim of his hatch the commander's seat is, down in the tank and looking out.
+-- Chest: the middle of what collides sits this much above the hull frame.
+local Rig = { In = 4.9, Out = 1.5, Chest = 0.4 }
 
 -- A stand-in for a missing model: right size and outline, front toward -Z, standing on y = 0.
 type Group = (Vector3, CFrame, Color3, Enum.PartType?) -> ()
@@ -105,6 +108,45 @@ local function plainTruck(cloth: Color3): Model
 	end)
 end
 
+-- A machine gun on a tripod, a crate to sit on behind it and its ammunition.
+local function plainNest(cloth: Color3): Model
+	local model = plain({ TurretRing = V(0, 1.6, 0), BarrelPivot = V(0, 4.14, -0.2), Muzzle = V(0, 4.14, -2.6), GunSeat = V(0, 1.9, 2.3) }, function(group)
+		local hull, turret, barrel = group("Hull"), group("Turret"), group("Barrel")
+		local black, wood = rgb(42, 43, 41), rgb(104, 88, 62)
+		for _, foot in { V(0, 0.05, -2), V(-1.5, 0.05, 1.1), V(1.5, 0.05, 1.1) } do
+			local top = V(0, 2.7, 0)
+			hull(V((top - foot).Magnitude, 0.2, 0.2), CFrame.lookAt((top + foot) / 2, top) * ACROSS, black, TUBE)
+			hull(V(0.5, 0.1, 0.5), C(foot), black)
+		end
+		hull(V(1.9, 1.7, 1.5), C(0, 0.85, 2.5), wood)
+		hull(V(2, 0.12, 1.6), C(0, 1.72, 2.5), wood:Lerp(Color3.new(), 0.2))
+		for i, x in { 1.5, 2.3 } do
+			hull(V(0.6, 1, 1.5), C(x, 0.5, 2.3 + i * 0.2), cloth:Lerp(rgb(74, 80, 58), 0.7))
+		end
+		turret(V(1.3, 0.34, 0.34), C(0, 3, 0) * CFrame.Angles(0, 0, math.pi / 2), black, TUBE)
+		barrel(V(0.36, 0.22, 1.5), C(0, 3.62, -0.1), black)
+		barrel(V(0.7, 0.75, 1), C(-0.62, 3.75, 0), rgb(74, 80, 58))
+	end)
+	local gun, sleeve = Guns.plain("Lmg"), model:FindFirstChild("Barrel") :: Model
+	if gun then
+		gun = gun:Clone()
+		gun.Name = "Gun"
+		gun:ScaleTo(gun:GetScale() * 1.25)
+		gun:PivotTo(C(0, 3.6, 0.5))
+		for _, d in gun:GetDescendants() do
+			if d:IsA("Attachment") then
+				d:Destroy() -- or the gun's own would be taken for those of the tripod
+			end
+		end
+		gun.Parent = sleeve
+	else
+		local p = Instance.new("Part")
+		p.Size, p.CFrame, p.Color, p.Material = V(0.4, 0.55, 3), C(0, 4.05, -0.6), rgb(34, 34, 33), Enum.Material.Metal
+		p.Parent = sleeve
+	end
+	return model
+end
+
 -- The groups in a model that belong to a mount, and the attachments that say where it turns.
 local GROUPS = {
 	Turret = { Yaw = "Turret", Pitch = "Barrel", Ring = "TurretRing", Pivot = "BarrelPivot", Muzzle = "Muzzle" },
@@ -113,21 +155,20 @@ local GROUPS = {
 	Left = { Yaw = "LeftMount", Pitch = "LeftGun", Ring = "LeftRing", Pivot = "LeftPivot", Muzzle = "LeftMuzzle" },
 	Right = { Yaw = "RightMount", Pitch = "RightGun", Ring = "RightRing", Pivot = "RightPivot", Muzzle = "RightMuzzle" },
 }
-local CHEST = 0.4 -- the middle of what collides sits this much above the hull frame
 
 function Rig.build(team: string, kind: string, at: CFrame): Rig
 	local side, t = Config.Teams[team], Config.Vehicles[kind]
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local vehicles = assets and assets:FindFirstChild("Vehicles")
 	local source = vehicles and vehicles:FindFirstChild(kind .. "_" .. side.Gear)
-	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) else plainTank(side.Cloth)
+	local model = if source and source:IsA("Model") then source:Clone() elseif kind == "Truck" then plainTruck(side.Cloth) elseif kind == "Nest" then plainNest(side.Cloth) else plainTank(side.Cloth)
 	model.Name = kind
 	local box, size = model:GetBoundingBox()
 	-- work in a frame that sits on the ground under the hull, facing the way the model faces
 	local hull = model:FindFirstChild("Hull")
 	local mid = (if hull and hull:IsA("Model") then hull:GetBoundingBox() else box).Position -- the barrel must not pull the frame forward
 	local floor = CFrame.new(mid.X, box.Position.Y - size.Y / 2, mid.Z) * (if source then (source :: Model):GetPivot().Rotation else CFrame.identity)
-	local base = floor * CFrame.new(0, t.Ride + CHEST, 0) -- from here on every spot is as seen from the middle of the body
+	local base = floor * CFrame.new(0, t.Ride + Rig.Chest, 0) -- from here on every spot is as seen from the middle of the body
 	local function place(name: string): CFrame?
 		local a = model:FindFirstChild(name, true)
 		return if a and a:IsA("Attachment") then base:ToObjectSpace((a.Parent :: BasePart).CFrame * a.CFrame) else nil
@@ -137,7 +178,7 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 		return at and at.Position
 	end
 	local function above(x: number, y: number, z: number): Vector3 -- a spot given by its height over the ground
-		return V(x, y - t.Ride - CHEST, z)
+		return V(x, y - t.Ride - Rig.Chest, z)
 	end
 	local function root(name: string, s: Vector3, offset: Vector3): Part
 		local p = Instance.new("Part")
@@ -329,12 +370,13 @@ function Rig.build(team: string, kind: string, at: CFrame): Rig
 	turn.Mode, turn.Attachment0 = Enum.OrientationAlignmentMode.OneAttachment, middle
 	turn.MaxTorque, turn.Responsiveness = 1e9, 12
 	turn.Parent = body
-	local engine = Instance.new("Sound")
-	engine.Name = "Motor"
-	local noise = Config.Sounds[t.Sound or "TankEngine"]
-	engine.SoundId, engine.Volume, engine.Looped = noise.Id, noise.Volume, true
-	engine.RollOffMinDistance, engine.RollOffMaxDistance = noise.Near or 25, noise.Far or 600
-	engine.Parent = body
+	if not t.Fixed then
+		local engine, noise = Instance.new("Sound"), Config.Sounds[t.Sound or "TankEngine"]
+		engine.Name = "Motor"
+		engine.SoundId, engine.Volume, engine.Looped = noise.Id, noise.Volume, true
+		engine.RollOffMinDistance, engine.RollOffMaxDistance = noise.Near or 25, noise.Far or 600
+		engine.Parent = body
+	end
 	model:SetAttribute("Kind", kind)
 	model:SetAttribute("Side", team)
 	model:SetAttribute("Health", 1)

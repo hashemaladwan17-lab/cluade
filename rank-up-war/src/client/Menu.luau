@@ -249,7 +249,7 @@ local function updateMap()
 	end
 	local costs = {}
 	for kind, spec in Config.Vehicles do
-		if Models.hasVehicle(side, kind) then
+		if not spec.Fixed and Models.hasVehicle(side, kind) then
 			table.insert(costs, ("%s %d"):format(string.lower(spec.Name), Config.War.Cost[kind]))
 		end
 	end

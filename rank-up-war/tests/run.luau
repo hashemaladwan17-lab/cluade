@@ -199,7 +199,7 @@ ok(rocket * 2 < full and rocket * 3 >= full, "a tank takes three rockets from th
 ok(rocket * 1.25 * 2 >= full and rocket * 1.5 < full, "and two from the side or from behind, never one")
 ok(rocket >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 3 >= Config.Tank.Parts.TrackL and Config.Tank.Hurt.Frag * 1.25 * 2 < Config.Tank.Parts.TrackL, "a rocket or three grenades take a track off")
 for kind, spec in Config.Vehicles do
-	ok(Config.War.Cost[kind] and Config.Coins[kind] and Config.Xp[kind] and Config.Base.Depot[kind], kind .. " has a price, a reward and a place at the depot")
+	ok(Config.Coins[kind] and Config.Xp[kind] and (spec.Fixed or Config.War.Cost[kind] and Config.Base.Depot[kind]), kind .. " has a price, a reward and a place at the depot")
 	for _, role in spec.Crew do
 		ok(Config.Crew[role] and #(if Config.Crew[role].Rides then spec.Views.Rider else spec.Views[role]) > 0, `{kind}: {role} is a place with a view`)
 	end
@@ -463,7 +463,8 @@ do
 	ok(turned > 2.5, "without its tail rotor it spins")
 end
 for kind, spec in Config.Vehicles do -- they stand side by side
-	for other, o in Config.Vehicles do
+	for other, o in if spec.Fixed then {} else Config.Vehicles do
+		if o.Fixed then continue end
 		local a, b = Config.Base.Depot[kind], Config.Base.Depot[other]
 		ok(kind == other or math.abs(a[2] - b[2]) > 50 or math.abs(a[1] - b[1]) > (spec.Body.X + o.Body.X) / 2 + 4, `{kind} and {other} stand too close together`)
 	end
@@ -472,6 +473,7 @@ end
 for _, side in { 1, -1 } do
 	local d = Config.Base.Depot
 	for kind, spec in Config.Vehicles do
+		if spec.Fixed then continue end
 		local half = spec.Body.X / 2 + 1.3
 		local x, z = (d.X + d[kind][1]) * side, d[kind][2] * side
 		if spec.Air then -- its rotor turns free of everything, and the ground is level
@@ -516,6 +518,36 @@ for _, side in { 1, -1 } do
 	end
 	ok(open >= 10, `only {open} of 16 places at headquarters are open`)
 end
+-- the machine guns in the defence lines look out over them
+local nests = 0
+for i, s in Config.Sectors do
+	for _, team in { "Red", "Blue" } do
+		for _, spot in map["Works" .. i .. team]:GetChildren() do
+			if spot.Name == "Nest" then
+				nests += 1
+				local blocked = 0
+				for turn = -0.8, 0.8, 0.2 do
+					local way = (spot.CFrame * rbx.CFrame.Angles(0, turn, 0)).LookVector
+					local stopped = false
+					for out = 3, 32, 0.5 do
+						local p = spot.CFrame.Position + v3(0, 4.14, 0) + way * out
+						stopped = stopped or World.height(p.X, p.Z) > p.Y
+						for _, w in walls do
+							if not stopped and (w.At - p).Magnitude < 40 then
+								local near, size = w.Part.CFrame:PointToObjectSpace(p), w.Part.Size / 2
+								stopped = math.abs(near.X) < size.X and math.abs(near.Y) < size.Y and math.abs(near.Z) < size.Z
+							end
+						end
+					end
+					blocked += if stopped then 1 else 0
+				end
+				if blocked > 0 then print(`{s.Name} {team}: a machine gun is blocked in {blocked} of 9 directions`) end
+				ok(blocked <= 4, `{s.Name} {team}: that machine gun sees nothing`)
+			end
+		end
+	end
+end
+ok(nests >= 12, "machine guns in the defences: " .. nests)
 -- a helicopter finds room to land behind every sector
 for i, s in Config.Sectors do
 	for _, way in { -1, 1 } do

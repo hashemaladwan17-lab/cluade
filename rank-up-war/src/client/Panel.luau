@@ -109,7 +109,7 @@ function Panel.show(model: Model, role: string, speed: number, high: number?, ra
 	shapes.TrackL.Visible, shapes.TrackR.Visible = spec.Tracks, spec.Tracks
 	ring.Visible = model:GetAttribute("TurretReach") ~= nil
 	ring.Rotation = -math.deg((model:GetAttribute("TurretYaw") or 0) :: number)
-	state.Text = ("%s %d%%    %d KM/H"):format(string.upper(spec.Name), math.ceil(health * 100), speed * 0.28 * 3.6) .. (if high then ("    %d M UP"):format(high * 0.28) else "") .. (if range then ("    %d M"):format(range * 0.28) else "")
+	state.Text = ("%s %d%%"):format(string.upper(spec.Name), math.ceil(health * 100)) .. (if spec.Fixed then "" else ("    %d KM/H"):format(speed * 0.28 * 3.6)) .. (if high then ("    %d M UP"):format(high * 0.28) else "") .. (if range then ("    %d M"):format(range * 0.28) else "")
 	state.TextColor3 = if health <= 0.25 then C.Bad else C.Text
 	load.Text = guns
 	load.TextColor3 = if ready < 1 then C.Sub else C.Text
