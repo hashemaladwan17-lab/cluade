@@ -216,6 +216,19 @@ function Progress.count(player: Player, id: string, n: number?)
 	Progress.push(player)
 end
 
+-- One of Config.Papers, read. Paid for the first time; says whether this was it.
+function Progress.paper(player: Player, id: string): boolean
+	local d = Profile.get(player)
+	if not d or d.Papers[id] then
+		return false
+	end
+	d.Papers[id] = true
+	Progress.count(player, "Papers")
+	Progress.pay(player, Config.Paper.Coins)
+	Progress.addXp(player, Config.Paper.Xp)
+	return true
+end
+
 local function claimSeason(player: Player, d: Profile.Data, gold: boolean)
 	local tier = math.min(20, math.floor(d.Season.Xp / Config.Season.XpPerTier))
 	while d.Season.Free < tier do

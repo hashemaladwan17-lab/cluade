@@ -25,7 +25,7 @@ local Support = require(script.Parent.Support)
 
 type Unit = Soldiers.Unit
 type Mount = { Name: string, At: Drive.Mounting, Spec: Config.Mount, Ready: number, Belt: number } -- its machine gun: when it can fire again, and rounds left in the belt
-type Tank = {
+export type Tank = {
 	Key: string, -- into tanks
 	Kind: string, -- into Config.Vehicles
 	Spec: Config.Vehicle,
@@ -47,6 +47,7 @@ type Tank = {
 	Fixing: boolean,
 	Held: boolean, -- a track is off: nothing moves it
 	Fed: number, -- when it last got something from a depot
+	Checked: number, -- when it was last looked over, see Tanks.overhaul
 	Order: { At: Vector3, Until: number }?, -- what a player in it marked, for the bots of the crew
 	Nerve: number, -- what the bot at a gun in the open still takes
 	Crew: Unit?, -- the bot crew, a stand-in that gets the credit for its kills
@@ -75,8 +76,9 @@ local Tanks = {
 		return Vector3.zero
 	end) :: (string) -> Vector3,
 	objective = Vector3.zero,
+	All = {} :: { [string]: Tank },
 }
-local tanks: { [string]: Tank } = {} -- by team and kind, "RedTank", and which one for the machine guns: "RedNest3"
+local tanks: { [string]: Tank } = Tanks.All -- by team and kind, "RedTank", and which one for the machine guns: "RedNest3"
 local dueAt: { [string]: number } = {}
 
 local folder = Instance.new("Folder")
@@ -125,7 +127,7 @@ end
 local function crush(tank: Tank)
 	for _, p in workspace:GetPartBoundsInBox(tank.Body.CFrame, tank.Body.Size + V(0.6, 2.6, 4), inReach) do
 		local thing = crushable[p]
-		if thing and not crushed[thing] then
+		if thing and not crushed[thing] and not thing:GetAttribute("Open") then -- a gate that is up
 			local at = thing:GetPivot()
 			local tall = if thing:IsA("Model") then thing:GetExtentsSize().Y else (thing :: BasePart).Size.Y
 			crushed[thing] = { At = at, Until = os.clock() + 300 }
@@ -170,6 +172,7 @@ local function toast(tank: Tank, text: string, good: boolean) -- for everybody i
 		end
 	end
 end
+Tanks.toast = toast
 
 -- A bot crew you can see and hit. It is part of the truck, not a soldier.
 local function dummy(tank: Tank, role: string): Model
@@ -476,6 +479,29 @@ function Tanks.mend(tank: Tank, unit: Unit)
 	end
 end
 
+-- The mechanics at headquarters have been over it: nothing is broken, part of the armour is back, everything is filled up,
+-- and its parts stand more for a while. Paid from the army's supplies.
+function Tanks.overhaul(tank: Tank)
+	tank.Checked = os.clock()
+	tank.Model:SetAttribute("Checked", workspace:GetServerTimeNow() + Config.Inspect.Lasts)
+	local got = 0
+	for shell, full in tank.Spec.Shells do
+		got += full - tank.Shells[shell]
+		tank.Shells[shell] = full
+		tank.Model:SetAttribute(shell, full)
+	end
+	got += tank.Spec.Smoke - tank.Smoke
+	tank.Smoke = tank.Spec.Smoke
+	tank.Model:SetAttribute("Smoke", tank.Smoke)
+	for part, full in tank.Spec.Parts do
+		got += if tank.Parts[part] < full then 1 else 0
+		tank.Parts[part] = full
+	end
+	tank.Health = math.min(tank.Spec.Health, tank.Health + tank.Spec.Health * Config.Inspect.Health)
+	show(tank)
+	Campaign.Stock[tank.Team] = math.max(0, Campaign.Stock[tank.Team] - got * 0.5)
+end
+
 local function smoke(tank: Tank)
 	if tank.Smoke <= 0 or tank.Health <= 0 then
 		return
@@ -570,6 +596,7 @@ local function wound(tank: Tank, power: number, by: Unit?, weapon: string, spot:
 	end
 	local left = part and tank.Parts[part]
 	if part and left and left > 0 then
+		power *= if os.clock() < tank.Checked + Config.Inspect.Lasts then Config.Inspect.Spared else 1
 		tank.Parts[part] = math.max(0, left - power)
 		if left <= power then
 			local name = Config.Breaks[part]
@@ -716,7 +743,7 @@ function Tanks.spawn(team: string, kind: string, key: string, at: CFrame)
 	local tank: Tank = {
 		Key = key, Nerve = 0, Kind = kind, Spec = spec, Team = team, Model = rig.Model, Body = rig.Body, Seats = rig.Seats, Doors = rig.Doors, Repair = rig.Repair, Mounts = mounts,
 		Riders = {}, Dummies = {}, Health = spec.Health, Parts = table.clone(spec.Parts), Shells = table.clone(spec.Shells), Round = "HE", Loaded = 0, Smoke = spec.Smoke,
-		Fixing = false, Held = false, Fed = 0, Order = nil, Crew = nil, Empty = os.clock(), Boarded = 0, Home = rig.Body.CFrame, Eyes = eyes,
+		Fixing = false, Held = false, Fed = 0, Checked = -math.huge, Order = nil, Crew = nil, Empty = os.clock(), Boarded = 0, Home = rig.Body.CFrame, Eyes = eyes,
 		Away = false, Was = Vector3.zero, Spot = rig.Body.Position, Good = rig.Body.Position, Ahead = 0, Last = nil,
 	}
 	rig.Model:SetAttribute("Round", tank.Round)

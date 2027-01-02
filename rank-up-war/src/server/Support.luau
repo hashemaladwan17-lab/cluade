@@ -77,6 +77,9 @@ function Support.fell(unit: Unit): number
 	if not unit.Root:IsDescendantOf(workspace) or unit.Root.Position.Y < workspace.FallenPartsDestroyHeight + 20 then
 		return 0
 	end
+	if unit.Post then -- another guard takes his place
+		return 0
+	end
 	-- a bot's place is refilled sooner than a player gives up waiting
 	local window = if unit.Player then Config.Revive.Window else Config.Match.RespawnTime
 	unit.DownUntil = os.clock() + window

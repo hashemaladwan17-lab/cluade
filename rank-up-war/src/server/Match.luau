@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.War.Config)
 local Models = require(ReplicatedStorage.War.Models)
 local Rules = require(ReplicatedStorage.War.Rules)
+local Base = require(script.Parent.Base)
 local Bots = require(script.Parent.Bots)
 local Calendar = require(script.Parent.Calendar)
 local Campaign = require(script.Parent.Campaign)
@@ -191,12 +192,51 @@ local function enrol(unit: Unit, fire: number): Unit
 	return unit
 end
 
+-- Standing at his armoury with nobody shooting at him, he can change what he is and where he goes.
+local function atArmoury(unit: Unit): boolean
+	return unit.Alive and not unit.Riding and not unit.Chute and Combat.pressed(unit) < 0.05 and Base.at(unit, "Armoury", Config.Armoury.Reach)
+end
+
+-- His body as he wants it now, from what is saved.
+local function body(player: Player, team: string, at: CFrame): Unit
+	local saved = Profile.get(player)
+	local fighter = if saved then saved.Primary else "Rifle"
+	return enrol(Soldiers.spawn(player.Name, team, player, fighter, at, squadOf(player), if saved then Progress.setup(saved) else nil, if saved then Progress.look(saved, team, fighter) else nil), (player:GetAttribute("Fire") or 1) :: number)
+end
+
+-- From the counter of the armoury: a new kit without leaving the field, or only a full load when nothing was changed.
+local refitAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local function refit(player: Player)
+	local team, old, saved = teams[player], Soldiers.forPlayer(player), Profile.get(player)
+	if not (team and old and saved and Combat.Live and atArmoury(old)) then
+		return
+	end
+	if old.Fighter == saved.Primary and Rules.same(old.Setup, Progress.setup(saved)) and Rules.same(old.Look, Progress.look(saved, team, saved.Primary)) and old.Model:GetAttribute("Finish") == player:GetAttribute("Skin") then
+		if Support.resupply(player, false) then
+			Net.Fx:FireClient(player, "Toast", { Text = "Filled up", Good = true })
+		end
+		return
+	end
+	local wait = (refitAt[player] or 0) - os.clock()
+	if wait > 0 then
+		Net.Fx:FireClient(player, "Toast", { Text = ("The armourer needs another %d s"):format(math.ceil(wait)) })
+		return
+	end
+	refitAt[player] = os.clock() + Config.Armoury.Every
+	local fresh = body(player, team, old.Root.CFrame)
+	fresh.Stats, fresh.SafeUntil = old.Stats, 0
+	fresh.Model:SetAttribute("SafeUntil", 0)
+	fresh.Humanoid.Health = old.Humanoid.Health -- no bandages here
+	Soldiers.remove(old)
+end
+
 local function deploy(player: Player, where: unknown)
 	local team = teams[player]
 	local old = Soldiers.forPlayer(player)
-	if not (team and Combat.Live) or (old and old.Alive) or os.clock() < (readyAt[player] or 0) then
+	if not (team and Combat.Live) or (old and old.Alive and not atArmoury(old)) or os.clock() < (readyAt[player] or 0) then
 		return
 	end
+	local from = if old and old.Alive then old else nil
 	local at: CFrame? = nil
 	local why, board = nil, nil :: ((Unit) -> ())?
 	if where == -2 then
@@ -222,14 +262,16 @@ local function deploy(player: Player, where: unknown)
 		player:RequestStreamAroundAsync(spot.Position, 4)
 	end)
 	old = Soldiers.forPlayer(player)
-	if player.Parent and Combat.Live and not (old and old.Alive) then
+	if player.Parent and Combat.Live and not (old and old.Alive and (old ~= from or not atArmoury(old))) then
 		player.ReplicationFocus = nil
-		if old then
+		if old and not from then
 			Support.tooLate(old)
 		end
-		local saved = Profile.get(player)
-		local fighter = if saved then saved.Primary else "Rifle"
-		local unit = enrol(Soldiers.spawn(player.Name, team, player, fighter, spot, squadOf(player), if saved then Progress.setup(saved) else nil, if saved then Progress.look(saved, team, fighter) else nil), (player:GetAttribute("Fire") or 1) :: number)
+		local unit = body(player, team, spot)
+		if from then
+			Soldiers.remove(from)
+			readyAt[player] = os.clock() + Config.Armoury.Every -- or he could jump from place to place
+		end
 		Progress.funnel(player, 3, "Deployed")
 		Net.Fx:FireClient(player, "Deployed")
 		if board and at then
@@ -351,7 +393,7 @@ local function onSector(i: number): (number, number, { Unit })
 	local s = Config.Sectors[i]
 	local red, blue, there = 0, 0, {}
 	for _, u in Soldiers.Units do
-		if u.Alive then
+		if u.Alive and not u.Post then -- guards keep the gate, not the sector
 			local p = u.Root.Position
 			if (p.X - s.X) ^ 2 + (p.Z - s.Z) ^ 2 < Config.Match.CaptureRadius ^ 2 then
 				table.insert(there, u)
@@ -486,6 +528,7 @@ local function war()
 	Combat.Live = true
 	battle:SetAttribute("Phase", "Live")
 	task.spawn(Tanks.run)
+	task.spawn(Base.run)
 	local opens, second = os.clock() + w.Regroup, 0
 	while true do
 		local dt = task.wait(0.25)
@@ -576,6 +619,8 @@ Net.Combat.OnServerEvent:Connect(function(player: Player, name: unknown, where: 
 	end
 	if name == "Deploy" then
 		deploy(player, where)
+	elseif name == "Refit" then
+		refit(player)
 	elseif unit and not unit.Alive and name == "Medic" then
 		Support.call(unit)
 	elseif unit and not unit.Alive and name == "GiveUp" then
@@ -624,6 +669,7 @@ function Match.run()
 	Campaign.load()
 	Calendar.run() -- before anybody takes a picture of the ground
 	Posts.start(workspace:WaitForChild("Map"))
+	Base.start(workspace:WaitForChild("Map"))
 	task.spawn(Sky.run)
 	for i = 1, COUNT do
 		battle:SetAttribute("Y" .. i, sectorPos(i).Y)

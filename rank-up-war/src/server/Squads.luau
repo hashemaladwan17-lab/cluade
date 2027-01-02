@@ -218,6 +218,9 @@ function Squads.call(player: Player, unit: Unit, what: unknown, dir: unknown)
 		return
 	end
 	calledAt[player] = os.clock() + Config.Mark.Every
+	if call.Sign then
+		Soldiers.sign(unit, call.Sign)
+	end
 	if call.Order and leads then
 		for fire = 1, 2 do
 			if (call.Fire or fire) == fire then

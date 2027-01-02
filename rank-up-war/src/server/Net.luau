@@ -1,8 +1,8 @@
 --!strict
 -- All remotes, created once by the server.
---  Combat (client -> server): "Enlist" ("Red" or "Blue") | "Deploy" (where: -3 the airfield, -2 headquarters, -1 your squad, 0 behind the front, 1..5 a sector) | "Squad" | "Call" (one of Config.Calls or "Mark", and where he looks) | "Goal" (a sector, from a squad's leader) | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Pose" (standing, crouching or prone, and which way you lean) | "Look" | "Gadget" | "Detonate" | "Recall" | in a vehicle "TankAim" | "TankFire" | "TankRound" (AP or HE) | "TankShot" and "TankHit" (a machine gun) | "TankSeat" (role) | "TankHatch" | "TankSmoke" | "TankFix" | "TankBomb" | "TankLeave"
+--  Combat (client -> server): "Enlist" ("Red" or "Blue") | "Deploy" (where: -3 the airfield, -2 headquarters, -1 your squad, 0 behind the front, 1..5 a sector) | "Squad" | "Call" (one of Config.Calls or "Mark", and where he looks) | "Goal" (a sector, from a squad's leader) | "Medic" | "GiveUp" | "Fire" | "Hit" | "Reload" | "Swap" | "Frag" | "Bandage" | "Pose" (standing, crouching or prone, and which way you lean) | "Look" | "Gadget" | "Detonate" | "Recall" | "Sign" (see Pose.Signs) | "Refit" (at an armoury) | in a vehicle "TankAim" | "TankFire" | "TankRound" (AP or HE) | "TankShot" and "TankHit" (a machine gun) | "TankSeat" (role) | "TankHatch" | "TankSmoke" | "TankFix" | "TankBomb" | "TankLeave"
 --  Action (client -> server): menu requests, see Progress
---  Fx     (server -> client): one-off events (kill feed, explosions, smoke, pay...)
+--  Fx     (server -> client): one-off events (kill feed, explosions, smoke, pay, "Armoury" opens its pages, "Paper" shows one of Config.Papers...)
 --  Mates  (server -> client, unreliable): where your own army is, as int16 triples: x, z, squad; squad 0 is an enemy it has in sight
 --  Squad  (server -> client, unreliable): your squad, a row each: name, fireteam, fighter, health (-1: down), leader or not
 --  Shot   (server -> client, unreliable): other soldiers' rounds

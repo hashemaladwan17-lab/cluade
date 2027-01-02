@@ -401,6 +401,41 @@ function Rules.back(config: any, event: unknown, kind: string, usual: number): n
 	return usual * (e and e.Back and e.Back[kind] or 1)
 end
 
+-- Shots on a board, in words. Each is in studs from its middle, to the right and up; the newest is the last one.
+function Rules.group(shots: { Vector2 }): string
+	local p, wide = shots[#shots] * 28, 0 -- centimetres
+	local sides = {}
+	for _, s in { { p.X, "right", "left" }, { p.Y, "high", "low" } } :: { { any } } do
+		if math.abs(s[1]) >= 1 then
+			table.insert(sides, ("%d cm %s"):format(math.abs(s[1]) + 0.5, if s[1] > 0 then s[2] else s[3]))
+		end
+	end
+	for i, a in shots do
+		for k = i + 1, #shots do
+			wide = math.max(wide, (a - shots[k]).Magnitude * 28)
+		end
+	end
+	return (if #sides > 0 then table.concat(sides, ", ") else "Dead centre") .. (if #shots > 1 then ("\n%d shots within %d cm"):format(#shots, math.ceil(wide)) else "")
+end
+
+-- Do two tables hold the same, all the way down?
+function Rules.same(a: any, b: any): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for k, v in a do
+		if not Rules.same(v, b[k]) then
+			return false
+		end
+	end
+	for k in b do
+		if a[k] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 -- The place in the list of ranks that a career level has earned.
 function Rules.rank(ranks: { any }, level: number): number
 	local n = 1

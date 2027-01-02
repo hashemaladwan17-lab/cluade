@@ -152,17 +152,17 @@ Config.Mark = { Range = 900, Lasts = 45, Every = 1 } -- Every: seconds between t
 -- when it comes from the squad's leader; Fire: only that fireteam. Needs: who can help with it, and everybody in your army
 -- near you hears that one. Tag: what stands over the spot, Lasts: for how long.
 Config.Calls = {
-	Go = { Name = "GO THERE", Tag = "GO HERE", Text = "Move to my mark", Order = true, Aims = true, Lasts = 45 },
-	Enemy = { Name = "ENEMY", Tag = "ENEMY", Text = "Enemy in sight", Aims = true, Lasts = 8 },
-	Go1 = { Name = "FIRETEAM 1, THERE", Tag = "FIRETEAM 1", Text = "Fireteam 1, move to my mark", Order = true, Aims = true, Fire = 1, Lasts = 45 },
-	Go2 = { Name = "FIRETEAM 2, THERE", Tag = "FIRETEAM 2", Text = "Fireteam 2, move to my mark", Order = true, Aims = true, Fire = 2, Lasts = 45 },
-	Hold = { Name = "HOLD THERE", Tag = "HOLD HERE", Text = "Dig in at my mark and hold", Order = true, Aims = true, Lasts = 120 },
-	Follow = { Name = "FOLLOW ME", Tag = "FOLLOW", Text = "On me, follow", Order = true, Lasts = 120 },
+	Go = { Name = "GO THERE", Tag = "GO HERE", Text = "Move to my mark", Order = true, Aims = true, Lasts = 45, Sign = "Point" },
+	Enemy = { Name = "ENEMY", Tag = "ENEMY", Text = "Enemy in sight", Aims = true, Lasts = 8, Sign = "Point" },
+	Go1 = { Name = "FIRETEAM 1, THERE", Tag = "FIRETEAM 1", Text = "Fireteam 1, move to my mark", Order = true, Aims = true, Fire = 1, Lasts = 45, Sign = "Point" },
+	Go2 = { Name = "FIRETEAM 2, THERE", Tag = "FIRETEAM 2", Text = "Fireteam 2, move to my mark", Order = true, Aims = true, Fire = 2, Lasts = 45, Sign = "Point" },
+	Hold = { Name = "HOLD THERE", Tag = "HOLD HERE", Text = "Dig in at my mark and hold", Order = true, Aims = true, Lasts = 120, Sign = "Fist" },
+	Follow = { Name = "FOLLOW ME", Tag = "FOLLOW", Text = "On me, follow", Order = true, Lasts = 120, Sign = "Rally" },
 	Medic = { Name = "I NEED A MEDIC", Tag = "MEDIC", Text = "I need a medic", Needs = "Smg", Lasts = 25 },
 	Ammo = { Name = "I NEED AMMUNITION", Tag = "AMMO", Text = "I need ammunition", Needs = "Lmg", Lasts = 25 },
 	Repair = { Name = "I NEED REPAIRS", Tag = "REPAIR", Text = "I need an engineer", Needs = "Shotgun", Lasts = 25 },
 	Yes = { Name = "UNDERSTOOD", Tag = "", Text = "Understood", Lasts = 0 },
-} :: { [string]: { Name: string, Tag: string, Text: string, Order: boolean?, Aims: boolean?, Fire: number?, Needs: string?, Lasts: number } }
+} :: { [string]: { Name: string, Tag: string, Text: string, Order: boolean?, Aims: boolean?, Fire: number?, Needs: string?, Lasts: number, Sign: string? } } -- Sign: what his arm does, see Pose.Signs
 Config.CallOrder = { Leader = { "Go", "Go2", "Hold", "Ammo", "Repair", "Medic", "Follow", "Go1" }, Others = { "Go", "Enemy", "Hold", "Ammo", "Repair", "Medic", "Follow", "Yes" } } -- round the wheel, from the top
 Config.Help = { Near = 220, Hears = 200, Damaged = 80 } -- studs: how far a bot comes when asked, who in your army hears you, and how near a broken vehicle an engineer sees to it by himself
 Config.Objective = { Near = 250, Since = 20 } -- who gets paid for a squad's objective: those within so many studs, when it was set at least so many seconds before
@@ -373,6 +373,16 @@ Config.Repair = { Engineer = 2, Inside = 10, Patch = 0.6, Outside = 5, Health = 
 -- Every: seconds until the same vehicle is looked over again.
 Config.Inspect = { Long = 28, Wide = 17, Time = 12, Health = 0.5, Lasts = 600, Spared = 0.75, Every = 180 }
 Config.Range = { Metres = { 25, 50, 75, 100 }, Group = 5 } -- the boards of the firing range; how many shots make a group
+Config.Armoury = { Reach = 14, Every = 15 } -- studs to the counter; seconds until you can change again
+-- Guards at the way into headquarters, while their army holds it and a player is within Near studs, until all are beyond
+-- Far. Back: seconds until a fallen one is relieved, with nobody closer than Unseen. Sees: studs. Calls: seconds between
+-- reports. Salute: seconds until they salute the same officer again; Officer: the career level that makes you one.
+Config.Guard = { Near = 450, Far = 560, Unseen = 70, Back = 60, Sees = 230, Calls = 60, Salute = 40, Officer = 37, Gate = 55, Squad = 9 } -- Squad: no number of a real one
+-- Supply runs: a transport truck loads at headquarters (Near: studs, Time: seconds) and unloads at a command post of
+-- its army (Drop: studs). Each sector on the way is worth Stock supplies, Coins and Xp more. Every: seconds until that
+-- post takes more.
+Config.Haul = { Near = 20, Time = 5, Drop = 45, Base = { Stock = 8, Coins = 20, Xp = 50 }, Stock = 8, Coins = 15, Xp = 40, Every = 150 }
+Config.Report = 30 -- seconds until command answers the same man again
 Config.Lookout = 2.3 -- how far over the rim of his hatch a commander looks from: over the gun and the searchlight beside it
 Config.Screen = { Spread = 30, Radius = 17, Lasts = 14 } -- a tank's smoke: how far off the clouds stand, how big, how long
 Config.Shells = {
@@ -668,6 +678,7 @@ Config.Orders = {
 		{ Id = "Repairs", Text = "Repair vehicles of your army %d times", Goal = 3, Coins = 250, Xp = 300, Team = true },
 		{ Id = "Spotted", Text = "Mark %d enemies that teammates then eliminate", Goal = 4, Coins = 250, Xp = 300, Team = true },
 		{ Id = "Assists", Text = "Help teammates eliminate %d enemies", Goal = 6, Coins = 250, Xp = 300, Team = true },
+		{ Id = "Hauls", Text = "Bring %d truckloads of supplies to command posts", Goal = 2, Coins = 250, Xp = 300, Team = true },
 	},
 	Weekly = {
 		{ Id = "Kills", Text = "Eliminate %d enemies", Goal = 120, Coins = 900, Xp = 2000 },
@@ -679,6 +690,7 @@ Config.Orders = {
 		{ Id = "Revives", Text = "Get %d teammates back on their feet", Goal = 20, Coins = 1000, Xp = 2000, Team = true },
 		{ Id = "Objectives", Text = "Complete %d objectives with your squad", Goal = 12, Coins = 1000, Xp = 2000, Team = true },
 		{ Id = "Spotted", Text = "Mark %d enemies that teammates then eliminate", Goal = 25, Coins = 1000, Xp = 2000, Team = true },
+		{ Id = "Hauls", Text = "Bring %d truckloads of supplies to command posts", Goal = 10, Coins = 1000, Xp = 2000, Team = true },
 	},
 	Special = {},
 } :: { [string]: { Order } }
@@ -725,6 +737,7 @@ Config.Medals = {
 	{ Id = "Revives", Name = "Lifesaving medal", Text = "%s teammates back on their feet", Goals = { 10, 100, 750 } },
 	{ Id = "Treated", Name = "Field medic's medal", Text = "%s wounded teammates treated", Goals = { 20, 200, 1500 } },
 	{ Id = "Supplies", Name = "Quartermaster's medal", Text = "%s teammates resupplied from your boxes", Goals = { 15, 150, 1000 } },
+	{ Id = "Hauls", Name = "Supply column medal", Text = "%s truckloads of supplies delivered", Goals = { 5, 50, 400 } },
 	{ Id = "Repairs", Name = "Mechanic's medal", Text = "%s vehicle repairs", Goals = { 20, 200, 1500 } },
 	{ Id = "Posts", Name = "Sapper's medal", Text = "%s command posts blown up or repaired", Goals = { 5, 50, 400 } },
 	{ Id = "Spotted", Name = "Reconnaissance medal", Text = "%s marked enemies eliminated by teammates", Goals = { 20, 200, 1500 } },
@@ -733,10 +746,29 @@ Config.Medals = {
 	{ Id = "Wins", Name = "Valley cross", Text = "Operations won: %s", Goals = { 1, 10, 60 } },
 	{ Id = "Special", Name = "Special operations medal", Text = "Special operations served in: %s", Goals = { 1, 6, 24 } },
 	{ Id = "Campaigns", Name = "Campaign medal", Text = "Campaigns with every tier reached: %s", Goals = { 1, 3, 8 } },
+	{ Id = "Papers", Name = "Chronicler's medal", Text = "%s papers found in the valley", Goals = { 3, 7, 12 } },
 	{ Id = "Minutes", Name = "Long service medal", Text = "%s minutes at the front", Goals = { 60, 1200, 9000 } },
 } :: { { Id: string, Name: string, Text: string, Goals: { number } } }
 Config.Grades = { "THIRD CLASS", "SECOND CLASS", "FIRST CLASS" }
 Config.MedalPay = { { Coins = 150, Xp = 250 }, { Coins = 750, Xp = 1000 }, { Coins = 3000, Xp = 4000 } }
+
+-- What people wrote and left lying in the valley, for those who look around. Each lies in both halves of it. Where: the
+-- hint for one you have not found. Print: not written by hand. WorldBuilder puts them down by their Id.
+Config.Paper = { Coins = 60, Xp = 120, Reach = 8 } -- for finding one
+Config.Papers = {
+	{ Id = "Letter", Name = "A letter from home", Where = "Where those off duty sit at headquarters", Text = "Dear Jonas, the hens still lay and the roof holds. Your sister drives the bus now, because nobody else is left who can. People ask me when you are coming back, and I say: for the harvest. Nobody asks which one. Wear the socks. Your mother" },
+	{ Id = "Ledger", Name = "The armourer's book", Where = "On the counter of an armoury", Text = "Rifle 0417, handed out three times, came back three times. Rifle 0388, bent, shot straight anyway. Rifle 0512 came back without its owner. I cleaned it twice that night. If you are given 0512, bring it back yourself. That is the only order I am allowed to give." },
+	{ Id = "RadioLog", Name = "Page from the radio log", Where = "In a command tent", Text = "0210 quiet. 0325 somebody on our frequency plays a mouth organ. 0331 the same tune from the other side, better. 0340 nobody has fired. 0400 command asks why we did not report contact. 0401 reported: no contact." },
+	{ Id = "Graves", Name = "The list", Where = "Beside the graves, far behind the front", Text = "Fifteen places, fourteen names. We don't know who the last one was, or from which army. His boots had been mended with wire, carefully, by somebody who meant to walk a long way. We gave him the place with the view." },
+	{ Id = "Cart", Name = "Nailed to a handcart", Where = "On a cart that somebody had to leave", Text = "To whoever finds this cart. The sewing machine is heavy and the axle is not strong. Take the blankets, take the pans, you need them more than the road does. Please leave the photographs. We are coming back for the photographs." },
+	{ Id = "School", Name = "Exercise book", Where = "In a house of the village", Text = "What I did in the holidays, by Mila, class four. We counted planes. Petar says the loud ones are ours. I say you can't hear whose they are. The teacher gave me full marks, and then we went down to the cellar again." },
+	{ Id = "Shift", Name = "The foreman's last page", Where = "In a hall, between the machines", Text = "Saturday. Eleven men came to work out of sixty. We oiled the machines, covered them and swept the floor, because that is how you leave a workshop. The key is where it always is. Whoever opens up again: the big belt slips when it rains." },
+	{ Id = "Farm", Name = "A farmer's calendar", Where = "In the farmhouse beside the track", Text = "March: soldiers from the west bought milk, and paid. April: soldiers from the east bought milk, and paid. May: both came on the same morning. June: no milk. I sold the cow to a man who promised to take her over the mountains." },
+	{ Id = "Bunker", Name = "Pencilled on a ration box", Where = "In a bunker", Text = "Day 1, they said three days. Day 3, they said a week. Day 19, Bruno teaches us chess with cartridges, the long ones are bishops. Day 24, he beats everybody. Day 31, relieved at last. Left the board standing for you. White to move." },
+	{ Id = "Leaflet", Name = "A leaflet", Where = "At the barrier on the way into the village", Print = true, Text = "PEOPLE OF VARNA. Leave the valley by the south road before nightfall. Take water, papers and warm clothes. You will be able to return within a few days.\n\nOn the back, in pencil: that was in October." },
+	{ Id = "Register", Name = "From the parish book", Where = "In a house on the hill behind the front", Text = "Married in this room while the roof was still on: two. Born in the cellar: one, a girl, very loud. Her father asked me to write down that the guns stopped for a whole hour that night. I doubt it was for her. I wrote it down." },
+	{ Id = "Crew", Name = "Note for the next crew", Where = "Beside a tank that will not drive again", Text = "The left track throws itself off in soft ground, so don't turn hard near the stream. The heater works if you kick it. The gunner's seat is stuck because Ivo likes it that way. We walked home from here, all three of us. Bring a better tank." },
+} :: { { Id: string, Name: string, Where: string, Print: boolean?, Text: string } }
 
 -- The radio. Minute: how many new lines one player's machine may have made in a minute; Roblox allows six for every
 -- player in the game. Keep: lines it remembers. Stale: seconds after which news is old. Voices: of Roblox's speech.

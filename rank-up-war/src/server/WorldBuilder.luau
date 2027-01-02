@@ -217,7 +217,7 @@ local DEPOT = { Config.Base.Depot.X, Config.Base.Depot.Z }
 local TRACK_D = { { -632, -34 }, { -632, 14 } } -- into the depot
 local PAD = { DEPOT[1] + Config.Base.Depot.Heli[1], Config.Base.Depot.Heli[2] } -- where the helicopter stands
 local PATH_H = { { -574, 14 }, { -568, 56 }, { PAD[1] + 6, PAD[2] - 24 } } -- the way to it on foot
-local HUT, YARD, STORE, LINE, POST = { -586, 27 }, { -606, 27 }, { -624.5, 54 }, { -540, 92 }, { -585, 9 } -- at headquarters: armoury, inspection, supplies, firing line, signpost
+local HUT, YARD, STORE, LINE, POST, FIRE = { -586, 27 }, { -606, 27 }, { -624.5, 54 }, { -540, 92 }, { -585, 9 }, { -566, 22 } -- at headquarters: armoury, inspection, supplies, firing line, signpost, fireside
 local PATH_R = { { -568, 56 }, { -556, 78 }, { LINE[1] - 14, LINE[2] - 7 } } -- to the firing line
 -- Something still burning: x, z, height over the ground, size, flames
 local BURNING: { { any } } = { { -142, 56, 5, 1.1, true }, { -52, 88, 9, 0.9, false }, { -24, 9, 2.5, 0.7, true }, { -228, 142, 12, 1.4, false }, { 24, -160, 38, 1.5, false } }
@@ -943,6 +943,20 @@ local function spot(name: string, cf: CFrame): BasePart
 	return p
 end
 
+-- Something to read, see Config.Papers. cf: the middle of the sheet, its writing upward.
+local function paper(m: Instance, id: string, cf: CFrame)
+	part(m, V(0.75, 0.04, 1.05), cf, rgb(224, 217, 196), M.SmoothPlastic, true)
+	for k = 0, 4 do -- lines of writing
+		part(m, V(0.52 - (k * 3 % 4) * 0.04, 0.01, 0.03), cf * CF(-0.02, 0.025, -0.32 + k * 0.14), rgb(70, 72, 86), M.SmoothPlastic, true)
+	end
+	spot("Paper", cf * CF(0, 0.5, 0)):SetAttribute("Id", id)
+end
+-- The same on a crate, where there is no table.
+local function read(m: Instance, id: string, cf: CFrame)
+	part(m, V(2.4, 2.2, 1.7), cf * CF(0, 1, 0), rgb(104, 86, 64), M.WoodPlanks)
+	paper(m, id, cf * CF(0.3, 2.13, 0) * CFrame.Angles(0, 0.35, 0))
+end
+
 -- Guardhouse, barrier, lamps and a sandbagged post. x runs along the road.
 local function checkpoint(cf: CFrame, text: string, manned: boolean)
 	local m = model("Checkpoint")
@@ -965,7 +979,11 @@ local function checkpoint(cf: CFrame, text: string, manned: boolean)
 	end
 	part(m, V(12, 0.4, 12), hut * CF(0, 8.7, 0) * CFrame.Angles(0.05, 0, 0), dark, M.CorrodedMetal)
 	part(m, V(5, 0.25, 2.2), hut * CF(0, 3.4, -2.8), rgb(110, 88, 64), M.WoodPlanks) -- papers are checked at the window
-	part(m, V(0.9, 0.05, 1.2), hut * CF(-1, 3.56, -2.7) * CFrame.Angles(0, 0.3, 0), rgb(220, 214, 196), M.SmoothPlastic, true)
+	if manned then
+		part(m, V(0.9, 0.05, 1.2), hut * CF(-1, 3.56, -2.7) * CFrame.Angles(0, 0.3, 0), rgb(220, 214, 196), M.SmoothPlastic, true)
+	else
+		paper(m, "Leaflet", hut * CF(-1, 3.56, -2.7) * CFrame.Angles(0, 0.3, 0))
+	end
 	part(m, V(1.6, 1, 0.9), hut * CF(1.5, 4, -2.9), rgb(62, 68, 52), M.Metal)
 	local post = beside(cf, 0, 11.6)
 	part(m, V(1.2, 5, 1.2), post * CF(0, 1.5, 0), dark, M.Metal)
@@ -1442,6 +1460,7 @@ local function graves(cf: CFrame)
 	part(m, V(3, 0.1, 6.4), open * CF(0, 0.05, 0), rgb(44, 36, 28), M.Ground, true)
 	part(m, V(2.6, 1.6, 5), open * CF(3.6, 0.3, 0) * CFrame.Angles(0, 0.1, 0.3), rgb(100, 82, 60), M.Ground)
 	tube(m, open * CF(3.4, 0.4, -1) * CFrame.Angles(0.2, 0, -0.25), 4.4, 0.18, wood, M.Wood, true)
+	read(m, "Graves", beside(cf, 14.5, 7.5) * CFrame.Angles(0, -0.5, 0))
 end
 
 -- What a family could not take any further.
@@ -1456,6 +1475,7 @@ local function handcart(cf: CFrame)
 		local wheel = part(m, V(0.35, 3.6, 3.6), cf * CF(s * 2.4, 1.6, 0.6), rgb(74, 60, 46), M.Wood)
 		wheel.Shape = Enum.PartType.Cylinder
 	end
+	paper(m, "Cart", bed * CF(2.08, 0.62, -2.3) * CFrame.Angles(0, 0, -math.pi / 2) * CFrame.Angles(0, math.pi / 2, 0))
 	for i, c in { rgb(120, 60, 52), rgb(66, 80, 96), rgb(148, 134, 104), rgb(92, 72, 54), rgb(84, 96, 74) } do
 		part(m, V(rnd(1.4, 2.6), rnd(0.9, 1.5), rnd(1.2, 2)), if i < 4 then bed * CF(rnd(-0.8, 0.8), 0.9 + i * 0.12, (i - 2) * 2) * CFrame.Angles(0, rnd(-0.4, 0.4), 0) else beside(cf, rnd(3, 6), rnd(-4, 4)) * CF(0, 0.5, 0) * CFrame.Angles(rnd(-0.3, 0.3), rnd(0, 6), 0), c, if i % 2 == 0 then M.Fabric else M.Wood)
 	end
@@ -1641,9 +1661,10 @@ local function armoury(cf: CFrame)
 	-- the counter, and what lies on it
 	part(m, V(17, 0.35, 2.6), cf * CF(0, 3.5, -4.6), wood, M.WoodPlanks)
 	part(m, V(16.4, 3.3, 1.9), cf * CF(0, 1.7, -4.5), shade(wood, 0.75), M.WoodPlanks)
-	gun(m, "Rifle", cf * CF(1.6, 3.84, -4.6) * CFrame.Angles(0, 1.45, 0) * CFrame.Angles(0, 0, math.pi / 2))
-	part(m, V(3.6, 0.05, 1.7), cf * CF(1.6, 3.7, -4.6) * CFrame.Angles(0, 0.06, 0), rgb(86, 90, 70), M.Fabric, true) -- cleaning cloth
-	part(m, V(1.2, 0.05, 1.5), cf * CF(-3.6, 3.7, -4.7) * CFrame.Angles(0, 0.2, 0), rgb(220, 214, 196), M.SmoothPlastic, true) -- the book you sign
+	gun(m, "Rifle", cf * CF(1.6, 3.84, -4.3) * CFrame.Angles(0, 1.45, 0) * CFrame.Angles(0, 0, math.pi / 2))
+	part(m, V(3.6, 0.05, 1.7), cf * CF(1.6, 3.7, -4.3) * CFrame.Angles(0, 0.06, 0), rgb(86, 90, 70), M.Fabric, true) -- cleaning cloth
+	part(m, V(1.7, 0.16, 1.3), cf * CF(-3.6, 3.75, -4.9) * CFrame.Angles(0, math.pi + 0.2, 0), rgb(96, 44, 38), M.Fabric, true) -- the book you sign
+	paper(m, "Ledger", cf * CF(-3.6, 3.85, -4.9) * CFrame.Angles(0, math.pi + 0.2, 0))
 	part(m, V(1.7, 1, 1), cf * CF(-6.6, 4.18, -4.4), rgb(70, 76, 54), M.Metal)
 	-- racks along the back wall
 	for _, y in { 1.3, 4.9 } do
@@ -1658,7 +1679,7 @@ local function armoury(cf: CFrame)
 	end
 	lamp(beside(cf, -11, -5), 13, nil)
 	spot("Armoury", cf * CF(0, 4.2, -5.6))
-	spot("Armourer", cf * CF(1.5, 0.2, -2.2)) -- he looks at whoever comes
+	spot("Armourer", cf * CF(1.5, 0.2, -2.65)) -- he looks at whoever comes
 end
 
 -- What belongs into the command tent: the radio desk with its operator, and a board with the map of the front.
@@ -1666,9 +1687,9 @@ local function command(cf: CFrame)
 	local m = model("Command")
 	local wood = rgb(104, 84, 62)
 	desk(m, cf * CF(4.6, 0, -4) * CFrame.Angles(0, -math.pi / 2, 0))
-	part(m, V(1.8, 1.5, 1.8), cf * CF(2.9, 0.75, -3.4), rgb(84, 88, 62), M.WoodPlanks) -- he sits on a crate
-	spot("Operator", cf * CF(2.9, 1.5, -3.4) * CFrame.Angles(0, -math.pi / 2, 0))
-	spot("Command", cf * CF(5.6, 3.9, -3.4))
+	part(m, V(1.8, 1.8, 1.8), cf * CF(5.2, 0.9, -4), rgb(84, 88, 62), M.WoodPlanks) -- he sits on a crate behind it
+	spot("Operator", cf * CF(5.1, 1.8, -4) * CFrame.Angles(0, math.pi / 2, 0))
+	spot("Command", cf * CF(1.9, 3.6, -3.4))
 	part(m, V(0.2, 4.6, 7), cf * CF(-5.9, 3.6, 1), wood, M.WoodPlanks)
 	for _, z in { -3.3, 3.3 } do
 		part(m, V(0.3, 5.6, 0.3), cf * CF(-6.1, 2.6, 1 + z), wood, M.Wood)
@@ -1679,7 +1700,7 @@ local function command(cf: CFrame)
 	for _, s in { -1, 1 } do
 		part(m, V(0.3, 2.8, 2), cf * CF(-4.4 + s * 1.5, 1.4, 7.4), wood, M.Wood)
 	end
-	part(m, V(1.4, 0.06, 1), cf * CF(-4.9, 2.98, 7.3) * CFrame.Angles(0, 0.3, 0), rgb(214, 208, 188), M.SmoothPlastic, true)
+	paper(m, "RadioLog", cf * CF(-4.9, 2.98, 7.3) * CFrame.Angles(0, 0.3, 0))
 	local mug = tube(m, cf * CF(-3.6, 2.95, 7.1), 0.5, 0.4, rgb(70, 84, 66), M.Metal, true)
 	mug.Name = "Mug"
 	part(m, V(0.5, 0.5, 0.5), cf * CF(0, 8.4, 0), rgb(226, 216, 180), M.SmoothPlastic, true).Name = "Lamp"
@@ -1713,6 +1734,26 @@ local function bay(cf: CFrame)
 	spot("Bay", cf)
 	spot("Mechanic", cf * CF(W / 2 + 1, 0, 9.5) * CFrame.Angles(0, math.pi / 2, 0)) -- beside what stands in the box
 	spot("Mechanic", shed * CF(-2.6, 0, -2.2) * CFrame.Angles(0, math.pi, 0)) -- and at the bench
+end
+
+-- Where those off duty sit: three crates round a drum with a fire in it, a rifle against one of them.
+local function fireside(cf: CFrame)
+	local m = model("Fireside")
+	local drum = beside(cf, 0, 0)
+	tube(m, drum, 3, 2, rgb(112, 74, 52), M.CorrodedMetal)
+	burning((drum * CF(0, 2.9, 0)).Position, 0.3, true, nil)
+	for i, a in { -2.2, 0.2, 2.3 } do
+		local at = beside(cf * CFrame.Angles(0, a, 0), 0, 4.2)
+		part(m, V(1.9, 2.1, 1.9), at * CF(0, 0.65, 0), shade(rgb(84, 88, 62), 0.84 + i * 0.07), M.WoodPlanks)
+		if i < 3 then
+			spot("Rest", at * CF(0, 1.7, 0))
+		else
+			gun(m, "Rifle", at * CF(1.25, 1.7, 0.2) * CFrame.Angles(math.pi / 2 - 0.16, 0, 0))
+			paper(m, "Letter", at * CF(0.1, 1.73, 0) * CFrame.Angles(0, 0.5, 0))
+		end
+	end
+	part(m, V(2.4, 0.9, 0.9), drum * CF(-3.2, 0.3, -2.6) * CFrame.Angles(0, 0.6, 0.1), rgb(122, 96, 70), M.Wood) -- what it burns
+	part(m, V(2.2, 0.7, 0.8), drum * CF(-3.3, 0.9, -2.7) * CFrame.Angles(0, 0.2, 0), rgb(112, 88, 64), M.Wood)
 end
 
 -- Crates on pallets, sacks and drums under a net: what the lorry takes to the front.
@@ -1955,6 +1996,13 @@ local function furnish()
 	both(-244, 256, 0.9, function(x, z, yaw)
 		handcart(onGround(x, z, yaw))
 	end)
+	-- and what somebody wrote: a house or a hall, how it stands, and where in it
+	for id, at in { School = { -92, 38, -0.06, 11, 0.65, 8.8 }, Farm = { -150, -300, 0.4, 15, 0.65, 8.8 }, Register = { -210, 230, 1.1, 11, 0.65, 8.8 }, Shift = { -292, 128, 0.1, -20, 0.3, 13 }, Bunker = { -166, -92, -pi / 2, -6.5, 0.2, 4 }, Crew = { -96, 210, 1, 9, 0, 3 } } :: { [string]: { number } } do
+		both(at[1], at[2], at[3], function(x, z, yaw)
+			local base = onGround(x, z, yaw)
+			read(root, id, if at[5] > 0 then base * CF(at[4], at[5], at[6]) else beside(base, at[4], at[6]))
+		end)
+	end
 	for _, b in BURNING do
 		both(b[1], b[2], 0, function(x, z)
 			burning(V(x, WorldBuilder.height(x, z) + b[3], z), b[4], b[5])
@@ -1964,7 +2012,7 @@ local function furnish()
 	for _, w in { { -628, 4 }, { -612, -10 }, { -594, -22 }, { -574, -28 } } do -- and the way out for vehicles
 		reserve(w[1], w[2], 16)
 	end
-	for _, w in { { HUT[1], HUT[2], 14 }, { YARD[1], YARD[2], 16 }, { POST[1], POST[2], 3 } } do -- see `headquarters`
+	for _, w in { { HUT[1], HUT[2], 14 }, { YARD[1], YARD[2], 16 }, { POST[1], POST[2], 3 }, { FIRE[1], FIRE[2], 8 } } do -- see `headquarters`
 		reserve(w[1], w[2], w[3])
 	end
 	for far = -8, Config.Range.Metres[#Config.Range.Metres] / 0.28 + 10, 12 do -- nothing grows between the bench and the boards
@@ -2192,6 +2240,9 @@ local function furnish()
 	end)
 	both(-548, 14, 0.1, function(x, z, yaw)
 		command(onGround(x, z, yaw))
+	end)
+	both(FIRE[1], FIRE[2], 0, function(x, z, yaw)
+		fireside(onGround(x, z, yaw))
 	end)
 	both(YARD[1], YARD[2], 0, function(x, z, yaw)
 		bay(onGround(x, z, yaw))

@@ -119,6 +119,17 @@ function Bots.run(unit: Unit)
 	task.spawn(function()
 		while unit.Alive do
 			local pos = unit.Root.Position
+			local stand = unit.Post
+			if stand then -- a guard stays where he was put
+				local off = (stand.Position - pos) * Vector3.new(1, 0, 1)
+				unit.Humanoid:Move(if off.Magnitude > 2 then off.Unit else Vector3.zero)
+				Soldiers.pose(unit, if Combat.pressed(unit) > 0.5 then "Crouch" else "Stand", 0)
+				if not target then
+					face(if off.Magnitude > 2 then off else stand.LookVector)
+				end
+				task.wait(0.2)
+				continue
+			end
 			if target and errand then
 				errand, kneeling, goal, holdUntil = nil, 0, nil, 0
 			elseif not target and os.clock() > asked then

@@ -42,6 +42,8 @@ export type Unit = {
 	Gadget: number, -- how many of it are left
 	Seen: { By: Unit, Until: number }?, -- on the enemy army's maps, and thanks to whom
 	Riding: Model?, -- the vehicle this soldier is in
+	Post: CFrame?, -- a guard stands there and looks that way, see server Base
+	Signs: number, -- until when his sign is seen
 	Chute: boolean, -- coming down from an aircraft, on a rope or a parachute
 	Out: boolean, -- and looking out of its hatch
 	DownUntil: number, -- fallen, but can still be revived until then
@@ -160,7 +162,9 @@ function Soldiers.holdGun(unit: Unit)
 	local gun = source:Clone()
 	gun.Name = "Gun"
 	local handle = gun.PrimaryPart :: BasePart
-	local skin = Config.Skins[if unit.Player then unit.Player:GetAttribute("Skin") :: string else "Standard"]
+	local finish = if unit.Player then unit.Player:GetAttribute("Skin") :: string else "Standard"
+	local skin = Config.Skins[finish]
+	unit.Model:SetAttribute("Finish", finish)
 	for _, p in gun:GetDescendants() do
 		if p:IsA("BasePart") then
 			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, false, true
@@ -288,6 +292,22 @@ task.spawn(function()
 	end
 end)
 
+-- A sign with one arm that everybody sees for a moment, see Pose.Signs.
+function Soldiers.sign(unit: Unit, kind: string): boolean
+	local now = os.clock()
+	if not unit.Alive or unit.Riding or unit.Pose == "Prone" or now < unit.Signs then
+		return false
+	end
+	unit.Signs = now + Pose.Signs[kind].Lasts
+	unit.Model:SetAttribute("Sign", kind)
+	task.delay(Pose.Signs[kind].Lasts, function()
+		if os.clock() >= unit.Signs then -- a bot's body may already be on its next life, and saying something else
+			unit.Model:SetAttribute("Sign", nil)
+		end
+	end)
+	return true
+end
+
 -- Can this fallen bot's body be used again? Not once a part of it has dropped out of the world.
 local function whole(body: Unit): boolean
 	if body.Alive or body.Player or body.Model.Parent ~= field then
@@ -335,7 +355,7 @@ local function raise(model: Model, at: CFrame)
 			end
 		end
 	until not found
-	for _, name in { "Down", "Pitch", "Pose", "Reloading" } do
+	for _, name in { "Down", "Pitch", "Pose", "Reloading", "Sign" } do
 		model:SetAttribute(name, nil)
 	end
 end
@@ -395,6 +415,8 @@ function Soldiers.spawn(name: string, team: string, player: Player?, fighter: st
 		Seen = nil,
 		DownUntil = 0,
 		Riding = nil,
+		Post = nil,
+		Signs = 0,
 		Chute = false,
 		Out = false,
 		Hurt = {},
