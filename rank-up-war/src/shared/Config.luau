@@ -765,7 +765,7 @@ Config.Orders = {
 		{ Id = "Minutes", Text = "Serve %d minutes at the front", Goal = 30, Coins = 200, Xp = 300 },
 		{ Id = "Posts", Text = "Blow up or repair %d command posts", Goal = 2, Coins = 250, Xp = 300 },
 		{ Id = "Frags", Text = "Eliminate %d enemies with grenades", Goal = 3, Coins = 250, Xp = 300 },
-		{ Id = "LongShots", Text = "Eliminate %d enemies beyond 100 metres", Goal = 4, Coins = 250, Xp = 300 },
+		{ Id = "LongShots", Text = "Eliminate %d enemies beyond 60 metres", Goal = 4, Coins = 250, Xp = 300 },
 		{ Id = "Vehicles", Text = "Destroy %d enemy vehicle", Goal = 1, Coins = 250, Xp = 300 },
 		{ Id = "Revives", Text = "Get %d teammates back on their feet", Goal = 3, Coins = 250, Xp = 300, Team = true },
 		{ Id = "Objectives", Text = "Complete %d objectives with your squad", Goal = 2, Coins = 250, Xp = 300, Team = true },
@@ -779,7 +779,7 @@ Config.Orders = {
 		{ Id = "Captures", Text = "Secure %d sectors", Goal = 15, Coins = 900, Xp = 2000 },
 		{ Id = "Minutes", Text = "Serve %d minutes at the front", Goal = 150, Coins = 900, Xp = 2000 },
 		{ Id = "Vehicles", Text = "Destroy %d enemy vehicles", Goal = 8, Coins = 1000, Xp = 2000 },
-		{ Id = "LongShots", Text = "Eliminate %d enemies beyond 100 metres", Goal = 20, Coins = 1000, Xp = 2000 },
+		{ Id = "LongShots", Text = "Eliminate %d enemies beyond 60 metres", Goal = 20, Coins = 1000, Xp = 2000 },
 		{ Id = "Posts", Text = "Blow up or repair %d command posts", Goal = 10, Coins = 900, Xp = 2000 },
 		{ Id = "Revives", Text = "Get %d teammates back on their feet", Goal = 20, Coins = 1000, Xp = 2000, Team = true },
 		{ Id = "Objectives", Text = "Complete %d objectives with your squad", Goal = 12, Coins = 1000, Xp = 2000, Team = true },
@@ -789,6 +789,7 @@ Config.Orders = {
 	Special = {},
 } :: { [string]: { Order } }
 Config.OrdersGiven = 3
+Config.LongShot = 60 -- metres, as the orders and the medal say. In worked-out battles 2 of 100 fall beyond it, and nobody beyond 100
 
 -- Special operations: from Friday noon to Monday noon (UTC) the war is different, in this order week after week. Cost and
 -- Back: shares of the usual supplies and the usual wait. Hour: it stays that time of day. Weather: only these. Task: what
@@ -823,7 +824,7 @@ Config.Contest = { Operation = 5, Need = 2000, Won = 1500, Lost = 500 }
 Config.Medals = {
 	{ Id = "Kills", Name = "Combat infantry medal", Text = "%s enemies eliminated", Goals = { 50, 500, 4000 } },
 	{ Id = "Headshots", Name = "Sharpshooter's medal", Text = "%s enemies eliminated with headshots", Goals = { 25, 200, 1500 } },
-	{ Id = "LongShots", Name = "Marksman's medal", Text = "%s enemies eliminated beyond 100 metres", Goals = { 10, 100, 600 } },
+	{ Id = "LongShots", Name = "Marksman's medal", Text = "%s enemies eliminated beyond 60 metres", Goals = { 10, 100, 600 } },
 	{ Id = "Longest", Name = "Long shot", Text = "An enemy eliminated at %s metres", Goals = { 120, 200, 300 } },
 	{ Id = "Streak", Name = "Last man standing", Text = "%s enemies eliminated in one life", Goals = { 5, 12, 25 } },
 	{ Id = "Frags", Name = "Grenadier's medal", Text = "%s enemies eliminated with grenades", Goals = { 15, 120, 800 } },

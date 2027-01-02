@@ -142,7 +142,7 @@ local function unitDie(u, by, weapon, d)
 	u.Alive, u.Humanoid.Health = false, 0
 	stats.Deaths[weapon] = (stats.Deaths[weapon] or 0) + 1
 	table.insert(stats.Life, now - u.Born)
-	if weapon ~= "Frag" then table.insert(stats.Range, d * 0.28) end
+	if weapon ~= "Frag" then table.insert(stats.Range, d * 0.28 // 1) end
 	stats.Pose[u.Pose] = (stats.Pose[u.Pose] or 0) + 1
 end
 local Combat = { Live = true, Cover = {} }
@@ -480,13 +480,14 @@ while now - began < MINUTES * 60 do
 		end
 	end
 end
+local function share(t, over) local c = 0 for _, d in t do c += if d > over then 1 else 0 end return math.floor(c * 1000 / math.max(1, #t)) / 10 end
 local function mid(t) table.sort(t) return if #t > 0 then math.floor(t[math.ceil(#t / 2)]) else 0 end
 local dead = 0
 local list = {}
 for w, n in stats.Deaths do dead += n table.insert(list, `{w} {n}`) end
 local poses = {}
 for w, n in stats.Pose do table.insert(poses, `{w} {n}`) end
-print(`{MINUTES} min, seed {SEED}: {dead} deaths ({math.floor(dead / MINUTES * 10) / 10} a minute), life {mid(stats.Life)} s, range {mid(stats.Range)} m, rounds per kill {stats.Shots // math.max(1, dead)}, frags {stats.Frags}`)
+print(`{MINUTES} min, seed {SEED}: {dead} deaths ({math.floor(dead / MINUTES * 10) / 10} a minute), life {mid(stats.Life)} s, range {mid(stats.Range)} m, a tenth beyond {stats.Range[math.max(1, #stats.Range * 9 // 10)]} m, {share(stats.Range, 60)} % over 60 m and {share(stats.Range, 100)} % over 100 m, rounds per kill {stats.Shots // math.max(1, dead)}, frags {stats.Frags}`)
 print("  by", table.concat(list, ", "), " poses", table.concat(poses, ", "))
 print(`  standing still {stats.Still * 100 // stats.Time} % of the time, {stats.Cover * 100 // math.max(1, stats.Still)} % of that behind cover; paths {stats.Path}, none {stats.NoPath}; on the sector: red {math.floor(stats.In.Red / stats.Samples * 10) / 10}, blue {math.floor(stats.In.Blue / stats.Samples * 10) / 10}`)
 local function avg(t) local o = {} for i, n in t do o[i] = math.floor(n / stats.Samples * 10) / 10 end return table.concat(o, " ") end

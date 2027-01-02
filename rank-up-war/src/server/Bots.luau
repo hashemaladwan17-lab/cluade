@@ -17,9 +17,9 @@ local Support = require(script.Parent.Support)
 local Tanks = require(script.Parent.Tanks)
 
 type Unit = Soldiers.Unit
--- A place to fight from. How: see Bots.cover. Ahead: outside the sector, toward its enemies. By: who has it. Shut: there
--- was no way to it, don't try again before then.
-type Hide = { At: Vector3, How: string, Sector: number, Ahead: boolean, By: Unit?, Shut: number }
+-- A place to fight from. How: see Bots.cover, or "Prone" in the open. Ahead: outside the sector, toward its enemies. By: who has it. Shut: there
+-- was no way to it, don't try again before then. Far: see overlooks.
+type Hide = { At: Vector3, How: string, Sector: number, Ahead: boolean, Far: boolean?, By: Unit?, Shut: number }
 
 -- every sector being fought over: who holds it, and whether his enemies are on it
 type Goal = { Sector: number, At: Vector3, Owner: string, Hot: boolean }
@@ -128,6 +128,7 @@ end
 -- Every place to fight from in a sector, by sector, owner and army: in the sector itself, and for those who hold it also
 -- where its enemies come from. Looked for once, every 1.5 studs, over some seconds.
 local hides: { [string]: { [boolean]: { Hide } } } = {} -- [true]: those ahead
+local overlooks: { [string]: { Hide } } = {} -- behind a sector, 45 to 95 metres off, for marksmen: with a view of it
 function Bots.scout(goal: Goal)
 	for team, foe in Bots.ahead do
 		local key = goal.Sector .. goal.Owner .. team
@@ -158,6 +159,32 @@ function Bots.scout(goal: Goal)
 					end
 				end
 			end
+			local seen: { Vector3 } = {} -- men standing about the sector
+			for i = 0, 8 do
+				local at = footing(goal.At + CFrame.Angles(0, i * 2.4, 0) * Vector3.new(0, 0, 12 * math.sqrt(i)))
+				if at then
+					table.insert(seen, at + Vector3.new(0, 4, 0))
+				end
+			end
+			local list: { Hide } = {}
+			for i = 1, 1500 do
+				if i % 50 == 0 then
+					task.wait()
+				end
+				local off = CFrame.Angles(0, (math.random() - 0.5) * 2, 0) * -out * (160 + math.random() * 180)
+				local at = if math.abs(goal.At.X + off.X) < Config.World.HalfX - 20 and math.abs(goal.At.Z + off.Z) < Config.World.HalfZ - 20 then footing(goal.At + off) else nil
+				local how = if at then Bots.cover(at, goal.At, 2.2) or "Prone" else nil -- lying in the open he is hard to see that far off
+				if at and how then
+					local eye, n = at + Vector3.new(0, if how == "Prone" then 0.8 elseif how == "Crouch" then 4 else 5.3, 0), 0
+					for _, p in seen do
+						n += if workspace:Raycast(eye, p - eye, Combat.Cover) then 0 else 1
+					end
+					if n >= 3 then
+						table.insert(list, { At = at, How = how, Sector = goal.Sector, Ahead = true, Far = true, By = nil, Shut = 0 })
+					end
+				end
+			end
+			overlooks[key] = list
 		end)
 	end
 end
@@ -180,8 +207,9 @@ function Bots.spot(unit: Unit, enemy: Vector3): (Vector3?, string?, Hide?)
 			return nil, nil, nil
 		end
 		local ahead = goal.Owner == unit.Team and not goal.Hot and math.random() < 0.6 -- most of those who hold it wait for the enemy in front of it
-		local lists = hides[goal.Sector .. goal.Owner .. unit.Team]
-		local list: { Hide } = if lists then lists[ahead and #lists[true] > 0] else {}
+		local key = goal.Sector .. goal.Owner .. unit.Team
+		local lists, far = hides[key], overlooks[key]
+		local list: { Hide } = if far and #far > 0 and (unit.Fighter == "Sniper" or unit.Fighter == "Dmr" and math.random() < 0.5) then far elseif lists then lists[ahead and #lists[true] > 0] else {}
 		for _ = 1, if #list > 0 then 4 else 0 do
 			local best: Hide?, bestAt = nil, math.huge
 			for _ = 1, 8 do
@@ -191,7 +219,7 @@ function Bots.spot(unit: Unit, enemy: Vector3): (Vector3?, string?, Hide?)
 					best, bestAt = h, d
 				end
 			end
-			local how = if best then Bots.cover(best.At, enemy) else nil -- it may be gone by now, or the enemy is somewhere else
+			local how = if not best then nil elseif best.How == "Prone" then best.How else Bots.cover(best.At, if best.Far then goal.At else enemy) -- it may be gone by now, or the enemy is somewhere else
 			if best and how then
 				return best.At, how, best
 			end
@@ -432,9 +460,9 @@ function Bots.run(unit: Unit)
 					at += 1
 					if not points[at] then
 						local told, m = Squads.order(unit), mine
-						goal, holdUntil = nil, os.clock() + (if job then 0 elseif told and told.Who then 1.5 elseif ducked then 4 elseif told and told.Hold or m and m.Ahead then 12 else 3) + math.random() * (if told and told.Who or job then 1 elseif ducked then 5 else 8)
+						goal, holdUntil = nil, os.clock() + (if job then 0 elseif told and told.Who then 1.5 elseif ducked then 4 elseif m and m.Far then 25 elseif told and told.Hold or m and m.Ahead then 12 else 3) + math.random() * (if told and told.Who or job then 1 elseif ducked then 5 else 8)
 						unit.Humanoid:Move(Vector3.zero)
-						rest = if how == "Crouch" or not how and math.random() < 0.6 then "Crouch" else "Stand"
+						rest = if how == "Prone" then how elseif how == "Crouch" or not how and math.random() < 0.6 then "Crouch" else "Stand"
 						since, lean, glance = os.clock(), if how == "Left" then -1 elseif how == "Right" then 1 else 0, 0
 						local work = if site then Posts.work(site, unit) else nil
 						if work then

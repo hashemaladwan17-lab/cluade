@@ -534,6 +534,11 @@ do -- every level up to the last item brings something, and everything is announ
 	ok(every["Support with the " .. Config.Weapons.Lmg.Name] and every["Aiming laser"] and every.Shemagh and not every.Frost, "guns, parts and clothes of his own army")
 	eq(#Rules.issued(Config, "Red", 1, 28, function() return false end, function() return false end), 5 + 21, "only what there is a model for")
 end
+for _, list in { Config.Orders.Quests, Config.Orders.Weekly, Config.Medals } :: { any } do
+	for _, o in list do
+		ok(o.Id ~= "LongShots" or o.Text:find("beyond " .. Config.LongShot .. " metres", 1, true), "what is asked is what counts")
+	end
+end
 eq(Rules.rank(Config.Ranks, Config.Ranks[5].Level - 1), 4, "one level short")
 eq(Rules.rank(Config.Ranks, 200), #Config.Ranks, "the highest rank")
 eq(Rules.grade({ 5, 10, 20 }, 4) + Rules.grade({ 5, 10, 20 }, 5) * 10 + Rules.grade({ 5, 10, 20 }, 99) * 100, 310, "grades")

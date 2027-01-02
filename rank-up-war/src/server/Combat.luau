@@ -104,7 +104,7 @@ function Combat.hurt(target: Unit, amount: number, by: Unit?, weapon: string, he
 			if weapon == "Frag" then
 				Progress.count(p, "Frags")
 			end
-			if distance > 100 / 0.28 then
+			if distance * 0.28 > Config.LongShot then
 				Progress.count(p, "LongShots")
 			end
 			Progress.note(p, "Kills." .. by.Fighter, 1)

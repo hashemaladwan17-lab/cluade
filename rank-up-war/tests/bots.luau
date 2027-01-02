@@ -203,7 +203,7 @@ clean()
 for x = -32, 32, 16 do for z = -32, 32, 16 do table.insert(walls, { x, z, 0.5, 5, if (x + z) % 32 == 0 then 3.4 else 5 }) end end
 red = soldier("Red", v3(-60, 0, 0))
 Bots.scout(Bots.goals[1])
-run(8)
+run(10)
 local covered, places = 0, {}
 for _ = 1, 200 do
 	local p, how = Bots.spot(red, EAST)
@@ -215,6 +215,12 @@ ok(covered == 200, `only {covered} of 200 spots have cover`)
 local many = 0
 for _ in places do many += 1 end
 ok(many > 30, `only {many} different ones`)
+-- a sniper stays back on his own side and looks over it
+local sniper = soldier("Red", v3(-200, 0, 0), "Sniper")
+for _ = 1, 50 do
+	local p, how, hide = Bots.spot(sniper, EAST)
+	ok(p and how and hide and hide.Far and p.X < -80 and p.Magnitude > 155 and p.Magnitude < 345, `a sniper goes to {p}`)
+end
 -- those who hold it wait in front of it
 table.insert(walls, { 70, 0, 0.5, 12, 3.4 })
 Bots.goals[1].Owner = "Red"
