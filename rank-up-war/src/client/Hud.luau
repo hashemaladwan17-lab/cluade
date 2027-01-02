@@ -309,10 +309,10 @@ end
 
 local notes = Ui.cluster(always, V2(0, 0), UDim2.new(0, 28, 0.28, 0), V2(420, 160))
 Ui.list(Enum.FillDirection.Vertical, 6).Parent = notes
-function Hud.note(text: string, color: Color3?)
+function Hud.note(text: string, color: Color3?, seconds: number?) -- seconds: longer than usual, for several lines
 	n += 1
-	local label = Ui.text(notes, text, 16, { LayoutOrder = n, TextColor3 = color or C.Text, Size = UDim2.fromOffset(420, 22) })
-	task.delay(5, function()
+	local label = Ui.text(notes, text, 16, { LayoutOrder = n, TextColor3 = color or C.Text, Size = UDim2.fromOffset(420, 22), TextWrapped = seconds ~= nil, AutomaticSize = if seconds then Enum.AutomaticSize.Y else Enum.AutomaticSize.None })
+	task.delay(seconds or 5, function()
 		Ui.tween(label, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
 		task.wait(0.5)
 		label:Destroy()
@@ -449,6 +449,30 @@ local function carry()
 			end
 		end
 	end
+end
+
+-- A vehicle of your army that you walk round and look at: what shape it is in.
+local function machine(eye: Vector3, look: Vector3): string
+	for _, v in (workspace:WaitForChild("Vehicles") :: Instance):GetChildren() do
+		local hull, spec = (v :: Model).PrimaryPart, Config.Vehicles[(v:GetAttribute("Kind") or "") :: string]
+		local d = if hull then hull.Position - eye else Vector3.zero
+		if hull and spec and not spec.Fixed and v:GetAttribute("Side") == World.side() and d.Magnitude < 45 and d.Unit:Dot(look) > 1 - 0.0025 * (45 - d.Magnitude) - 0.02 then
+			local health, out = (v:GetAttribute("Health") or 1) :: number, {}
+			if health <= 0 then
+				continue
+			end
+			for part in spec.Parts do
+				local left = v:GetAttribute(part)
+				if type(left) == "number" and left < 1 then
+					table.insert(out, string.lower(Config.Breaks[part]) .. (if left <= 0 then " broken" else " damaged"))
+				end
+			end
+			table.sort(out)
+			local checked = ((v:GetAttribute("Checked") or 0) :: number) - workspace:GetServerTimeNow()
+			return ("%s, armour %d%%%s"):format(spec.Name, math.ceil(health * 100), if #out > 0 then ", " .. table.concat(out, ", ") elseif checked > 0 then ", inspected" else ", everything works")
+		end
+	end
+	return ""
 end
 
 RunService.RenderStepped:Connect(function(dt)
@@ -590,12 +614,12 @@ RunService.RenderStepped:Connect(function(dt)
 				local d = head.Position - cam.CFrame.Position
 				if d.Magnitude < 160 and d.Unit:Dot(look) > 0.998 - 0.4 / d.Magnitude ^ 1.2 then
 					local is = Config.Fighters[(m:GetAttribute("Fighter") or "") :: string]
-					nameText = m.Name .. (if is then ", " .. string.lower(is.Name) else "")
+					nameText = m.Name .. (if m:GetAttribute("Squad") == Config.Guard.Squad then ", gate guard" elseif is then ", " .. string.lower(is.Name) else "")
 				end
 			end
 		end
 	end
-	friend.Text = nameText
+	friend.Text = if nameText == "" and not Gun.Flying then machine(cam.CFrame.Position, look) else nameText
 
 	local slot, w = Gun.Slots[Gun.Slot], Gun.weapon()
 	if slot and w then

@@ -16,6 +16,7 @@ local Down = require(script.Parent.Down)
 local Gun = require(script.Parent.Gun)
 local Hud = require(script.Parent.Hud)
 local Options = require(script.Parent.Options)
+local Papers = require(script.Parent.Papers)
 local Sky = require(script.Parent.Sky)
 local Squad = require(script.Parent.Squad)
 local Ui = require(script.Parent.Ui)
@@ -55,9 +56,15 @@ local body = Ui.new("ScrollingFrame", { BackgroundTransparency = 1, Size = UDim2
 
 -- Opened by somebody who stands on the field: "SETTINGS" with O, "ARMOURY" at the counter of one. Otherwise nil.
 local visit: string? = nil
+local KIT = { DEPLOYMENT = true, FIGHTERS = true, LOADOUT = true, EQUIPMENT = true } -- the pages an armoury has
 local leave: () -> ()
 local function deploy()
 	if visit then
+		if visit == "ARMOURY" and tab == "DEPLOYMENT" then
+			combat:FireServer("Deploy", Down.Where)
+		elseif visit == "ARMOURY" then
+			combat:FireServer("Refit")
+		end
 		leave()
 	elseif gui.Enabled and battle:GetAttribute("Phase") == "Live" then
 		Down.redeploy()
@@ -76,6 +83,9 @@ UserInputService.InputBegan:Connect(function(input, taken)
 		end
 	end
 end)
+function Gun.settings()
+	Menu.visit("SETTINGS")
+end
 
 ----------------------------------------------------------------------------------------------------
 local order = 0
@@ -256,6 +266,7 @@ local function updateMap()
 		for _, p in Players:GetPlayers() do
 			players += if p:GetAttribute("Side") == side and p:GetAttribute("Squad") == i then 1 else 0
 		end
+		b.Visible = not visit -- you change squads between two lives
 		b.Text = Config.Squads[i] .. (if players > 0 then " " .. players else "")
 		lit(b, i == Squad.mine())
 	end
@@ -439,12 +450,12 @@ function pages.DEPLOYMENT()
 		b.Position, b.TextSize = UDim2.fromOffset(({ 12, 78, 148 })[i], 180), 13
 	end
 	put(kitCard, "KEYS", 13, 12, 222, { FontFace = Ui.Head })
-	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    M  map    V  mark, hold: orders\nK  laser    L  light    Tab  soldiers", 13, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
+	put(kitCard, "Shift  sprint, or steady your aim\nC  crouch    Z  lie down    Q E  lean\nSpace  jump, or climb a low wall\nR  reload    X  switch gun    B  fire mode\nG  grenade    H  bandage    I  look at gun\nF  revive, resupply, enter a vehicle\nT  gadget    V  mark, hold: orders\nM  map    N  salute    O  settings\nK  laser    L  light    Tab  soldiers", 12, 12, 242, { Size = UDim2.new(1, -20, 0, 124), TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 	put(kitCard, "You fight for the " .. Config.Teams[World.side()].Name .. (if World.side() == "Red" then ", in green." else ", in white.") .. " Teammates have a diamond, green for your squad. Enemies have nothing.", 13, 12, 362, { Size = UDim2.new(1, -24, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 	local change = Ui.button(kitCard, "CHANGE ARMY", UDim2.fromOffset(216, 26), false, function()
 		Menu.go("ENLIST")
 	end)
-	change.Position, change.TextSize = UDim2.fromOffset(12, 422), 13
+	change.Position, change.TextSize, change.Visible = UDim2.fromOffset(12, 422), 13, not visit
 end
 
 -- The first page a new player sees, and the way to the other army later.
@@ -742,6 +753,13 @@ function pages.RECORD()
 		local bar = Ui.new("Frame", { Size = UDim2.new(1, -70, 0, 3), Position = UDim2.fromOffset(58, 68), BackgroundColor3 = C.Line, Parent = box })
 		Ui.new("Frame", { Size = UDim2.fromScale(math.clamp(n(medal.Id) / goal, 0, 1), 1), BackgroundColor3 = if grade == 3 then C.Good else C.Accent, Parent = bar })
 	end
+	section(("WHAT PEOPLE LEFT BEHIND, %d OF %d"):format(n("Papers"), #Config.Papers))
+	local w = grid(574, 124)
+	for _, paper in Config.Papers do
+		local box, has = card(w), state.Papers[paper.Id]
+		put(box, string.upper(paper.Name), 14, 12, 8, { FontFace = Ui.Head, TextColor3 = if has then C.Text else C.Sub })
+		put(box, if has then paper.Text else "Not found yet. " .. paper.Where, if has then 15 else 13, 12, 30, { Size = UDim2.new(1, -24, 1, -36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = C.Sub, FontFace = if has and not paper.Print then Papers.Hand else Ui.Body })
+	end
 end
 
 -- Your own settings: see Config.Settings.
@@ -791,6 +809,10 @@ local options = Ui.button(page, "SETTINGS", UDim2.fromOffset(240, 34), false, fu
 	Menu.go("SETTINGS")
 end)
 options.Position, options.TextSize = UDim2.fromOffset(0, 600), 14
+local out = Ui.button(page, "LEAVE AS YOU ARE", UDim2.fromOffset(240, 34), false, function()
+	leave()
+end)
+out.Position, out.TextSize = UDim2.fromOffset(0, 600), 14
 
 ----------------------------------------------------------------------------------------------------
 local TABS = { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT", "MISSIONS", "CAMPAIGN", "RECORD", "STORE" }
@@ -818,7 +840,7 @@ render = function()
 	if side == "" then
 		tab = ENLIST
 	end
-	nav.Visible, go.Visible, options.Visible = side ~= "" and visit ~= "SETTINGS", side ~= "", not visit
+	nav.Visible, go.Visible, options.Visible, out.Visible = side ~= "" and visit ~= "SETTINGS", side ~= "", not visit, visit == "ARMOURY"
 	special.Visible, specialSub.Visible = not visit, not visit;
 	(sheet:FindFirstChildOfClass("UIGradient") :: UIGradient).Transparency = if visit == "SETTINGS" then NumberSequence.new(0.3, 0.6) else NumberSequence.new(0.06, 0.24)
 	local scroll = body.CanvasPosition
@@ -831,6 +853,7 @@ render = function()
 	for name, b in tabs do
 		local line = b:FindFirstChild("Line") :: Frame
 		local here = name == tab or name == "LOADOUT" and tab == "BENCH"
+		b.Visible = not visit or KIT[name] == true
 		line.Visible, line.BackgroundColor3 = here, Ui.team(World.side())
 		b.TextColor3 = if here then C.Text elseif name == "STORE" or name == "MISSIONS" and toCollect() then C.Accent else C.Sub
 		b.Text = if name == "MISSIONS" and toCollect() then name .. "  •" else name
@@ -885,7 +908,7 @@ function Menu.visit(kind: string)
 	end
 	visit, gui.Enabled = kind, true
 	Gun.read(true)
-	Menu.go(kind)
+	Menu.go(if kind == "ARMOURY" then "FIGHTERS" else kind)
 	local was = h.Health
 	if hurt then
 		hurt:Disconnect()
@@ -907,7 +930,13 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 	if Gun.Alive then
 		lastAlive = os.clock()
 		gui.Enabled = visit ~= nil
-		go.Text, go.BackgroundColor3 = "BACK TO THE FIELD", Ui.team(World.side())
+		go.Text, go.BackgroundColor3 = if visit ~= "ARMOURY" then "BACK TO THE FIELD" elseif tab == "DEPLOYMENT" then "GO THERE" else "TAKE IT", Ui.team(World.side())
+		if visit == "ARMOURY" then
+			sub.Text = "WHAT YOU TAKE HERE YOU HAVE AT ONCE, AND FOR EVERY DEPLOYMENT AFTER THIS ONE"
+			if pane.Visible then
+				updateMap()
+			end
+		end
 		Down.hide()
 		local c = me.Character
 		fallen = c and c:FindFirstChild("UpperTorso") :: BasePart?
@@ -915,6 +944,9 @@ RunService:BindToRenderStep("WarMenuCam", Enum.RenderPriority.Camera.Value + 2, 
 	end
 	if visit then
 		leave()
+	end
+	if os.clock() - lastAlive < 0.25 then -- a new body from the armoury is there in a moment
+		return
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
 	local live = battle:GetAttribute("Phase") == "Live"

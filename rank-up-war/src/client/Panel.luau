@@ -144,12 +144,16 @@ function Panel.show(model: Model, role: string, speed: number, high: number?, ra
 		table.insert(who, ('<font color="%s">%d+ PASSENGERS  %d of %d</font>'):format(hex(if Config.Crew[role].Rides then C.Good else C.Sub), first, taken, places))
 	end
 	seats.Text = table.concat(who, "     ")
-	local fixing = model:GetAttribute("Fix")
+	local fixing, work = model:GetAttribute("Fix"), model:GetAttribute("Work")
 	if type(fixing) == "string" then
 		trouble.Text = ("REPAIRING %s, %d S"):format(string.upper(Config.Breaks[fixing]), math.max(0, math.ceil((model:GetAttribute("FixAt") or 0) :: number - workspace:GetServerTimeNow())))
 		trouble.TextColor3 = C.Accent
+	elseif type(work) == "string" then -- see server Base
+		trouble.Text = ("%s, STAND STILL, %d S"):format(work, math.max(0, math.ceil((model:GetAttribute("WorkAt") or 0) :: number - workspace:GetServerTimeNow())))
+		trouble.TextColor3 = C.Accent
 	else
-		trouble.Text, trouble.TextColor3 = if broken ~= "" then broken else Panel.Note, if broken ~= "" then C.Bad else C.Text
+		trouble.Text = if broken ~= "" then broken elseif model:GetAttribute("Cargo") then "SUPPLIES ABOARD: STOP AT A COMMAND POST" else Panel.Note
+		trouble.TextColor3 = if broken ~= "" then C.Bad else C.Text
 	end
 end
 

@@ -524,6 +524,9 @@ type Body = {
 	Low: number, -- 0 to 1: how far into a crouch
 	Flat: number, -- and into lying down
 	Pitch: number,
+	Said: string, -- the last sign he made, see Pose.Signs, and how far his arm is up for it
+	Arm: number,
+	Ahead: CFrame, -- straight ahead, for a chest that stands turned
 	Hips: CFrame, -- where the server put them, eased
 	Chest: CFrame,
 	Way: number, -- studs walked, and where the last step fell
@@ -542,7 +545,7 @@ local function adopt(model: Model)
 	if not animator or (model.Name == me.Name and not model:GetAttribute("Bot")) then
 		return
 	end
-	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Right = Vector3.zero, Left = Vector3.zero, Low = 0, Flat = 0, Pitch = 0, Hips = CFrame.identity, Chest = CFrame.identity, Way = 0, Step = 0, From = {}, To = {} }
+	local body: Body = { Tracks = {}, Now = "", Legs = {}, Mount = nil, Right = Vector3.zero, Left = Vector3.zero, Low = 0, Flat = 0, Pitch = 0, Said = "", Arm = 0, Ahead = CFrame.identity, Hips = CFrame.identity, Chest = CFrame.identity, Way = 0, Step = 0, From = {}, To = {} }
 	for name, clip in clips :: { [string]: Animation } do
 		local ok, track = pcall(animator.LoadAnimation, animator, clip)
 		if ok then
@@ -600,6 +603,9 @@ ProximityPromptService.PromptShown:Connect(function(p: ProximityPrompt)
 	p.HoldDuration = Rules.work(Config, ((me.Character and me.Character:GetAttribute("Fighter")) :: string?) or "Rifle", p.Name, time)
 end)
 
+-- Those at work in headquarters, by their bodies: what hands and head are at, and how he walks there (see client People).
+World.Busy = {} :: { [Model]: { Does: Pose.Busy?, Walk: Vector3 } }
+
 -- Bend one arm to the gun. The gun hangs from UpperTorso, so all of this is in UpperTorso's space and
 -- stays exact however fast the soldier moves. `aim` is the gun's own rotation there: -Z is the barrel.
 local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
@@ -613,14 +619,16 @@ local function holdWith(body: Body, side: string, grip: Vector3, aim: CFrame)
 	local wrist = grip - point * w.C1.Position.Magnitude * 0.85 - aim:VectorToWorldSpace(V(0, if right then 0 else hand.Size.Z * 0.25, 0))
 	local flat = body.Flat
 	local pole = V(if right then 0.7 else -0.5, -1 + 0.6 * flat, 0.2 - 1.1 * flat) -- elbows on the ground when lying down
-	local elbow, from = Arms.bend(s.C0.Position, wrist, (e.C0.Position - s.C1.Position).Magnitude, (w.C0.Position - e.C1.Position).Magnitude, pole)
 	local back = aim:VectorToWorldSpace(if right then V(0, -1, 0) else V(1, 0, 0)) -- right palm inward, left palm up
-	local upper = Arms.lay(s.C1.Position, e.C0.Position, from, (elbow - from).Unit, pole)
-	local lower = Arms.lay(e.C1.Position, w.C0.Position, elbow, (wrist - elbow).Unit, back)
-	local palm = Arms.lay(w.C1.Position, Vector3.zero, wrist, point, back)
-	s.Transform = s.C0:Inverse() * upper * s.C1
-	e.Transform = e.C0:Inverse() * upper:Inverse() * lower * e.C1
-	w.Transform = w.C0:Inverse() * lower:Inverse() * palm * w.C1
+	local sign, up = Pose.Signs[body.Said], body.Arm
+	if sign and sign.Arm == side and up > 0.02 then -- on the way from the gun to a sign, or back
+		local a, at = body.Ahead, os.clock() * 7
+		wrist = wrist:Lerp(s.C0.Position + a:VectorToWorldSpace(sign.At + V(math.cos(at), 0, math.sin(at)) * sign.Round), up)
+		point = point:Lerp(a:VectorToWorldSpace(sign.Way), up).Unit
+		back = back:Lerp(a:VectorToWorldSpace(sign.Edge), up).Unit
+		pole = pole:Lerp(a:VectorToWorldSpace(sign.Elbow), up)
+	end
+	s.Transform, e.Transform, w.Transform = Arms.hand(s, e, w, wrist, point, back, pole)
 end
 
 -- What the animation asks of a joint. Roblox skips frames for soldiers far away, and then the joint still
@@ -664,7 +672,8 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 			continue
 		end
-		local vel = root.AssemblyLinearVelocity
+		local busy = World.Busy[model]
+		local vel = if busy then busy.Walk else root.AssemblyLinearVelocity
 		local speed = Vector2.new(vel.X, vel.Z).Magnitude
 		local pose = model:GetAttribute("Pose") :: string?
 		local want = if humanoid.Sit then "Sit" elseif pose == "Prone" then "Idle" elseif humanoid.FloorMaterial == Enum.Material.Air and math.abs(vel.Y) > 8 then "Fall" elseif speed < 0.8 then "Idle" elseif speed < 13 then "Walk" else "Run"
@@ -769,6 +778,17 @@ RunService.PreSimulation:Connect(function(dt)
 				end
 			end
 		end
+		local does = busy and busy.Does
+		if does and torso then
+			local aim = torso.CFrame:ToObjectSpace(root.CFrame)
+			for side, at in { Right = aim * does.Right, Left = aim * does.Left } :: { [string]: CFrame } do
+				holdWith(body, side, at.Position, at.Rotation)
+			end
+			local neck = body.Legs.Neck
+			if neck then
+				put(body, "Neck", neck, clip(body, "Neck", neck) * does.Look)
+			end
+		end
 		if mount then
 			local reloading = model:GetAttribute("Reloading") ~= nil
 			local neck = body.Legs.Neck
@@ -779,6 +799,9 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 			-- lying down, the gun is held out in front of the face instead of against the chest
 			mount.Transform = CFrame.new(0, 0.74 * flat, 0.26 * flat) * A(0, blade, 0) * A(body.Pitch - tilt - (if reloading then 0.35 else 0) - (if want == "Run" then 0.18 else 0), if want == "Run" then 0.5 else 0, if reloading then 0.4 else 0)
+			local sign = model:GetAttribute("Sign") :: string?
+			body.Said, body.Arm = sign or body.Said, body.Arm + ((if sign then 1 else 0) - body.Arm) * math.min(1, dt * 8)
+			body.Ahead = A(0, blade, 0) * A((if body.Said == "Point" then body.Pitch else 0) - tilt, 0, 0)
 			local gunAt = mount.C0 * mount.Transform * mount.C1:Inverse()
 			holdWith(body, "Right", gunAt * body.Right, mount.C0.Rotation * mount.Transform.Rotation)
 			holdWith(body, "Left", gunAt * body.Left, mount.C0.Rotation * mount.Transform.Rotation)

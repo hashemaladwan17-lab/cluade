@@ -24,8 +24,11 @@ local Hud = require(script.Parent:WaitForChild("Hud"))
 local Radio = require(script.Parent:WaitForChild("Radio"))
 local Squad = require(script.Parent:WaitForChild("Squad"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
-require(script.Parent:WaitForChild("Menu"))
+local Menu = require(script.Parent:WaitForChild("Menu"))
+require(script.Parent:WaitForChild("Base"))
 require(script.Parent:WaitForChild("Lasers"))
+require(script.Parent:WaitForChild("People"))
+local Papers = require(script.Parent:WaitForChild("Papers"))
 require(script.Parent:WaitForChild("Drone"))
 require(script.Parent:WaitForChild("Tank"))
 require(script.Parent:WaitForChild("Zones"))
@@ -55,6 +58,20 @@ local events: { [string]: (any) -> () } = {
 	Down = Down.show,
 	Photo = Chart.photo,
 }
+function events.Armoury()
+	Menu.visit("ARMOURY")
+end
+local found: { [string]: boolean } = {}
+;(net:WaitForChild("State") :: RemoteEvent).OnClientEvent:Connect(function(state)
+	found = state.Papers
+end)
+function events.Paper(info)
+	local n = if info.New and not found[info.Id] then 1 else 0 -- the news that it is yours may still be on its way
+	for _ in found do
+		n += 1
+	end
+	Papers.show(info.Id, info.New, n)
+end
 function events.Hurt(info)
 	Hud.hurt(info.From, info.Amount)
 end
@@ -134,7 +151,7 @@ function events.Reward(info)
 	Hud.note(info.Source .. ":  " .. table.concat(what, " and "), Ui.C.Accent)
 end
 function events.Toast(info)
-	Hud.note(info.Text, if info.Good then Ui.C.Accent else Ui.C.Bad)
+	Hud.note(info.Text, if info.Good then Ui.C.Accent else Ui.C.Bad, if info.Long then 14 else nil)
 	if info.Say then
 		Radio.base(info.Say, info.Rank or 1)
 	end

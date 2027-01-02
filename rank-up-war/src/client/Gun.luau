@@ -33,6 +33,9 @@ local Gun = {
 	Choosing = false, -- the wheel of calls is open: the mouse picks there
 	Reading = false, -- a page of the menu is open over the field: no key does anything else
 	mark = nil :: ((boolean) -> ())?, -- what the mark key does, see Squad
+	more = (function() end) :: (boolean) -> (), -- opens the wheel with what a gamepad or touch screen has no key for, see Squad
+	settings = (function() end) :: () -> (), -- opens that page, see Menu
+	hit = (function() end) :: (RaycastResult) -> (), -- told of everything your own rounds hit, see Base
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -191,6 +194,9 @@ local function buildView()
 	Gun.rails()
 end
 
+-- What one of your hands says at the moment, see Pose.Signs, and how far it is up for it.
+local saying, raised = "", 0
+
 -- clasp: how the left hand closes: "Pistol" round the right one, "Grip" round an upright grip; else it carries the
 -- fore-end from below
 local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, cam: CFrame, clasp: string?)
@@ -202,9 +208,16 @@ local function bendArm(arm: Arm, shoulder: Vector3, hold: Vector3, aim: CFrame, 
 	local point = if right then (aim.LookVector + (hold - shoulder).Unit * 1.5).Unit else aim:VectorToWorldSpace(V(0.3, 0.3, -1)).Unit
 	-- the palm, not the wrist, belongs on the hold
 	local hand = hold - point * wrist.Magnitude * 0.85 - aim:VectorToWorldSpace(if right then V(-0.05, 0.06, 0) elseif clasp == "Pistol" then V(arm.Hand.Size.X * 0.4, 0.1, 0.06) elseif clasp then V(0.05, 0.06, 0) else V(0, arm.Hand.Size.Z * 0.35, 0))
+	local back = if right or clasp then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
+	local sign = Pose.Signs[saying]
+	if sign and sign.Arm == side and raised > 0.01 then -- from the gun to a sign, or back, as World has it for everybody else
+		local at = os.clock() * 7
+		hand = hand:Lerp(cam * (sign.Own + V(math.cos(at), 0, math.sin(at)) * sign.Round), raised)
+		point, back = point:Lerp(cam:VectorToWorldSpace(sign.Way), raised).Unit, back:Lerp(cam:VectorToWorldSpace(sign.Edge), raised).Unit
+		pole = pole:Lerp(cam:VectorToWorldSpace(sign.Elbow - V(0, 0.6, 0)), raised)
+	end
 	local elbow, from = Arms.bend(shoulder, hand, arm.L1, arm.L2, pole)
 	local fore = (hand - elbow).Unit
-	local back = if right or clasp then -aim.UpVector else aim.RightVector -- right palm inward, left palm up
 	local top, bottom, along = joint(arm.Upper, side .. "ShoulderRigAttachment", 0.8), joint(arm.Upper, side .. "ElbowRigAttachment", -1), (elbow - from).Unit
 	arm.Upper.CFrame = Arms.lay(top, bottom, from, along, pole)
 	for i, sleeve in arm.More do
@@ -333,6 +346,7 @@ local function shoot()
 			if model and model:GetAttribute("Team") ~= World.side() then
 				combat:FireServer("Hit", id, i, { Part = hit.Instance, At = hit.Position })
 			end
+			Gun.hit(hit)
 		end)
 	end
 	local steady = (1 - Config.Aim.Steady * Gun.Aim) * Pose.Kinds[stance].Steady * rested(w, speed)
@@ -459,6 +473,14 @@ function controls.Mark(down)
 		Gun.mark(down)
 	end
 end
+function controls.More(down)
+	Gun.more(down)
+end
+function controls.Salute(down)
+	if down and not Gun.Busy and Gun.Aim == 0 then
+		combat:FireServer("Sign", "Salute")
+	end
+end
 local K = Enum.KeyCode
 local KEYS: { [string]: { any } } = {
 	Fire = { Enum.UserInputType.MouseButton1, K.ButtonR2 },
@@ -476,6 +498,8 @@ local KEYS: { [string]: { any } } = {
 	Bandage = { K.H, K.DPadUp },
 	Gadget = { K.T, K.DPadLeft },
 	Mark = { K.V, K.DPadRight, Enum.UserInputType.MouseButton3 },
+	Salute = { K.N },
+	More = { K.ButtonL1 },
 }
 local TOUCH: { [string]: UDim2 } = {
 	Fire = UDim2.new(1, -150, 1, -190),
@@ -488,6 +512,7 @@ local TOUCH: { [string]: UDim2 } = {
 	Bandage = UDim2.new(1, -80, 1, -320),
 	Gadget = UDim2.new(1, -150, 1, -330),
 	Mark = UDim2.new(1, -220, 1, -290),
+	More = UDim2.new(1, -80, 1, -390),
 }
 local function bind(on: boolean)
 	for name, keys in KEYS do
@@ -767,6 +792,12 @@ local function update(dt: number)
 			dip = math.sin(t * math.pi) * 1.1
 		end
 	end
+	local sign = (character :: Model):GetAttribute("Sign") :: string?
+	local says = sign ~= nil and Gun.Aim == 0 and not Gun.Busy and sprinting < 0.3
+	saying, raised = if says then sign :: string else saying, raised + ((if says then 1 else 0) - raised) * math.min(1, dt * 9)
+	if Pose.Signs[saying] and Pose.Signs[saying].Arm == "Right" then -- the left hand alone lets the gun sink
+		dip = math.max(dip, 0.3 * raised)
+	end
 	pose = CF(0, -1.1 * dip, 0) * CFrame.Angles(-0.7 * dip, 0, 0) * pose
 	local gunCf = look * pose
 	v.Gun:PivotTo(gunCf)
@@ -785,7 +816,32 @@ local function update(dt: number)
 end
 RunService:BindToRenderStep("WarGun", Enum.RenderPriority.Camera.Value + 1, update)
 
--- Keys for the laser and the light, but only on a gun that has them.
+-- The laser or the light on or off, if the gun in your hands has it.
+local function rail(what: string)
+	local w, v = Gun.weapon(), view
+	if v and w and Gun.Alive and not Gun.Flying and w.Parts[what] == what then
+		rails[what] = not rails[what]
+		combat:FireServer("Rail", what, rails[what])
+		World.sound("Switch", nil, 1.3)
+		if v.Lamp then
+			v.Lamp.Enabled = rails.Light
+		end
+	end
+end
+function Gun.also(what: string)
+	if what == "Laser" or what == "Light" then
+		rail(what)
+	elseif what == "LeanLeft" then
+		held.Left, held.Right = not held.Left, false
+	elseif what == "LeanRight" then
+		held.Left, held.Right = false, not held.Right
+	elseif what == "Settings" then
+		Gun.settings()
+	else
+		controls[what](true)
+	end
+end
+-- Keys for the two, but only on a gun that has them.
 function Gun.rails()
 	local w, v = Gun.weapon(), view
 	for what, keys in { Laser = { K.K }, Light = { K.L } } :: { [string]: { any } } do
@@ -793,17 +849,10 @@ function Gun.rails()
 		if v and w and Gun.Alive and not Gun.Flying and w.Parts[what] == what then
 			ContextActionService:BindActionAtPriority("War" .. what, function(_, state)
 				if state == Enum.UserInputState.Begin then
-					rails[what] = not rails[what]
-					combat:FireServer("Rail", what, rails[what])
-					World.sound("Switch", nil, 1.3)
-					if v.Lamp then
-						v.Lamp.Enabled = rails.Light
-					end
+					rail(what)
 				end
 				return Enum.ContextActionResult.Sink
-			end, true, 2000, table.unpack(keys))
-			ContextActionService:SetTitle("War" .. what, what)
-			ContextActionService:SetPosition("War" .. what, if what == "Laser" then UDim2.new(1, -290, 1, -210) else UDim2.new(1, -290, 1, -290))
+			end, false, 2000, table.unpack(keys))
 		end
 	end
 	if v and v.Lamp then

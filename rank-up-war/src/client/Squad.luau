@@ -124,25 +124,26 @@ local postText = Ui.text(post.Frame, "", 12, { AnchorPoint = V2(0.5, 0), Size = 
 ----------------------------------------------------------------------------------------------------
 -- The wheel
 ----------------------------------------------------------------------------------------------------
+-- It serves the calls, and on a gamepad or a touch screen also what those have no key for (see Gun.also).
+type Choice = { Name: string, Text: string, Do: () -> () }
 local wheel = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, Modal = true, Visible = false, ZIndex = 5, Parent = gui }) -- Modal frees the mouse
 local round = Ui.cluster(wheel, V2(0.5, 0.5), UDim2.fromScale(0.5, 0.5), V2(560, 400))
 local middle = Ui.text(round, "", 14, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(150, 60), TextXAlignment = X.Center, TextWrapped = true, TextColor3 = C.Sub })
 local options: { { Button: TextButton, Edge: UIStroke } } = {}
-local order: { string } = Config.CallOrder.Others
-local picked: string? = nil
+local choices: { Choice }, hint = {}, ""
+local picked: Choice? = nil
 local stick = V2(0, 0) -- of a gamepad
-local function close(say: string?)
+local function close(take: Choice?)
 	wheel.Visible, Gun.Choosing = false, false
 	ContextActionService:UnbindAction("WarWheel")
-	local cam = workspace.CurrentCamera
-	if say and cam and Gun.Alive then
-		combat:FireServer("Call", say, cam.CFrame.LookVector.Unit)
+	if take and Gun.Alive then
+		take.Do()
 	end
 end
 for i = 1, #Config.CallOrder.Leader do
 	local a = math.rad((i - 1) * 360 / #Config.CallOrder.Leader)
 	local b = Ui.button(round, "", UDim2.fromOffset(156, 36), false, function()
-		close(order[i])
+		close(choices[i])
 	end)
 	b.AnchorPoint, b.Position, b.TextSize = V2(0.5, 0.5), UDim2.new(0.5, math.sin(a) * 200, 0.5, -math.cos(a) * 140), 14
 	options[i] = { Button = b, Edge = b:FindFirstChildOfClass("UIStroke") :: UIStroke }
@@ -150,10 +151,10 @@ end
 wheel.Activated:Connect(function() -- beside them all: a finger's way out, and a click on what the mouse points to
 	close(if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then nil else picked)
 end)
-local function open()
-	order = if Squad.leads() then Config.CallOrder.Leader else Config.CallOrder.Others
+local function open(what: { Choice }, text: string)
+	choices, hint = what, text
 	for i, o in options do
-		o.Button.Text = Config.Calls[order[i]].Name
+		o.Button.Text = choices[i].Name
 	end
 	picked, stick = nil, Vector2.zero
 	wheel.Visible, Gun.Choosing = true, true
@@ -162,20 +163,54 @@ local function open()
 		return Enum.ContextActionResult.Sink
 	end, false, 3000, Enum.KeyCode.Thumbstick2)
 end
+
+local function call(say: string)
+	local cam = workspace.CurrentCamera
+	if cam then
+		combat:FireServer("Call", say, cam.CFrame.LookVector.Unit)
+	end
+end
+local function calls()
+	local list: { Choice } = {}
+	for i, id in if Squad.leads() then Config.CallOrder.Leader else Config.CallOrder.Others do
+		list[i] = { Name = Config.Calls[id].Name, Text = Config.Calls[id].Text, Do = function()
+			call(id)
+		end }
+	end
+	open(list, if Squad.leads() then "Your bots do what you order" else "Tell your squad")
+end
+local also: { Choice } = {}
+for i, a in { { "Salute", "SALUTE", "Salute. Your own side returns it" }, { "LeanRight", "LEAN RIGHT", "Lean out to the right, and back again" }, { "Mode", "FIRE MODE", "Automatic or one round at a time" }, { "Light", "LIGHT", "The lamp on your gun, if it has one" }, { "Settings", "SETTINGS", "Sound, controls and picture" }, { "Laser", "LASER", "The laser on your gun, if it has one" }, { "Inspect", "LOOK AT YOUR GUN", "Turn it over in your hands" }, { "LeanLeft", "LEAN LEFT", "Lean out to the left, and back again" } } do
+	also[i] = { Name = a[2], Text = a[3], Do = function()
+		Gun.also(a[1])
+	end }
+end
+
 local pressed = 0 -- since when the key is down, 0 while it is up
 function Squad.key(down: boolean)
 	if down and Gun.Alive and not Gun.Reading then
 		if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
-			open()
+			calls()
 		else
 			pressed = os.clock()
 		end
 	elseif not down and pressed > 0 then
 		pressed = 0
-		close(if wheel.Visible then picked else "Mark")
+		if wheel.Visible then
+			close(picked)
+		else
+			call("Mark")
+		end
 	end
 end
 Gun.mark = Squad.key
+function Gun.more(down: boolean)
+	if down and Gun.Alive and not Gun.Reading then
+		open(also, "What else you can do")
+	elseif not down and wheel.Visible and UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
+		close(picked)
+	end
+end
 
 RunService.RenderStepped:Connect(function()
 	local cam = workspace.CurrentCamera
@@ -188,7 +223,7 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 	if pressed > 0 and not wheel.Visible and os.clock() - pressed > 0.22 then
-		open()
+		calls()
 	end
 	if wheel.Visible then
 		local centre = cam.ViewportSize / 2
@@ -198,12 +233,12 @@ RunService.RenderStepped:Connect(function()
 		if to.Magnitude > 45 then
 			best = math.round(math.deg(math.atan2(to.X, -to.Y)) % 360 / (360 / #options)) % #options + 1
 		end
-		picked = if best then order[best] else nil
+		picked = if best then choices[best] else nil
 		for i, o in options do
 			o.Edge.Color = if i == best then C.Good else C.Line
 			o.Button.TextColor3 = if i == best then C.Good else C.Text
 		end
-		middle.Text = if picked then Config.Calls[picked].Text elseif Squad.leads() then "Your bots do what you order" else "Tell your squad"
+		middle.Text = if picked then picked.Text else hint
 	end
 	list.Visible = Gun.Flying ~= "Drone"
 	local number = Squad.mine()
