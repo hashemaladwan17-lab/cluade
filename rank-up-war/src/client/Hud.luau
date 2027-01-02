@@ -252,27 +252,49 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Where fire is coming from
 ----------------------------------------------------------------------------------------------------
+-- A short bar around the middle of the view, on the side where something is. `where` is nil while it need not be seen.
+local function toward(color: Color3, where: () -> Vector3?): (Frame, () -> ())
+	local holder = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(280, 280), BackgroundTransparency = 1, Visible = false, Parent = field2d })
+	local mark = Ui.new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(70, 3), BackgroundColor3 = color, Parent = holder }, { Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }) })
+	local conn = RunService.RenderStepped:Connect(function()
+		local cam, from = workspace.CurrentCamera, where()
+		holder.Visible = from ~= nil
+		if from then
+			local at = cam.CFrame:PointToObjectSpace(from)
+			holder.Rotation = math.deg(math.atan2(at.X, -at.Z))
+		end
+	end)
+	return mark, function()
+		conn:Disconnect()
+		holder:Destroy()
+	end
+end
 function Hud.hurt(from: Vector3, amount: number)
 	pain = math.min(1, pain + amount / 45)
 	World.jolt(0.35)
-	local holder = Ui.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(280, 280), BackgroundTransparency = 1, Parent = field2d })
-	local mark = Ui.new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(70, 3), BackgroundColor3 = Color3.fromRGB(176, 56, 44), Parent = holder }, { Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }) })
+	local mark, stop = toward(Color3.fromRGB(176, 56, 44), function()
+		return from
+	end)
 	Ui.tween(mark, 1.3, { BackgroundTransparency = 1 })
-	local conn: RBXScriptConnection
-	conn = RunService.RenderStepped:Connect(function()
-		local cam = workspace.CurrentCamera
-		if not cam or not holder.Parent then
-			conn:Disconnect()
-			return
-		end
-		local at = cam.CFrame:PointToObjectSpace(from)
-		holder.Rotation = math.deg(math.atan2(at.X, -at.Z))
-	end)
-	task.delay(1.3, function()
-		conn:Disconnect()
-		holder:Destroy()
-	end)
+	task.delay(1.3, stop)
 end
+-- A live grenade of the enemy's lands near you: run from it, or put a wall in between.
+field.ChildAdded:Connect(function(thing)
+	local side = thing:GetAttribute("Side")
+	if thing.Name == "Frag" and thing:IsA("BasePart") and side ~= "" and side ~= me:GetAttribute("Side") then
+		local word: TextLabel
+		local mark, stop = toward(C.Accent, function()
+			if word then
+				word.Rotation = -(word.Parent :: Frame).Rotation -- upright
+			end
+			return if (thing.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < Config.Frag.Radius * 1.2 then thing.Position else nil
+		end)
+		word = Ui.text(mark.Parent, "GRENADE", 13, { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 0, -20), Size = UDim2.fromOffset(90, 16), TextColor3 = C.Accent, TextXAlignment = X.Center })
+		thing.AncestryChanged:Once(function()
+			stop()
+		end)
+	end
+end)
 
 ----------------------------------------------------------------------------------------------------
 -- Kill feed (top right), pay (under the centre), notices (left)

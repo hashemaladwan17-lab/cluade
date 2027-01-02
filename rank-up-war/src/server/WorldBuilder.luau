@@ -221,6 +221,12 @@ local HUT, YARD, STORE, LINE, POST, FIRE = { -586, 27 }, { -606, 27 }, { -624.5,
 local RADAR = { -636, -190 } -- the army's radar, out of the way behind headquarters
 local TRACK_G = { { -632, -34 }, { -640, -92 }, { RADAR[1] + 2, RADAR[2] + 24 } } -- up to it
 local PATH_R = { { -568, 56 }, { -556, 78 }, { LINE[1] - 14, LINE[2] - 7 } } -- to the firing line
+-- Shell holes in the open yards, x, z and radius: whoever fights for a sector has something to lie in.
+local HOLES = {
+	{ -586, -52, 10 }, { -562, -56, 8 }, { -496, -76, 9 }, { -548, -118, 8 }, { -568, -106, 7 }, { -586, -86, 8 },
+	{ -262, 76, 10 }, { -242, 76, 8 }, { -296, 128, 10 }, { -258, 158, 8 }, { -278, 158, 7 }, { -268, 116, 8 }, { -248, 108, 7 }, { -277, 94, 8 },
+	{ -48, -12, 7 }, { -6, 48, 7 },
+}
 -- Something still burning: x, z, height over the ground, size, flames
 local BURNING: { { any } } = { { -142, 56, 5, 1.1, true }, { -52, 88, 9, 0.9, false }, { -24, 9, 2.5, 0.7, true }, { -228, 142, 12, 1.4, false }, { 24, -160, 38, 1.5, false } }
 local function shapeGround()
@@ -266,6 +272,10 @@ local function shapeGround()
 		if isFree(x, z) then
 			crater(x, z, rnd(7, 17))
 		end
+	end
+	for _, h in HOLES do
+		crater(h[1], h[2], h[3])
+		reserve(h[1], h[2], h[3] + 2)
 	end
 	for _, b in BUNKERS do -- earth heaped against both flanks, so only the slit and the roof edge show
 		twice(function(s)
@@ -2015,7 +2025,7 @@ local function furnish()
 		end
 	end
 	props("Sandbag", { { -30, 24, 0.6 }, { -34, -14, -0.7 }, { -70, 4, pi / 2 }, { -116, 8, pi / 2 }, { -140, 6, pi / 2 }, { -300, 84, 0.3 }, { -248, 92, -0.4 }, { -334, 104, pi / 2 }, { -322, 148, pi / 2 }, { -472, 6, pi / 2 }, { -480, -56, pi / 2 }, { -504, -20, 0.2 }, { -560, -40, 0 }, { -160, 60, pi / 2 }, { -158, -40, pi / 2 }, { -210, 86, 1.2 }, { -410, 20, pi / 2 }, { -270, 60, 0.4 } }, bags(12))
-	props("Barrier", { { -36, 10, 0.5 }, { -60, 12, 1.4 }, { -150, 22, 1.2 }, { -156, 12, 1.5 }, { -240, 62, 0.2 }, { -344, 58, 1.1 }, { -430, 14, 1.4 }, { -436, 4, 1.7 }, { -500, -36, 1.5 }, { -34, 16, 0.2 } }, block(V(8, 4, 2), rgb(136, 134, 126), M.Concrete))
+	props("Barrier", { { -36, 10, 0.5 }, { -60, 12, 1.4 }, { -150, 22, 1.2 }, { -156, 12, 1.5 }, { -240, 62, 0.2 }, { -344, 58, 1.1 }, { -430, 14, 1.4 }, { -436, 4, 1.7 }, { -500, -36, 1.5 }, { -34, 16, 0.2 }, { -574, -64, 1.5 }, { -548, -54, 1.7 }, { -488, -56, 1.5 }, { -547, -102, 1.5 } }, block(V(8, 4, 2), rgb(136, 134, 126), M.Concrete))
 	props("Hesco", { { -484, 24, pi / 2 }, { -484, 36, pi / 2 }, { -484, -104, pi / 2 }, { -484, -116, pi / 2 }, { -520, 30, 0 }, { -532, 30, 0 } }, block(V(10, 7, 6), rgb(140, 124, 98), M.Ground))
 	props("BurntCar", { { -24, 8, 0.4 }, { -78, 14, 1.8 }, { -216, 48, 0.3 }, { -276, 58, 2.6 }, { -352, 40, 0.8 }, { -64, 62, 0.1 }, { -108, -60, 1.2 } })
 	props("Tank", { { -142, 56, 0.5 }, { -350, -40, 2.2 }, { -96, 210, 1 } })

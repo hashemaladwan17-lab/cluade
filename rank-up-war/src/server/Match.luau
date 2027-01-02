@@ -52,7 +52,11 @@ focus.Parent = workspace
 
 local function publish()
 	local active = Campaign.Active
-	Bots.goals = { { At = sectorPos(active), Owner = Campaign.Owner[active], Hot = hot[active] == true } }
+	Bots.goals = { { Sector = active, At = sectorPos(active), Owner = Campaign.Owner[active], Hot = hot[active] == true } }
+	for team, step in { Red = 1, Blue = -1 } :: { [string]: number } do -- its enemies come from the next sector, or from their headquarters
+		Bots.ahead[team] = if Config.Sectors[active + step] then sectorPos(active + step) else Bots.goals[1].At + Vector3.new(160 * step, 0, 0)
+	end
+	Bots.scout(Bots.goals[1])
 	Tanks.objective = Bots.goals[1].At
 	focus.Position = Tanks.objective + Vector3.new(0, 45, 0)
 	battle:SetAttribute("Active", active)

@@ -219,7 +219,8 @@ function Combat.blast(at: Vector3, radius: number, damage: number, by: Unit, wea
 end
 
 -- Something thrown, of the size and weight of a grenade. After `fuse` seconds `done` hears where it lies.
-local function throw(from: Vector3, velocity: Vector3, color: Color3, fuse: number, done: (Vector3) -> ())
+-- `side`: whose live grenade it is, so that the others see it coming; "" for what hurts nobody.
+local function throw(side: string, from: Vector3, velocity: Vector3, color: Color3, fuse: number, done: (Vector3) -> ())
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local source = assets and assets:FindFirstChild("Frag", true)
 	local body = Instance.new("Part")
@@ -245,6 +246,11 @@ local function throw(from: Vector3, velocity: Vector3, color: Color3, fuse: numb
 	body.Position = from
 	body.AssemblyLinearVelocity = velocity
 	body.AssemblyAngularVelocity = Vector3.new(9, 4, 6)
+	body:SetAttribute("Side", side)
+	local middle, lift = Instance.new("Attachment"), Instance.new("VectorForce") -- it falls as slowly as rounds do, so it flies as far as a man can throw
+	lift.Attachment0, lift.RelativeTo, lift.ApplyAtCenterOfMass = middle, Enum.ActuatorRelativeTo.World, true
+	lift.Force = Vector3.new(0, body.Mass * (workspace.Gravity - Config.Gravity), 0)
+	middle.Parent, lift.Parent = body, body
 	body.Parent = workspace:FindFirstChild("Soldiers")
 	body:SetNetworkOwner(nil)
 	-- something this small can pass through the ground between two physics steps, so catch it
@@ -281,14 +287,16 @@ end
 function Combat.throwFrag(unit: Unit, from: Vector3, velocity: Vector3)
 	if unit.Frags > 0 then
 		unit.Frags -= 1
-		throw(from, velocity, Color3.fromRGB(58, 62, 44), Config.Frag.Fuse, function(at)
+		throw(unit.Team, from, velocity, Color3.fromRGB(58, 62, 44), Config.Frag.Fuse, function(at)
 			Combat.blast(at, Config.Frag.Radius, Config.Frag.Damage, unit, "Frag", 1)
 		end)
 	end
 end
 function Combat.throwSmoke(from: Vector3, velocity: Vector3)
 	local s = Config.SmokeFrag
-	throw(from, velocity, Color3.fromRGB(120, 122, 116), s.Fuse, function(at)
+	throw("", from, velocity, Color3.fromRGB(120, 122, 116), s.Fuse, function(at)
+		local floor = Combat.land(at, 80) -- a high throw is still in the air
+		at = if floor then floor.Position else at
 		Combat.smoke(at + Vector3.new(0, s.Radius * 0.35, 0), s.Radius, s.Lasts)
 	end)
 end

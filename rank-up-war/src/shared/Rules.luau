@@ -183,6 +183,17 @@ function Rules.drop(distance: number, velocity: number, gravity: number): number
 	return 0.5 * gravity * t * t
 end
 
+-- How to throw something so that it comes down there, in a high arc; nil when it is too far for a throw of `most`.
+function Rules.lob(from: Vector3, to: Vector3, gravity: number, most: number): Vector3?
+	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local far, up = flat.Magnitude, to.Y - from.Y
+	if far < up + 1 then
+		return nil
+	end
+	local speed = math.sqrt(gravity * far * far / (far - up))
+	return if speed > most then nil else (flat.Unit + Vector3.new(0, 1, 0)) * speed * math.sqrt(0.5)
+end
+
 -- Mouse speed for a narrowed view, so the picture moves past the sights as fast as it did before.
 function Rules.lookSpeed(fov: number, normal: number): number
 	return math.min(1, math.tan(math.rad(fov / 2)) / math.tan(math.rad(normal / 2)))

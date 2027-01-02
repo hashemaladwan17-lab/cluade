@@ -140,7 +140,7 @@ Config.Move = { Walk = 11, Run = 21, Crouch = 6, Prone = 2.6, Wade = 0.6, Stamin
 Config.Climb = { Low = 2.4, High = 7.4, Time = 0.65 } -- walls you climb with the jump key: height over your feet in studs, 2.1 m at most
 -- Rounds passing within Near studs press a soldier down: his aim wanders and bots hit the dirt. 0 to 1, gone after about 3 s.
 Config.Press = { Near = 9, Add = 0.1, Fade = 0.3, Blast = 0.6 }
-Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 }
+Config.Frag = { Fuse = 4, Radius = 28, Damage = 150, Throw = 62 } -- Throw: about 20 m thrown level, 40 m in a high arc
 -- Anyone can get a fallen teammate back on their feet; a medic does it in half the time.
 Config.Revive = { Window = 60, Time = 4, Reach = 9, Health = 45, Bodies = 30 } -- Bodies: seconds a bot's body stays, longer than any wait to come back, because it is used again then
 -- Each squad gets a different job from headquarters while its leader sets none. Places: the fighters of the bots in it;
@@ -450,7 +450,7 @@ Config.Gadgets = {
 Config.Mine = { Reach = 9, Arm = 2, Most = 6, Lasts = 900, Radius = 9, Damage = 110, Disarm = 3 }
 -- Uses: how many soldiers can load up at a box before it is empty.
 Config.Box = { Uses = 8, Lasts = 240, Most = 2 }
-Config.SmokeFrag = { Fuse = 1.6, Radius = 15, Lasts = 20 }
+Config.SmokeFrag = { Fuse = 2.5, Radius = 15, Lasts = 20 }
 -- Like the FPV drone, without the charge. Sees: how far it makes out a soldier. Spots: how long he stays on the maps.
 Config.Scout = { Speed = 52, Battery = 80, Range = 1100, Sees = 170, Spots = 5, Heard = 90, BotHit = 0.04 }
 Config.Spots = 5 -- seconds an enemy stays on the army's maps when somebody marks him
@@ -514,7 +514,7 @@ Config.WearNames = { Head = "Headgear", Face = "Face", Eyes = "Eyes", Ears = "Ea
 -- Looking and aiming. Steady: the share of the recoil the shoulder takes once the sights are up. Breath: how far
 -- the sights wander, degrees. Focus: Shift with the sights up holds your breath and narrows the view to this share.
 Config.Aim = { Fov = 74, Steady = 0.6, Breath = 0.25, Focus = 0.72 }
-Config.Gravity = 35 -- real gravity at this scale, for bullets
+Config.Gravity = 35 -- real gravity at this scale, for bullets and what is thrown
 -- Signs of cheating, see Watch: 1 is enough to be taken off the server, and all of it is forgotten after Fade seconds.
 Config.Cheats = {
 	Fade = 300,

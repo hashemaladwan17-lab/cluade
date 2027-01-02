@@ -208,6 +208,10 @@ Hud.kill({ By = "[BOT] Orlov", ByTeam = "Blue", Who = "[BOT] Kovac", Team = "Red
 Hud.headline("PROMOTED: SERGEANT", "Level 11, 250 pay", 5, "Red")
 Hud.pay("ENEMY DOWN, HEADSHOT", 10)
 Hud.note("Resupplied")
+local frag = new("Part") -- a grenade to his left
+frag.Name, frag.Position = "Frag", cam.CFrame * V3.new(-12, -4, -4)
+frag:SetAttribute("Side", "Blue")
+field.ChildAdded:Fire(frag)
 Squad.call({ Kind = "Enemy", By = "[BOT] Kovac", At = V3.new(90, 20, 90) })
 Gun.Slots[1].Mag = 6 -- time to be told how to reload
 for _ = 1, 50 do Advice.look() end
