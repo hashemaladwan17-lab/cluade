@@ -208,6 +208,9 @@ function Bots.spot(unit: Unit, enemy: Vector3): (Vector3?, string?, Hide?)
 	return spare or (if told then told.At else nil), nil, nil
 end
 
+-- When the next bot of each army may throw a grenade, so that they don't all do it at once.
+local nextLob: { [string]: number } = {}
+
 -- When the front moves every bot wants a new route at once; they get one each tenth of a second.
 local nextRoute = 0
 
@@ -264,8 +267,9 @@ function Bots.run(unit: Unit)
 		local eye = unit.Head.Position
 		local d = (place - eye).Magnitude
 		local off = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * d * 0.15
-		local throw = if d > 40 and unit.Frags > 0 then Rules.lob(eye, place + off, Config.Gravity, 68) else nil
+		local throw = if d > 40 and unit.Frags > 0 and os.clock() > (nextLob[unit.Team] or 0) then Rules.lob(eye, place + off, Config.Gravity, 68) else nil
 		if throw and Combat.clear(eye, eye + throw.Unit * 14) then
+			nextLob[unit.Team] = os.clock() + 8 + math.random() * 8
 			Combat.throwFrag(unit, eye + throw.Unit * 2, throw)
 		end
 	end
