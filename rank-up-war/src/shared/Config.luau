@@ -366,6 +366,11 @@ Config.Breaks = { TrackL = "Left track", TrackR = "Right track", Engine = "Engin
 -- Engineer: how much more of it he brings back.
 -- Supply: how near a depot or a working command post it is loaded again, a round every so many seconds.
 Config.Repair = { Engineer = 2, Inside = 10, Patch = 0.6, Outside = 5, Health = 0.2, Supply = 45, Every = 2 }
+-- The painted box at headquarters. Long, Wide: studs. Time: seconds in it, standing still. Health: how much armour that
+-- brings back. Lasts, Spared: for so many seconds after it a hit does only that share of its damage to parts.
+-- Every: seconds until the same vehicle is looked over again.
+Config.Inspect = { Long = 28, Wide = 17, Time = 12, Health = 0.5, Lasts = 600, Spared = 0.75, Every = 180 }
+Config.Range = { Metres = { 25, 50, 75, 100 }, Group = 5 } -- the boards of the firing range; how many shots make a group
 Config.Lookout = 2.3 -- how far over the rim of his hatch a commander looks from: over the gun and the searchlight beside it
 Config.Screen = { Spread = 30, Radius = 17, Lasts = 14 } -- a tank's smoke: how far off the clouds stand, how big, how long
 Config.Shells = {
