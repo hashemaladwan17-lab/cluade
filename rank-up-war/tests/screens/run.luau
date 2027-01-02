@@ -15,7 +15,7 @@ end
 local BASE = { GuiObject = { Frame = 1, TextLabel = 1, TextButton = 1, ImageLabel = 1, ScrollingFrame = 1, ViewportFrame = 1 }, GuiButton = { TextButton = 1 }, Model = { Model = 1 }, BasePart = { Part = 1 } }
 local DEF = { Visible = true, ZIndex = 1, LayoutOrder = 0, Rotation = 0, BackgroundTransparency = 0, Position = rbx.UDim2.new(), Size = rbx.UDim2.new(), AnchorPoint = V2.zero, BackgroundColor3 = rbx.Color3.new(1, 1, 1), Enabled = true, TextTransparency = 0, TextStrokeTransparency = 1, CanvasPosition = V2.zero }
 local SIGNALS = {}
-for _, n in { "Activated", "MouseEnter", "MouseLeave", "ChildAdded", "ChildRemoved", "DescendantAdded", "OnClientEvent", "AttributeChanged", "CharacterAdded", "InputBegan", "InputChanged", "InputEnded", "Destroying", "AncestryChanged", "HealthChanged" } do SIGNALS[n] = 1 end
+for _, n in { "Activated", "MouseEnter", "MouseLeave", "ChildAdded", "ChildRemoved", "DescendantAdded", "OnClientEvent", "AttributeChanged", "CharacterAdded", "InputBegan", "InputChanged", "InputEnded", "Destroying", "AncestryChanged", "HealthChanged", "PromptShown" } do SIGNALS[n] = 1 end
 local methods, mt = {}, {}
 local function new(class)
 	return setmetatable({ _p = { ClassName = class, Name = class }, _c = {}, _a = {}, _s = {} }, mt)
@@ -70,6 +70,7 @@ ws._p.GetServerTimeNow = function() return unix end
 local field = named("Folder", "Soldiers", ws)
 named("Folder", "Vehicles", ws)
 named("Folder", "Tools", ws)
+named("Folder", "Map", ws)
 local war, net = named("Folder", "War", RS), named("Folder", "WarNet", RS)
 for _, n in { "Combat", "Action", "Fx", "State", "Shot", "Mates", "Squad" } do named("Remote", n, net) end
 local battle = named("Folder", "Battle", net)
@@ -98,7 +99,7 @@ local services = {
 	RunService = { RenderStepped = step, Heartbeat = signal(), BindToRenderStep = function(_, n, _, f) bound[n] = f end, UnbindFromRenderStep = function() end, IsStudio = function() return true end },
 	ContextActionService = { BindActionAtPriority = function() end, UnbindAction = function() end },
 	TweenService = { Create = function(_, inst, _, goal) return { Play = function() for k, v in goal do inst[k] = v end end } end },
-	SoundService = new("SoundService"),
+	SoundService = new("SoundService"), ProximityPromptService = new("Service"),
 	AssetService = { CreateEditableImage = function(_, o) local i = new("EditableImage") i.Size = o.Size return i end },
 }
 local clock, loaded, items = 100, {}, {}
@@ -113,7 +114,7 @@ local function mod(path)
 		require = function(p) if type(p) == "table" then p = "shared/" .. p._p.Name end return mod(p) end,
 		Instance = { new = new }, Enum = enums, Color3 = rbx.Color3, UDim = rbx.UDim, UDim2 = rbx.UDim2, Vector2 = V2, Vector3 = V3, CFrame = CF, NumberSequence = rbx.NumberSequence, NumberSequenceKeypoint = rbx.NumberSequenceKeypoint, NumberRange = rbx.NumberRange, ColorSequence = rbx.ColorSequence, TweenInfo = { new = function() end },
 		Font = { fromEnum = function(n) return { Family = n.EnumName } end }, Content = { fromObject = function(o) return o end },
-		typeof = typeof, warn = warn, task = { delay = function() end, spawn = function(f, ...) f(...) end, defer = function() end, wait = function() end },
+		typeof = typeof, warn = warn, task = { delay = function() end, spawn = function(f, ...) if path == "client/Base" then coroutine.wrap(f)(...) else f(...) end end, defer = function() end, wait = function() if path == "client/Base" then coroutine.yield() end end },
 		os = setmetatable({ clock = function() return clock end }, { __index = os }),
 	}
 	loaded[path] = luau.load(fs.readFile("src/" .. path .. ".luau"), { debugName = path, environment = e, injectGlobals = true })()
@@ -133,6 +134,7 @@ local function body()
 	end
 	return m
 end
+Gun.also = function() end
 Gun.read = function(on) Gun.Reading = on end
 loaded["shared/Models"] = { soldier = body, gear = function() return nil end, hasGun = function() return true end, hasWear = function() return true end, hasVehicle = function() return true end }
 loaded["shared/Dress"] = { figure = body }
@@ -141,7 +143,7 @@ loaded["shared/Guns"] = { model = function() return new("Model") end, points = f
 end }
 
 local Chart, Hud, Down, Squad = mod("client/Chart"), mod("client/Hud"), mod("client/Down"), mod("client/Squad")
-mod("client/Menu") mod("client/Zones")
+local Menu = mod("client/Menu") mod("client/Zones") mod("client/Base")
 Chart.photo(buffer.create(480 * 320 * 2))
 local mates = buffer.create(24)
 for i, n in { 60, 50, 1, -300, 90, 2, -20, -30, 3, 20, 30, 1 } do buffer.writei16(mates, (i - 1) * 2, n) end
@@ -193,6 +195,20 @@ input.InputBegan:Fire({ KeyCode = enums.KeyCode.M }, false)
 Squad.key(true)
 shot("wheel")
 Squad.key(false)
+Gun.more(true)
+shot("more")
+Gun.more(false)
+for _, at in { { 0.3, 0.2 }, { -0.5, 0.8 }, { 0.1, -0.3 }, { 0.6, 0.4 } } do -- shots on the board 50 metres off
+	local board = named("Part", "Target")
+	board:SetAttribute("Metres", 50)
+	board.CFrame = CF.new()
+	Gun.hit({ Instance = board, Position = V3.new(at[1], at[2], 0) })
+end
+shot("range")
+Gun.body = function() return me.Character end
+mod("client/Papers").show("Ledger", true, 5)
+shot("paper")
+me.PlayerGui.WarPaper.Enabled = false
 Gun.Alive = false
 Down.show({ By = "[BOT] Orlov", Wait = 6, Window = 60 })
 shot("down")
@@ -207,7 +223,7 @@ local function saved(old: boolean)
 			medals[m.Id] = if grade > 0 then grade else nil
 			stats[m.Id] = if grade == 3 then m.Goals[3] + 11 else ((if grade > 0 then m.Goals[grade] else 0) + m.Goals[grade + 1]) // 2
 		end
-		for k, v in { Kills = 3120, Deaths = 1877, Assists = 912, Shots = 41210, Hits = 11820, Headshots = 800, Operations = 91 } do stats[k] = v end
+		for k, v in { Papers = 5, Kills = 3120, Deaths = 1877, Assists = 912, Shots = 41210, Hits = 11820, Headshots = 800, Operations = 91 } do stats[k] = v end
 		for i, id in Config.PrimaryOrder do stats["Kills." .. id], stats["Minutes." .. id] = 1400 // i, 1900 // i end
 	end
 	local function list(pool, n) -- {done, half way, paid}
@@ -221,7 +237,7 @@ local function saved(old: boolean)
 		Xp = if old then 148000 else 0, Coins = if old then 1204885 else 250, Primary = "Rifle", Skin = "Standard", Owned = skins, Sale = { Config.SkinOrder[3] }, Passes = {}, Once = {}, Saved = true, Today = 5,
 		Daily = { Day = if old then 5 else 4, Streak = if old then 5 else 0 }, Gifts = { Claimed = if old then 1 else 0, Seconds = if old then 1900 else 0 },
 		Season = { N = 0, Xp = if old then 14200 else 0, Free = if old then 9 else 0, Gold = 0 }, Setups = {}, Looks = {}, Army = "Red",
-		Quests = list(Config.Orders.Quests, 3), Weekly = list(Config.Orders.Weekly, 3), Special = list(Config.Orders.Special, 1), Medals = medals, Stats = stats, Served = if old then { Week = (unix // 86400 + 3) // 7, Red = 2640 } else {},
+		Quests = list(Config.Orders.Quests, 3), Weekly = list(Config.Orders.Weekly, 3), Special = list(Config.Orders.Special, 1), Medals = medals, Stats = stats, Papers = if old then { Letter = true, School = true, Leaflet = true, Crew = true, Ledger = true } else {}, Served = if old then { Week = (unix // 86400 + 3) // 7, Red = 2640 } else {},
 	}
 end
 local event = mod("shared/Rules").event(Config, unix)
@@ -244,6 +260,13 @@ bound.WarMenuCam(0.016)
 input.InputBegan:Fire({ KeyCode = enums.KeyCode.O }, false)
 shot("field-settings")
 input.InputBegan:Fire({ KeyCode = enums.KeyCode.O }, false)
+me.Character:SetAttribute("Weapon", "Rifle")
+Menu.visit("ARMOURY")
+for _, t in { "DEPLOYMENT", "FIGHTERS", "LOADOUT", "EQUIPMENT" } do
+	click(me.PlayerGui.WarMenu, t)
+	shot("armoury-" .. t:lower())
+end
+click(me.PlayerGui.WarMenu, "LEAVE AS YOU ARE")
 Gun.Alive = false
 bound.WarMenuCam(0.016)
 clock += 5

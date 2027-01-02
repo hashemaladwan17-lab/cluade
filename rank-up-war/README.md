@@ -9,6 +9,12 @@ drones, artillery, tanks, gun trucks, helicopters, planes, seven classes and thr
 squad leads it: its bots do what he orders, in two fireteams, and he sets its objective. Bots fill empty places and are
 labelled `[BOT]`.
 
+Between fights there is a headquarters: an armoury to change guns and equipment at, a command tent with reports and a map
+board, guards who check whoever comes through the gate, an inspection bay (an inspected vehicle takes less damage for a
+while), supplies to drive to the front by lorry, a firing range that measures the group, and people at work. Twelve papers left
+behind in the valley tell what happened there. Progress is saved: ranks, daily and weekly orders, medals, a season, a contest
+between the armies and events that change with the calendar. Levels open classes, guns and looks; what Robux buys is pay and looks only.
+
 ## Put it together
 Code lives here; models do not. The place needs a `ReplicatedStorage.Assets` folder:
 
@@ -46,13 +52,14 @@ battlefield is saved in the place (otherwise the server builds it at start-up):
 - `src/shared/Config.luau` every number; `Rules.luau` the pure rules; `Pose.luau` standing, crouching, lying and leaning, used by the server (hit checks) and every client; `Land.luau` the shape of the land; `Drive`, `Fly` and `Wing` how vehicles, helicopters and planes move; `Guns.luau` puts attachments on the gun models: what fits where is in `Config.Fit`, what each part does in `Config.Parts`, where it sits in `Guns.luau`; `Dress.luau` puts clothes and equipment on the bodies: what there is, for which army, is in `Config.Wear`, looks only
 - `src/server` `WorldBuilder` map, `Match` armies and front line, `Campaign` the saved war, `Posts` command posts and defences, `Sky` weather, `Combat` damage and hit checks, `Support` revives, crates,
   drones, artillery, rockets and smoke, `Tools` mines and ammunition boxes, `Squads` leaders, fireteams, orders, calls and objectives, `Rig` puts a vehicle together, `Tanks` crews, armour, guns and repairs of the vehicles, `Bots`, `Soldiers` bodies,
-  `Progress` pay, levels, Robux, `Profile` saves
+  `Progress` pay, ranks, orders, medals, papers, Robux, `Calendar` seasons and events, `Profile` saves, `Base` everything that can be done at a headquarters
+- `WorldBuilder` puts invisible marks in `Map.Spots` where something can be used or someone works; `Base` on the server and `People` on the client read them
 - `src/server/Survey.luau` photographs the ground once from above; `src/client/Chart.luau` draws every map from it
-- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Far` (the country around the valley, for those who fly), `Lasers`, `Hud`, `Squad` (its list, the wheel of calls and their marks), `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment)
+- `src/client` `Gun` handling, `World` rounds, sound, effects, `Zones` sector walls, `Drone`, `Tank` (seats, views, guns and keys in a vehicle), `Panel` (what its crew sees on the screen), `Hold` (the room for passengers), `Far` (the country around the valley, for those who fly), `Lasers`, `Hud`, `Squad` (its list, the wheel of calls and their marks), `Down`, `Menu`, `Bench` (attachments), `Wardrobe` (equipment), `Base` (barrier, map board, range card), `People` (who works at the headquarters; only on this screen, they can't be shot), `Papers`
 
 ## Keys
 Mouse to aim and fire, Shift sprint or steady, C crouch, Z lie down, Q and E lean, Space jump or climb a low wall,
-R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, F use, K laser, L light, M map, Tab soldiers. V marks what you look at; hold it for the wheel of orders
+R reload, X switch gun, B fire mode, I look at the gun, G grenade, H bandage, T gadget, F use, K laser, L light, M map, Tab soldiers, N salute, O settings. V marks what you look at; hold it for the wheel of orders
 and calls and let go over one. The leader of a squad clicks a sector on the map (M) to set its objective.
 T, by class: FPV drone, rocket launcher, smoke (G is the hand grenade), anti-tank mine, ammunition box, recon drone, artillery.
 In a vehicle: 1 to 3 change places, C other view (the commander opens his hatch), F climb out, R repair, G smoke, V mark
@@ -64,7 +71,7 @@ Helicopter: the nose follows the mouse, W A S D fly, Space up, Shift down, right
 out, in the air by rope from a low hover or by parachute. A bot pilot takes passengers over the front and comes back.
 Planes (deploy at the airfield): the nose follows the mouse, W more power, S less and brakes on the ground, Space drops a bomb,
 left button fires, right button looks about; F jumps out. Too slow and it falls. Back on the runway it gets new bombs and repairs.
-Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean, inspect, fire mode or prone button (crouch cycles through lying down).
+Gamepads (hold L1) and touch (button MORE) have a wheel for the rest: salute, lean, fire mode, inspect, laser, light, settings. On touch, crouch cycles through lying down.
 
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
@@ -72,7 +79,9 @@ Gamepads have no lean, inspect, fire mode, laser or light yet; touch has no lean
 `lune run tests/sights <Assets.rbxmx>`: every part on every gun model builds and none blocks the sights
 `lune run tests/vehicles <Assets.rbxmx>`: every vehicle put together, its seats, guns and views; says which guns and models are missing  
 `lune run tests/wings`: planes take off, turn, stall and land  
-`lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war
+`lune run tests/saves`: the save system with two servers, a store that fails and a server that dies; the saved war  
+`lune run tests/career`: ranks, orders, medals, season, events and contest over many days  
+`lune run tests/screens/run <folder> && node tests/screens/shot.js <folder>`: draws every menu page and the field screen as pictures, without Studio (fonts and models differ from Roblox)
 
 In Studio, in a copy of the place: `tests/players.luau` (two real players on one server: choosing an army, taking a
 sector, command posts, fighting, reviving, sharing a truck, cheating, leaving; opens three more windows), `tests/crew.luau` (one player and the tank: every seat, guns, armour, repairs, smoke), `tests/squad.luau` (one player and the squad: orders, calls, objectives, chat channels, what T does), `tests/bodies.luau` (bots getting up again), `tests/perf.client.luau` (slow frames), `tests/rack.luau` (all guns with all parts on a wall, for pictures). Each says at its top how to run it.

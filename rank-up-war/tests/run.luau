@@ -160,6 +160,27 @@ local Pose = load("src/shared/Pose.luau")
 local cf = rbx.CFrame.new
 local hipsOn, hipsOf, chestOn, chestOf = cf(-0.011, -0.762, -0.034), cf(-0.011, 0.287, -0.034), cf(-0.011, 0.627, -0.011), cf(-0.465, -0.804, -0.011)
 local neckOn, neckOf, stand = cf(-0.465, 0.532, 0.147), cf(-0.012, -0.473, 0.19), 3.925
+-- signs and work: no hand goes where the arm of a soldier does not reach
+for name, sign in Pose.Signs do
+	ok(sign.At.Magnitude + sign.Round <= 1.6 and sign.At.Magnitude < 1.43, name .. " is out of reach")
+end
+for name, work in Pose.Work do
+	for t = 0, 40, 0.1 do
+		for _, met in { false, true } do
+			local b = work(t, met)
+			for side, at in { Right = b.Right, Left = b.Left } do
+				local right = side == "Right"
+				local way = at:VectorToWorldSpace(if right then v3(0, -0.2, -1) else v3(0.3, 0.3, -1)).Unit
+				local wrist = at.Position - way * 0.35 - at:VectorToWorldSpace(v3(0, if right then 0 else 0.12, 0)) -- as in client World
+				local far = (wrist - v3(if right then 0.59 else -0.59, 0.46, 0.25)).Magnitude
+				ok(far < 1.5, `{name} at {t}: the {side} hand is {far} away`)
+			end
+		end
+	end
+end
+eq(Rules.group({ rbx.Vector2.new(0.5, 0.1), rbx.Vector2.new(0, 0) }), "Dead centre\n2 shots within 15 cm", "the range card")
+eq(Rules.group({ rbx.Vector2.new(-0.5, 0.25) }), "14 cm left, 7 cm high", "one shot on the range card")
+ok(Rules.same({ A = { 1, 2 }, B = "x" }, { B = "x", A = { 1, 2 } }) and not Rules.same({ 1, 2 }, { 1, 2, 3 }) and not Rules.same({ 1, 2, 3 }, { 1, 2 }), "the same, all the way down")
 local function headAt(kind, lean, rise, slope)
 	local root, waist = Pose.joints(kind, lean, hipsOn, hipsOf, chestOn, stand, rise or 0, slope or 0)
 	return (root * hipsOf:Inverse() * waist * chestOf:Inverse() * neckOn * neckOf:Inverse()).Position
@@ -569,6 +590,61 @@ do
 	for i = 2, #xs do ok(xs[i] > xs[i - 1] + 1, "two lines of the mesh at the same place") end
 	local paint = Far.paint(64, function() end)
 	ok(buffer.len(paint) == 64 * 64 * 4, "the picture of the country")
+end
+-- headquarters: a place for everybody who works there, with room to stand, and everything somebody wrote
+do
+	local marks, half = {}, { 0, 0 }
+	for _, s in map.Spots:GetChildren() do
+		marks[s.Name] = marks[s.Name] or { {}, {} }
+		table.insert(marks[s.Name][if s.CFrame.Position.X < 0 then 1 else 2], s)
+	end
+	for _, g in map:GetDescendants() do
+		if g.Name == "Gate" then half[if g.CFrame.Position.X < 0 then 1 else 2] += 1 end
+	end
+	eq(half[1] .. " " .. half[2], "1 1", "gates that guards keep")
+	for name, count in { Armoury = 2, Armourer = 2, Operator = 1, Command = 1, Bay = 1, Mechanic = 2, Load = 1, Range = 1, Guard = 2, Rest = 2, Paper = #Config.Papers + 1 } do -- the armoury of the airfield has its book too
+		eq(#marks[name][1] .. " " .. #marks[name][2], count .. " " .. count, name .. " marks in each half")
+	end
+	local function inside(at, room): any
+		for _, w in walls do
+			if (w.At - at).Magnitude < 60 then
+				local p, size = w.Part.CFrame:PointToObjectSpace(at), w.Part.Size / 2
+				if math.abs(p.X) < size.X + room and math.abs(p.Y) < size.Y and math.abs(p.Z) < size.Z + room then return w.Part end
+			end
+		end
+		return nil
+	end
+	for name, sits in { Armourer = false, Operator = true, Mechanic = false, Guard = false, Rest = true } do
+		for side = 1, 2 do
+			for _, s in marks[name][side] do
+				for up = if sits then 0.5 else 1, if sits then 4 else 5.5, 0.5 do
+					local wall = inside(s.CFrame.Position + v3(0, up, 0), 0.35)
+					ok(wall == nil, `{name} stands in {wall and wall:GetFullName()}, {wall and wall.Size} at {wall and wall.CFrame.Position}, {up} up`)
+				end
+			end
+		end
+	end
+	for side = 1, 2 do
+		local d, sign = Config.Base.Depot, if side == 1 then 1 else -1
+		local load = marks.Load[side][1].CFrame.Position
+		local far = math.sqrt((load.X - (d.X + d.Lorry[1]) * sign) ^ 2 + (load.Z - d.Lorry[2] * sign) ^ 2)
+		ok(far > Config.Haul.Near + 6, `a truck where it is parked is {far} from the supplies: it would load at once`)
+		local bay = marks.Bay[side][1].CFrame
+		for x = -Config.Inspect.Wide / 2, Config.Inspect.Wide / 2, 1 do
+			for z = -Config.Inspect.Long / 2, Config.Inspect.Long / 2, 1 do
+				local wall = inside(bay * v3(x, 3, z), 0)
+				ok(wall == nil, `{wall and wall:GetFullName()} stands in the inspection box, at {x}, {z}`)
+			end
+		end
+		local seen = {}
+		for _, s in marks.Paper[side] do
+			seen[s:GetAttribute("Id")] = true
+			local wall = inside(s.CFrame.Position, 0)
+			ok(wall == nil, `the paper {s:GetAttribute("Id")} lies in {wall and wall:GetFullName()}`)
+		end
+		for _, p in Config.Papers do ok(seen[p.Id], `{p.Id} is nowhere in half {side}`) end
+	end
+	for _, p in Config.Papers do ok(#p.Text < 290 and not p.Text:find("\u{2014}"), p.Id .. " does not fit its sheet") end
 end
 -- the airfields: nothing stands where a wing comes past or where men arrive, and both have their guns
 do
