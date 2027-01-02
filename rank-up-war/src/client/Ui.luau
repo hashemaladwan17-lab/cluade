@@ -95,6 +95,12 @@ end
 -- Texts name what they ask you to press by what it does, "<Mark>": on a keyboard, a gamepad, and as a button on the screen.
 local KEYS: { [string]: { any } } = {
 	Gadget = { "T", Enum.KeyCode.DPadLeft, "gadget button" },
+	Aim = { "Right mouse button", Enum.KeyCode.ButtonL2, "AIM" },
+	Run = { "Shift", Enum.KeyCode.ButtonL3, "RUN" },
+	Crouch = { "C", Enum.KeyCode.ButtonB, "CROUCH" },
+	Reload = { "R", Enum.KeyCode.ButtonX, "RELOAD" },
+	Swap = { "X", Enum.KeyCode.ButtonY, "SWAP GUN" },
+	Frag = { "G", Enum.KeyCode.ButtonR1, "GRENADE" },
 	Bandage = { "H", Enum.KeyCode.DPadUp, "BANDAGE" },
 	Mark = { "V", Enum.KeyCode.DPadRight, "MARK" },
 	Orders = { "J", Enum.KeyCode.DPadRight, "MARK" }, -- without a key of its own it is one of the things the mark button opens

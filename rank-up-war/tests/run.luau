@@ -132,6 +132,19 @@ ok(next(Rules.settings(Config, nil)) == nil and next(Rules.settings(Config, 7)) 
 for _, s in Config.Settings do
 	ok(s.Start >= s.Low and s.Start <= s.High and math.abs(Rules.settings(Config, { [s.Id] = s.Start })[s.Id] - s.Start) < 1e-6, s.Id .. " starts at a value it can have")
 end
+do -- advice: everything it names can be pressed, and can be learned
+	local ids, client, buttons = {}, fs.readFile("src/client/Advice.luau"), fs.readFile("src/client/Ui.luau") .. fs.readFile("src/client/Gun.luau") .. fs.readFile("src/client/Hud.luau")
+	for _, a in Config.Advice do
+		ok(not ids[a.Id] and client:find("\t" .. a.Id .. " = function"), "advice " .. a.Id .. " comes once, at its time")
+		ids[a.Id] = true
+		ok(not a.By or buttons:find("\t" .. a.By .. " = { K%.") or buttons:find("Used%." .. a.By .. " = ") or a.By == "Aim", a.Id .. " waits for no control")
+		for key in a.Text:gmatch("<(%a+)>") do
+			ok(buttons:find("\t" .. key .. " = { \""), key .. " has no name on a keyboard")
+		end
+	end
+	ok(#Config.Advice <= 31, "more advice than bits to remember it")
+	eq(Rules.settings(Config, { Learned = 4095 }).Learned, 4095, "what was learned is kept whole")
+end
 -- a thumbstick's turn, half as fast, also across the south where the angle jumps
 for _, yaw in { 0, 3.13, -3.13, 1.5 } do
 	local was, is = rbx.CFrame.fromOrientation(0.1, yaw, 0), rbx.CFrame.new(1, 2, 3) * rbx.CFrame.fromOrientation(0.14, yaw + 0.1, 0)

@@ -783,14 +783,14 @@ end
 -- Your own settings: see Config.Settings.
 function pages.SETTINGS()
 	section("KEPT FOR EVERY DEPLOYMENT, ON EVERY SERVER." .. (if Ui.input() == "Keys" then "  O OPENS THIS PAGE IN THE FIELD" elseif Ui.input() == "Pad" then "  IN THE FIELD: " .. Ui.pad(Enum.KeyCode.ButtonL1) .. ", SETTINGS" else "  IN THE FIELD: MORE, SETTINGS"))
-	local g = grid(574, 76)
+	local g = grid(574, 62)
 	for _, s in Config.Settings do
-		if s.Words and Ui.input() == "Touch" then -- there is nothing to hold on a phone
+		if s.Name == "" or s.Words and s.Words[1] == "HOLD" and Ui.input() == "Touch" then -- there is nothing to hold on a phone
 			continue
 		end
 		local c = card(g)
-		put(c, s.Name, 15, 12, 8, { FontFace = Ui.Head })
-		put(c, s.Text, 12, 12, 30, { Size = UDim2.fromOffset(238, 40), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		put(c, s.Name, 15, 12, 6, { FontFace = Ui.Head })
+		put(c, s.Text, 12, 12, 26, { Size = UDim2.fromOffset(238, 34), TextColor3 = C.Sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
 		if s.Words then
 			local both: { TextButton } = {}
 			local function lit()
@@ -805,12 +805,12 @@ function pages.SETTINGS()
 					World.sound("Click")
 					lit()
 				end)
-				both[i].Position, both[i].TextSize = UDim2.fromOffset(264 + (i - 1) * 150, 22), 15
+				both[i].Position, both[i].TextSize = UDim2.fromOffset(264 + (i - 1) * 150, 15), 15
 			end
 			lit()
 		else
-			local value = put(c, "", 16, 500, 27, { FontFace = Ui.Head, TextXAlignment = X.Right, Size = UDim2.fromOffset(62, 20) })
-			Ui.slider(c, V2(262, 23), 160, s.Low, s.High, s.Step, function()
+			local value = put(c, "", 16, 500, 20, { FontFace = Ui.Head, TextXAlignment = X.Right, Size = UDim2.fromOffset(62, 20) })
+			Ui.slider(c, V2(262, 16), 160, s.Low, s.High, s.Step, function()
 				return Options.get(s.Id)
 			end, function(n)
 				Options.set(s.Id, n)

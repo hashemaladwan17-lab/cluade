@@ -83,6 +83,8 @@ salute, lean, fire mode, inspect, laser, light, soldiers, settings. In the menu 
 Phone and tablet: round buttons for the right thumb (`src/client/Touch.luau`), MORE opens the same wheel, the small map opens the
 large one. Every button also turns the view while the thumb slides on it. The view turns slower with an enemy by the aim point, for thumbs only.
 
+New players are told what to press the first time they need it, never again once they have done it (`Config.Advice`, `client/Advice`).
+
 ## Check
 `lune run tests/run` (it lists sounds that still have no id; those play nothing)
 `lune run tests/wear <Assets.rbxmx>`: every fighter dressed in every piece, with the body that gets hit unchanged; lists the equipment models still missing  

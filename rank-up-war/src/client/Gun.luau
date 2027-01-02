@@ -40,6 +40,7 @@ local Gun = {
 	more = (function() end) :: (boolean) -> (), -- opens the wheel with what a gamepad or touch screen has no key for, see Squad
 	settings = (function() end) :: () -> (), -- opens that page, see Menu
 	hit = (function() end) :: (RaycastResult) -> (), -- told of everything your own rounds hit, see Base
+	Used = {} :: { [string]: boolean }, -- every control he has used so far, see Advice
 	Stamina = 1,
 	Aim = 0, -- 0 hip .. 1 sights
 	Scoped = false,
@@ -536,6 +537,7 @@ local function use(name: string, down: boolean, input: InputObject)
 	end
 	if not (down and (Gun.Reading or Gun.Choosing and (name == "Fire" or name == "Aim"))) then
 		controls[name](down, input)
+		Gun.Used[if name == "Prone" then "Crouch" else name] = true
 	end
 end
 local function left(text: string, n: number): (string, string?) -- what a button says that uses something up
@@ -764,6 +766,7 @@ local function update(dt: number)
 		held.Sprint = false
 	end
 	local holds = held.Sprint and held.Aim and Gun.Aim > 0.8
+	Gun.Used.Breath = Gun.Used.Breath or holds
 	focus += ((if holds then 1 else 0) - focus) * math.min(1, dt * 9)
 	Gun.Stamina = math.clamp(Gun.Stamina + dt / Config.Move.Stamina * (if wants or holds then -1 else Config.Move.StaminaBack), 0, 1)
 	h.WalkSpeed = (if wants then Config.Move.Run else Config.Move[if stance == "Stand" then "Walk" else stance]) * w.Weight * Config.Vests[((character :: Model):GetAttribute("Vest") :: string?) or "Standard"].Speed * (1 - 0.35 * Gun.Aim) * (if wades then Config.Move.Wade else 1)

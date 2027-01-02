@@ -109,7 +109,7 @@ local services = {
 	AssetService = { CreateEditableImage = function(_, o) local i = new("EditableImage") i.Size = o.Size return i end },
 }
 local clock, loaded, items, later = 100, {}, {}, {}
-local Gun = { Alive = true, Slot = 1, Slots = { { Id = "Rifle", Code = "Rifle", Mag = 24, Spare = 150 }, { Id = "Pistol", Code = "Pistol", Mag = 17, Spare = 51 } }, Frags = 2, Bandages = 2, Gadget = 1, Fighter = "Rifle", Kit = "Drone", Stamina = 0.6, Aim = 0, Scoped = false, Quiet = true, patient = function() return nil end, auto = function() return true end, Reading = false }
+local Gun = { Alive = true, Slot = 1, Slots = { { Id = "Rifle", Code = "Rifle", Mag = 24, Spare = 150 }, { Id = "Pistol", Code = "Pistol", Mag = 17, Spare = 51 } }, Frags = 2, Bandages = 2, Gadget = 1, Fighter = "Rifle", Kit = "Drone", Used = {}, Stamina = 0.6, Aim = 0, Scoped = false, Quiet = true, patient = function() return nil end, auto = function() return true end, Reading = false }
 local enums = setmetatable({}, { __index = function(_, k) items[k] = items[k] or setmetatable({}, { __index = function(t, n) local v = { EnumName = k .. "." .. n, Value = 0 } rawset(t, n, v) v.Name = n return v end }) return items[k] end })
 input.PreferredInput = enums.PreferredInput[if process.args[4] == "pad" then "Gamepad" elseif TALL < 500 then "Touch" else "KeyboardAndMouse"]
 local function mod(path)
@@ -121,7 +121,7 @@ local function mod(path)
 		require = function(p) if type(p) == "table" then p = "shared/" .. p._p.Name end return mod(p) end,
 		Instance = { new = new }, Enum = enums, Color3 = rbx.Color3, UDim = rbx.UDim, UDim2 = rbx.UDim2, Vector2 = V2, Vector3 = V3, CFrame = CF, NumberSequence = rbx.NumberSequence, NumberSequenceKeypoint = rbx.NumberSequenceKeypoint, NumberRange = rbx.NumberRange, ColorSequence = rbx.ColorSequence, TweenInfo = { new = function() end },
 		Font = { fromEnum = function(n) return { Family = n.EnumName } end }, Content = { fromObject = function(o) return o end },
-		typeof = typeof, warn = warn, task = { delay = function() end, spawn = function(f, ...) if path == "client/Base" then coroutine.wrap(f)(...) else f(...) end end, defer = function(f, ...) if path == "client/Menu" then table.insert(later, { f, ... }) end end, wait = function() if path == "client/Base" then coroutine.yield() end end },
+		typeof = typeof, warn = warn, task = { delay = function() end, spawn = function(f, ...) if path == "client/Base" or path == "client/Advice" then coroutine.wrap(f)(...) else f(...) end end, defer = function(f, ...) if path == "client/Menu" then table.insert(later, { f, ... }) end end, wait = function() if path == "client/Base" or path == "client/Advice" then coroutine.yield() end end },
 		os = setmetatable({ clock = function() return clock end }, { __index = os }),
 	}
 	loaded[path] = luau.load(fs.readFile("src/" .. path .. ".luau"), { debugName = path, environment = e, injectGlobals = true })()
@@ -150,7 +150,7 @@ loaded["shared/Guns"] = { model = function() return new("Model") end, points = f
 end }
 
 local Chart, Hud, Down, Squad = mod("client/Chart"), mod("client/Hud"), mod("client/Down"), mod("client/Squad")
-local Menu = mod("client/Menu") mod("client/Zones") mod("client/Base")
+local Menu = mod("client/Menu") mod("client/Zones") mod("client/Base") local Advice = mod("client/Advice")
 Chart.photo(buffer.create(480 * 320 * 2))
 local mates = buffer.create(24)
 for i, n in { 60, 50, 1, -300, 90, 2, -20, -30, 3, 20, 30, 1 } do buffer.writei16(mates, (i - 1) * 2, n) end
@@ -209,8 +209,14 @@ Hud.headline("PROMOTED: SERGEANT", "Level 11, 250 pay", 5, "Red")
 Hud.pay("ENEMY DOWN, HEADSHOT", 10)
 Hud.note("Resupplied")
 Squad.call({ Kind = "Enemy", By = "[BOT] Kovac", At = V3.new(90, 20, 90) })
+Gun.Slots[1].Mag = 6 -- time to be told how to reload
+for _ = 1, 50 do Advice.look() end
 bound.WarMenuCam(0.016) step:Fire(0.016)
 shots.play = dump(me.PlayerGui)
+Gun.Used.Reload = true
+clock += 30
+for _ = 1, 3 do Advice.look() end
+assert(mod("client/Options").get("Learned") == 8, "he knows how to reload by now")
 input.InputBegan:Fire({ KeyCode = enums.KeyCode.M }, false)
 shot("map")
 input.InputBegan:Fire({ KeyCode = enums.KeyCode.M }, false)

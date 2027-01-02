@@ -527,7 +527,24 @@ Config.Cheats = {
 	} :: { [string]: number },
 	Run = 60, -- shots that are looked at together
 }
--- What every player sets for himself. Words: for a choice of two, 0 and 1.
+-- What to press, told the first time it is needed (client Advice). By: what he has to do once so that it never comes back;
+-- without that it goes once it was read. The first that fits is told, and its place in the list is what is saved: add new
+-- ones at the end. %s is what he brought.
+Config.Advice = {
+	{ Id = "Bandage", By = "Bandage", Text = "You are wounded. Get behind something, then <Bandage> to dress it." },
+	{ Id = "Cover", By = "Crouch", Text = "They are shooting at you. <Crouch> to crouch: you are harder to hit, and your own aim is steadier." },
+	{ Id = "Swap", By = "Swap", Text = "No rounds left. <Swap> for your sidearm, and fill up at an ammunition box or at headquarters." },
+	{ Id = "Reload", By = "Reload", Text = "<Reload> to reload. What is left in the magazine is not lost." },
+	{ Id = "Breath", By = "Breath", Text = "<Run> while you aim holds your breath, and the sight stays still." },
+	{ Id = "Aim", By = "Aim", Text = "<Aim> to use the sights. From the hip you only hit what is close." },
+	{ Id = "Take", Text = "You are where you are needed. Stay near the flag until it is yours: the more of you, the sooner." },
+	{ Id = "Run", By = "Sprint", Text = "<Run> to run. It tires you, and firing stops it." },
+	{ Id = "Gadget", By = "Gadget", Text = "<Gadget> for what you brought: %s." },
+	{ Id = "Map", By = "Map", Text = "<Map> for the map: the front, your army and its vehicles, and what is fought over." },
+	{ Id = "Frag", By = "Frag", Text = "<Frag> throws a grenade. Good against whoever sits in a trench or behind a wall." },
+	{ Id = "Mark", By = "Mark", Text = "<Mark> shows your army what you look at. Hold it to ask for a medic, ammunition or support." },
+} :: { { Id: string, By: string?, Text: string } }
+-- What every player sets for himself. Words: for a choice of two, 0 and 1. Without a name it is nothing to choose.
 Config.Settings = {
 	{ Id = "Look", Name = "LOOKING AROUND", Text = "How fast the view turns", Low = 0.2, High = 3, Step = 0.05, Start = 1 },
 	{ Id = "Sights", Name = "WITH THE SIGHTS UP", Text = "On top of that, while you aim", Low = 0.2, High = 2, Step = 0.05, Start = 1 },
@@ -538,6 +555,8 @@ Config.Settings = {
 	{ Id = "Radio", Name = "VOICES ON THE RADIO", Text = "What headquarters tells you, spoken. It is always there to read as well", Low = 0, High = 1, Step = 0.05, Start = 0.6 },
 	{ Id = "Valley", Name = "WIND, RAIN AND DISTANT GUNS", Text = "What you hear when nothing happens near you", Low = 0, High = 1.5, Step = 0.05, Start = 1 },
 	{ Id = "Shake", Name = "CAMERA SHAKE", Text = "From blasts, near misses and wounds", Low = 0, High = 1, Step = 0.05, Start = 1 },
+	{ Id = "Advice", Name = "ADVICE", Text = "What to press, the first time you need it. Turned off and on again, it starts anew", Low = 0, High = 1, Step = 1, Start = 1, Words = { "OFF", "ON" } },
+	{ Id = "Learned", Name = "", Text = "", Low = 0, High = 2 ^ 31, Step = 1, Start = 0 }, -- of Config.Advice, a bit each
 } :: { { Id: string, Name: string, Text: string, Low: number, High: number, Step: number, Start: number, Words: { string }? } }
 
 local function weapon(w: any): Weapon

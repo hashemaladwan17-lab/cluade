@@ -32,6 +32,9 @@ function Options.set(id: string, value: number)
 		return
 	end
 	now[id], touched = one[id], true
+	if id == "Advice" then
+		now.Learned = 0
+	end
 	Options.Valley.Volume = now.Valley
 	if not sending then
 		sending = true

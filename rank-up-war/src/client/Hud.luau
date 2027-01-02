@@ -181,6 +181,7 @@ local supplies = Ui.text(large.Frame, "", 15, { Position = UDim2.fromOffset(12, 
 local away = Ui.new("TextButton", { Size = UDim2.fromScale(1, 1), ZIndex = 0, Selectable = false, Parent = sheetGui })
 local function spread(on: boolean)
 	sheetGui.Enabled = on and Gun.Alive and not Gun.Reading
+	Gun.Used.Map = true
 	away.Visible = Ui.input() == "Touch" -- a mouse goes on shooting
 	World.sound("Click")
 end
