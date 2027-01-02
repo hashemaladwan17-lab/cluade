@@ -22,6 +22,7 @@ local field = workspace:WaitForChild("Soldiers")
 local World = {
 	Shake = 0,
 	Pressed = 0, -- how hard enemy fire presses on you, 0 to 1
+	Flashed = -math.huge, -- when you last saw the sun in a scope that was pointed at you, see Lasers
 }
 
 local V = Vector3.new

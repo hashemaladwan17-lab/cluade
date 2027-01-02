@@ -1080,9 +1080,12 @@ local function gunner(tank: Tank, m: Mount, unit: Unit): (number) -> ()
 			thought, target, armour = os.clock() + 0.5, nil, nil
 			local radar = Tanks.Radar[tank.Team]
 			local far = spec.BotSight * (if not flak then Sky.Sight elseif radar then 1 else Sky.Sight * Config.Radar.Blind)
+			local near = math.huge
 			for _, o in tanks do
-				if o.Team ~= tank.Team and (armed or bites(m, o)) and (not flak or aloft(o)) and os.clock() > o.Hush - (if flak and radar then o.Spec.Quiet or 0 else 0) * 0.3 and (o.Body.Position - body.Position).Magnitude < far and covers(tank, m, o.Body.Position) and sees(tank, o.Body.Position + V(0, 8, 0)) then
-					armour = o
+				local d = (o.Body.Position - body.Position).Magnitude
+				local score = if o.Spec.Fixed then d * 3 else d -- a machine gun in its nest can wait
+				if score < near and d < far and o.Team ~= tank.Team and (armed or bites(m, o)) and (not flak or aloft(o)) and os.clock() > o.Hush - (if flak and radar then o.Spec.Quiet or 0 else 0) * 0.3 and covers(tank, m, o.Body.Position) and sees(tank, o.Body.Position + V(0, 8, 0)) then
+					armour, near = o, score
 				end
 			end
 			local best = far
@@ -1156,7 +1159,8 @@ local function driver(tank: Tank): (number) -> ()
 			thought, waiting = os.clock() + 0.5, false
 			for _, o in tanks do
 				local p = body.CFrame:PointToObjectSpace(o.Body.Position)
-				waiting = waiting or (o ~= tank and o.Team == tank.Team and not o.Spec.Fixed and not o.Spec.Air and p.Z < 0 and p.Z > -36 and math.abs(p.X) < 10)
+				local facing = body.CFrame.LookVector:Dot(o.Body.CFrame.LookVector) < -0.5 -- two that meet: one of them has to give way
+				waiting = waiting or (o ~= tank and o.Team == tank.Team and not o.Spec.Fixed and not o.Spec.Air and p.Z < 0 and p.Z > -36 and math.abs(p.X) < 10 and not (facing and tank.Key < o.Key))
 			end
 			if worst(tank, 0.01) and not tank.Fixing then
 				task.spawn(fix, tank)
@@ -1170,6 +1174,7 @@ local function driver(tank: Tank): (number) -> ()
 			away = 0 -- as near as the road goes; it covers the rest from here
 		end
 		local bend = math.atan2(to.X, -to.Z)
+		local behind = waiting and math.abs(bend) < 0.7 -- nobody waits for one that isn't in his way
 		local throttle, steer = 0, 0
 		if tank.Fixing then
 			stuck = 0
@@ -1177,14 +1182,14 @@ local function driver(tank: Tank): (number) -> ()
 			throttle, steer = -1, swing
 		elseif os.clock() < tank.Boarded + Config.Ride.Wait then
 			stuck, told = 0, false -- there may be more who want to come along
-		elseif away > (if order then 24 else tank.Spec.BotStop) and not waiting then
+		elseif away > (if order then 24 else tank.Spec.BotStop) and not behind then
 			steer = math.clamp(bend * 2, -1, 1)
 			throttle = if math.abs(bend) < 0.7 then 0.75 else 0.15
 			stuck = if (body.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude < 2 then stuck + dt else 0
 			if stuck > 2.5 then
 				stuck, backing, swing = 0, os.clock() + 2.4, if math.random() < 0.5 then 1 else -1
 			end
-		elseif not told and not waiting then
+		elseif not told and not behind then
 			told = true
 			for role, unit in tank.Riders do
 				if rides(role) and unit.Player then

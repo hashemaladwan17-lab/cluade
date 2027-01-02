@@ -1,8 +1,12 @@
 --!strict
--- Aiming lasers, yours and everyone else's: a red dot where the beam ends and a faint line in the air. That is the
--- price of one: the enemy sees it too.
+-- What gives a soldier away. Aiming lasers, yours and everyone else's: a red dot where the beam ends and a faint line in
+-- the air. And by day, in fair weather, the sun in the glass of a telescopic sight that is pointed at you from far off.
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.War.Config)
+local Rules = require(ReplicatedStorage.War.Rules)
 local Gun = require(script.Parent.Gun)
 local World = require(script.Parent.World)
 
@@ -28,15 +32,42 @@ local function ray(i: number): Ray
 	return rays[i]
 end
 
+local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
 local others: { Model } = {} -- soldiers near by who have one on
+local glasses: { [Model]: BillboardGui } = {} -- enemies with a telescopic sight, far enough off for its flash to matter
+local function glass(): BillboardGui
+	local g = Instance.new("BillboardGui")
+	g.LightInfluence, g.MaxDistance, g.Enabled, g.ResetOnSpawn = 0, 1600, false, false
+	for i, size in { 1, 0.36 } do -- a wide faint shine and a bright middle
+		local f = Instance.new("Frame")
+		f.AnchorPoint, f.Position, f.Size = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(size, size)
+		f.BackgroundColor3, f.BackgroundTransparency, f.BorderSizePixel = Color3.fromRGB(255, 250, 232), if i == 1 then 0.78 else 0, 0
+		local round = Instance.new("UICorner")
+		round.CornerRadius, round.Parent = UDim.new(0.5, 0), f
+		f.Parent = g
+	end
+	g.Parent = fx
+	return g
+end
 task.spawn(function()
 	while true do
 		table.clear(others)
+		local sunny = Lighting.ClockTime > 6.3 and Lighting.ClockTime < 17.7 and Config.Weather[(battle:GetAttribute("Weather") :: string?) or "Clear"].Sun > 0.6
+		for m, g in glasses do
+			local root = m:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not (sunny and m:IsDescendantOf(field) and root and (root.Position - World.eye()).Magnitude > NEAR / 3) then
+				g:Destroy()
+				glasses[m] = nil
+			end
+		end
 		for _, m in field:GetChildren() do
 			local code = m:GetAttribute("Code")
 			local root = m:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if m:IsA("Model") and m ~= Gun.body() and type(code) == "string" and code:find("Laser=Laser", 1, true) and m:GetAttribute("Laser") and root and (root.Position - World.eye()).Magnitude < NEAR then
 				table.insert(others, m)
+			end
+			if sunny and m:IsA("Model") and type(code) == "string" and not glasses[m] and root and m:GetAttribute("Team") ~= World.side() and (root.Position - World.eye()).Magnitude > NEAR / 3 and Rules.weapon(Config, code).AimFov <= 22 then
+				glasses[m] = glass()
 			end
 		end
 		task.wait(0.5)
@@ -69,6 +100,24 @@ RunService.RenderStepped:Connect(function()
 		if h and h.Health > 0 and lens and lens:IsA("Attachment") then
 			shine(lens.WorldPosition, lens.WorldCFrame.LookVector, m)
 		end
+	end
+	local eye = World.eye()
+	for m, g in glasses do
+		local h, root, head = m:FindFirstChildOfClass("Humanoid"), m:FindFirstChild("HumanoidRootPart") :: BasePart?, m:FindFirstChild("Head") :: BasePart?
+		local shines = 0
+		if h and h.Health > 0 and root and head and m:FindFirstChild("Gun") and not m:GetAttribute("Down") and root.AssemblyLinearVelocity.Magnitude < 6 then -- nobody looks through one while he walks
+			local aim = (root.CFrame * CFrame.Angles((m:GetAttribute("Pitch") or 0) :: number, 0, 0)).LookVector
+			shines = Rules.glint(aim, eye - head.Position)
+			g.StudsOffsetWorldSpace, g.Adornee = aim * 1.6, head
+		end
+		g.Enabled = shines > 0.05
+		if head and shines > 0.6 and os.clock() > World.Flashed + 1 then
+			local _, seen = (workspace.CurrentCamera :: Camera):WorldToViewportPoint(head.Position)
+			params.FilterDescendantsInstances = { fx, workspace.CurrentCamera :: any, Gun.body() :: any }
+			local hit = if seen then workspace:Raycast(eye, head.Position - eye, params) else nil
+			World.Flashed = if seen and (not hit or hit.Instance:IsDescendantOf(m)) then os.clock() else World.Flashed
+		end
+		g.Size = UDim2.fromOffset(6 + 20 * shines, 6 + 20 * shines)
 	end
 	for i = n + 1, #rays do
 		if rays[i].Line.Enabled then

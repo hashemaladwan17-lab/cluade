@@ -72,6 +72,9 @@ local WHEN: { [string]: () -> boolean } = {
 	Mark = function()
 		return since > 75
 	end,
+	Glint = function()
+		return os.clock() - World.Flashed < 3
+	end,
 }
 
 local function knows(i: number): boolean

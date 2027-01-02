@@ -544,6 +544,7 @@ Config.Advice = {
 	{ Id = "Map", By = "Map", Text = "<Map> for the map: the front, your army and its vehicles, and what is fought over." },
 	{ Id = "Frag", By = "Frag", Text = "<Frag> throws a grenade. Good against whoever sits in a trench or behind a wall." },
 	{ Id = "Mark", By = "Mark", Text = "<Mark> shows your army what you look at. Hold it to ask for a medic, ammunition or support." },
+	{ Id = "Glint", Text = "That flash is the sun in a scope, and it is pointed at you. Get behind something." },
 } :: { { Id: string, By: string?, Text: string } }
 -- What every player sets for himself. Words: for a choice of two, 0 and 1. Without a name it is nothing to choose.
 Config.Settings = {
@@ -590,14 +591,15 @@ Config.SideOrder = { "Pistol", "Revolver" } -- anyone may carry any of these
 
 -- What can be fitted to a gun. The numbers multiply those of the bare gun (Fov replaces its AimFov); every part gives
 -- something and takes something. Loud, Flash, Breath: see Weapon. Steady: recoil and sway once you lie down.
--- Seen: the enemy can see it, and bots spot you from further away.
+-- Seen: it gives you away. Laser and light: bots spot you from further off too. Scopes: a flash, by day and only for the
+-- one they are pointed at.
 Config.Parts = {
 	Irons = { Slot = "Optic", Name = "Iron sights", Level = 1, AimTime = 0.87, Weight = 1.01, Breath = 1.35, Fov = 54 },
 	RedDot = { Slot = "Optic", Name = "Red dot", Level = 1, Fov = 50 },
 	Holo = { Slot = "Optic", Name = "Holographic", Level = 5, AimTime = 1.08, Weight = 0.99, Drift = 0.82, Fov = 50 },
 	Prism = { Slot = "Optic", Name = "3x prism", Level = 11, AimTime = 1.16, Weight = 0.99, Fov = 28 },
-	Scope = { Slot = "Optic", Name = "4x scope", Level = 17, AimTime = 1.3, Weight = 0.98, Fov = 22 },
-	LongScope = { Slot = "Optic", Name = "8x scope", Level = 20, AimTime = 1.5, Weight = 0.96, Fov = 11 },
+	Scope = { Slot = "Optic", Name = "4x scope", Level = 17, AimTime = 1.3, Weight = 0.98, Fov = 22, Seen = true },
+	LongScope = { Slot = "Optic", Name = "8x scope", Level = 20, AimTime = 1.5, Weight = 0.96, Fov = 11, Seen = true },
 	FlashHider = { Slot = "Muzzle", Name = "Flash hider", Level = 2, AimTime = 1.03, Flash = 0.25 },
 	Compensator = { Slot = "Muzzle", Name = "Compensator", Level = 7, Drift = 0.68, Kick = 0.92, Spread = 1.15, Flash = 1.4 },
 	Brake = { Slot = "Muzzle", Name = "Muzzle brake", Level = 16, Kick = 0.75, AimTime = 1.05, Flash = 1.6, Loud = 1.35 },

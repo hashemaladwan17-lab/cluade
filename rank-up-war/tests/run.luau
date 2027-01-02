@@ -539,6 +539,14 @@ for _, list in { Config.Orders.Quests, Config.Orders.Weekly, Config.Medals } :: 
 		ok(o.Id ~= "LongShots" or o.Text:find("beyond " .. Config.LongShot .. " metres", 1, true), "what is asked is what counts")
 	end
 end
+do -- the flash of a scope: only for the one it is pointed at
+	local V = rbx.Vector3.new
+	local aim = V(0, 0, -300)
+	eq(Rules.glint(aim, V(4, 0, -300)), 1, "right in front of it")
+	ok(Rules.glint(aim, V(21, 0, -300)) > 0.2 and Rules.glint(aim, V(21, 0, -300)) < 1, "weaker to the side")
+	eq(Rules.glint(aim, V(40, 0, -300)), 0, "not 8 degrees off")
+	eq(Rules.glint(aim, V(0, 0, 300)), 0, "nor behind him")
+end
 eq(Rules.rank(Config.Ranks, Config.Ranks[5].Level - 1), 4, "one level short")
 eq(Rules.rank(Config.Ranks, 200), #Config.Ranks, "the highest rank")
 eq(Rules.grade({ 5, 10, 20 }, 4) + Rules.grade({ 5, 10, 20 }, 5) * 10 + Rules.grade({ 5, 10, 20 }, 99) * 100, 310, "grades")

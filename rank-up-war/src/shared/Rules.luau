@@ -279,6 +279,11 @@ function Rules.blast(maxDamage: number, radius: number, distance: number): numbe
 	return maxDamage * (1 - 0.7 * distance / radius)
 end
 
+-- The sun in the glass of a scope, 0 to 1, for an eye in direction `to` of it: only within a few degrees of where it points.
+function Rules.glint(aim: Vector3, to: Vector3): number
+	return math.clamp((aim.Unit:Dot(to.Unit) - 0.9945) / 0.005, 0, 1) -- 6 degrees, full within 2
+end
+
 -- Being shot at, 0 to 1: it adds up and fades.
 function Rules.pressure(was: number, elapsed: number, fade: number, add: number): number
 	return math.min(1, math.max(0, was - elapsed * fade) + add)
