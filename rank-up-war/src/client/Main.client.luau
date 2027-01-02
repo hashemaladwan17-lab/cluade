@@ -15,6 +15,8 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("War"):WaitForChild("Config"))
+local Models = require(ReplicatedStorage.War:WaitForChild("Models"))
+local Rules = require(ReplicatedStorage.War:WaitForChild("Rules"))
 local Chart = require(script.Parent:WaitForChild("Chart"))
 local Down = require(script.Parent:WaitForChild("Down"))
 local Far = require(script.Parent:WaitForChild("Far"))
@@ -131,11 +133,15 @@ function events.Deployed()
 	end
 end
 function events.LevelUp(info)
-	local more = (if info.Gun then Config.Fighters[info.Gun].Name .. " unlocked   " else "") .. "+" .. Ui.comma(info.Coins) .. " pay"
+	local new = table.concat(Rules.issued(Config, World.side(), info.From, info.Level, Models.hasGun, Models.hasWear), ", ")
+	local pay = "+" .. Ui.comma(info.Coins) .. " pay"
 	if info.Rank then
-		Hud.headline("PROMOTED TO " .. string.upper(Config.Ranks[info.Rank].Name), "Level " .. info.Level .. "   " .. more, 6)
+		Hud.headline("PROMOTED TO " .. string.upper(Config.Ranks[info.Rank].Name), "Level " .. info.Level .. "   " .. pay, 6)
 	else
-		Hud.note("Level " .. info.Level .. ".  " .. more, Ui.C.Accent)
+		Hud.note("Level " .. info.Level .. ".  " .. pay, Ui.C.Accent)
+	end
+	if new ~= "" then
+		Hud.note("Issued to you: " .. new, Ui.C.Accent, 9)
 	end
 end
 function events.Reward(info)

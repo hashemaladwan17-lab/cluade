@@ -259,18 +259,11 @@ function Progress.addXp(player: Player, amount: number)
 	end
 	local after = Rules.level(d.Xp)
 	if after > before then
-		local gun = nil
-		for _, id in Config.PrimaryOrder do
-			local w = Config.Weapons[id]
-			if w.Level > before and w.Level <= after then
-				gun = id
-			end
-		end
 		local rank = Rules.rank(Config.Ranks, after)
 		local up = rank - Rules.rank(Config.Ranks, before)
 		local coins = 50 * (after - before) + Config.RankPay * up
 		d.Coins += coins
-		Net.Fx:FireClient(player, "LevelUp", { Level = after, Rank = if up > 0 then rank else nil, Gun = gun, Coins = coins })
+		Net.Fx:FireClient(player, "LevelUp", { From = before, Level = after, Rank = if up > 0 then rank else nil, Coins = coins })
 	end
 	claimSeason(player, d, s.Passes.Season == true)
 	Progress.push(player)

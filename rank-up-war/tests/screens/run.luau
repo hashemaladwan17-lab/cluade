@@ -272,7 +272,7 @@ local function saved(old: boolean)
 	return {
 		Xp = if old then 148000 else 0, Coins = if old then 1204885 else 250, Primary = "Rifle", Skin = "Standard", Owned = skins, Sale = { Config.SkinOrder[3] }, Passes = {}, Once = {}, Saved = true, Today = 5,
 		Daily = { Day = if old then 5 else 4, Streak = if old then 5 else 0 }, Gifts = { Claimed = if old then 1 else 0, Seconds = if old then 1900 else 0 },
-		Season = { N = 0, Xp = if old then 14200 else 0, Free = if old then 9 else 0, Gold = 0 }, Setups = {}, Looks = {}, Army = "Red",
+		Season = { N = 0, Xp = if old then 76000 else 0, Free = if old then 9 else 0, Gold = 0 }, Setups = {}, Looks = {}, Army = "Red",
 		Quests = list(Config.Orders.Quests, 3), Weekly = list(Config.Orders.Weekly, 3), Special = list(Config.Orders.Special, 1), Medals = medals, Stats = stats, Papers = if old then { Letter = true, School = true, Leaflet = true, Crew = true, Ledger = true } else {}, Served = if old then { Week = (unix // 86400 + 3) // 7, Red = 2640 } else {},
 	}
 end

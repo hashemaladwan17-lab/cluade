@@ -732,6 +732,22 @@ function pages.RECORD()
 			put(c, Config.Ranks[i].Name, 11, 572 + (i - at - 1) * 108, 66, { Size = UDim2.fromOffset(104, 28), TextXAlignment = X.Center, TextWrapped = true, TextColor3 = C.Sub, TextYAlignment = Enum.TextYAlignment.Top })
 		end
 	end
+	local ahead: Frame? = nil
+	local to, shown = level, 0
+	while shown < 4 and to < 60 and World.side() ~= "" do -- the next four levels that bring something
+		to += 1
+		local new = Rules.issued(Config, World.side(), to - 1, to, Models.hasGun, Models.hasWear)
+		if #new > 0 then
+			if not ahead then
+				section("ISSUED TO YOU NEXT")
+			end
+			ahead, shown = ahead or grid(284, 64), shown + 1
+			local box = card(ahead :: Frame)
+			put(box, "LEVEL " .. to, 14, 10, 6, { FontFace = Ui.Head })
+			put(box, table.concat(new, ", "), 12, 10, 26, { TextColor3 = C.Sub, Size = UDim2.new(1, -16, 0, 32), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		end
+	end
+	section("YOUR RECORD")
 	local g = grid(138, 58)
 	local hours = n("Minutes") / 60
 	for _, cell in {

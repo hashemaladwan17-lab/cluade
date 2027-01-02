@@ -396,10 +396,10 @@ ok(Config.Mine.Arm > 0 and Config.Mine.Reach < 15 and Config.Drone.Range <= Conf
 ok(Config.Revive.Time < Config.Match.RespawnTime, "a revive beats waiting to respawn")
 
 local function yes() return true end
-local setup = Rules.setup(Config, "Rifle", { Gun = "Battle", Gadget = "Smoke", Vest = "Heavy" }, 3, yes)
+local setup = Rules.setup(Config, "Rifle", { Gun = "Battle", Gadget = "Smoke", Vest = "Heavy" }, Config.Weapons.Battle.Level, yes)
 ok(setup.Gun == "Battle" and setup.Gadget == "Smoke" and setup.Vest == "Heavy", "a saved loadout is used")
 eq(Rules.setup(Config, "Rifle", { Gadget = "Radio" }, 9, yes).Gadget, Config.Fighters.Rifle.Gadgets[1], "not another fighter's gadget")
-eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 2, yes).Gun, "Rifle", "not before its level")
+eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, Config.Weapons.Battle.Level - 1, yes).Gun, "Rifle", "not before its level")
 eq(Rules.setup(Config, "Rifle", { Gun = "Battle" }, 9, function() return false end).Gun, "Rifle", "not without its model")
 eq(Rules.setup(Config, "Rifle", { Gun = "Sniper", Gadget = 5, Vest = "Gold" }, 99, yes).Gun, "Rifle", "not another fighter's gun")
 eq(Rules.setup(Config, "Smg", "junk", 1, yes).Vest, "Standard", "junk falls back")
@@ -472,9 +472,9 @@ for id, fit in Config.Fit do
 	end
 end
 for name, part in Config.Parts do
-	ok(part.Level >= 1 and part.Level <= 10 and #part.Name > 2, name .. " is issued at some level")
+	ok(part.Level >= 1 and part.Level <= 30 and #part.Name > 2, name .. " is issued at some level")
 end
-local fitted = Rules.setup(Config, "Rifle", { Side = "Revolver", Builds = { Rifle = { Muzzle = "Brake" }, Pistol = { Optic = "RedDot" }, Sniper = { Muzzle = "Brake" }, Battle = "junk" } }, 9, yes)
+local fitted = Rules.setup(Config, "Rifle", { Side = "Revolver", Builds = { Rifle = { Muzzle = "Brake" }, Pistol = { Optic = "RedDot" }, Sniper = { Muzzle = "Brake" }, Battle = "junk" } }, 99, yes)
 ok(fitted.Side == "Revolver" and fitted.Builds.Rifle.Muzzle == "Brake" and fitted.Builds.Pistol.Optic == "RedDot", "sidearm and parts are kept")
 ok(fitted.Builds.Sniper == nil and fitted.Builds.Battle == nil, "but not on guns this fighter cannot carry")
 eq(Rules.setup(Config, "Rifle", { Side = "Sniper" }, 99, yes).Side, "Pistol", "no rifle in the holster")
@@ -522,6 +522,18 @@ for name in Config.Weather do
 end
 -- ranks and medals, and that somebody counts what they need
 eq(Rules.rank(Config.Ranks, 1), 1, "everybody starts as a recruit")
+do -- every level up to the last item brings something, and everything is announced once
+	local yes, every, empty = function() return true end, {}, 0
+	for level = 2, 28 do
+		local new = Rules.issued(Config, "Red", level - 1, level, yes, yes)
+		empty = if #new == 0 then empty + 1 else 0
+		ok(empty < 2, "nothing for two levels at " .. level)
+		for _, name in new do ok(not every[name], name .. " twice") every[name] = true end
+	end
+	eq(#Rules.issued(Config, "Red", 28, 200, yes, yes), 0, "nothing after that")
+	ok(every["Support with the " .. Config.Weapons.Lmg.Name] and every["Aiming laser"] and every.Shemagh and not every.Frost, "guns, parts and clothes of his own army")
+	eq(#Rules.issued(Config, "Red", 1, 28, function() return false end, function() return false end), 5 + 21, "only what there is a model for")
+end
 eq(Rules.rank(Config.Ranks, Config.Ranks[5].Level - 1), 4, "one level short")
 eq(Rules.rank(Config.Ranks, 200), #Config.Ranks, "the highest rank")
 eq(Rules.grade({ 5, 10, 20 }, 4) + Rules.grade({ 5, 10, 20 }, 5) * 10 + Rules.grade({ 5, 10, 20 }, 99) * 100, 310, "grades")

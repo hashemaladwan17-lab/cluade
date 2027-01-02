@@ -167,6 +167,42 @@ function Rules.look(config: any, team: string, fighter: string, saved: any, leve
 	return look
 end
 
+-- What comes with the levels after `from` up to `to`: fighters, guns, parts for them and equipment of this army, by name.
+function Rules.issued(config: any, team: string, from: number, to: number, hasGun: (string) -> boolean, hasWear: (string, any) -> boolean): { string }
+	local out = {}
+	local function add(item: any, name: string)
+		if item.Level > from and item.Level <= to and not table.find(out, name) then
+			table.insert(out, name)
+		end
+	end
+	for _, fighter in config.PrimaryOrder do
+		for _, id in config.Fighters[fighter].Guns do
+			if id == fighter then
+				add(config.Weapons[id], config.Fighters[id].Name .. " with the " .. config.Weapons[id].Name)
+			elseif not config.Fighters[id] and hasGun(id) then
+				add(config.Weapons[id], config.Weapons[id].Name)
+			end
+		end
+	end
+	for _, id in config.SideOrder do
+		if hasGun(id) then
+			add(config.Weapons[id], config.Weapons[id].Name)
+		end
+	end
+	local rest = #out
+	for _, part in config.Parts do
+		add(part, part.Name)
+	end
+	for _, item in config.Wear do
+		if (item.Army or team) == team and hasWear(team, item) then
+			add(item, item.Name)
+		end
+	end
+	local small = table.move(out, rest + 1, #out, 1, {})
+	table.sort(small)
+	return table.move(small, 1, #small, rest + 1, out)
+end
+
 -- "Head" | "Torso" | "Limb" for an R15 part name.
 function Rules.zone(partName: string): string
 	if partName == "Head" then
