@@ -10,7 +10,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Stats = game:GetService("Stats")
 
+local Config = require(ReplicatedStorage:WaitForChild("War"):WaitForChild("Config")) :: any
 local war = ServerScriptService:WaitForChild("War")
+local Bots = require(war.Bots) :: any
 local Combat = require(war.Combat) :: any
 local Soldiers = require(war.Soldiers) :: any
 local battle = ReplicatedStorage:WaitForChild("WarNet"):WaitForChild("Battle")
@@ -108,6 +110,42 @@ RunService.Heartbeat:Connect(function(dt)
 	slow += if dt > 0.025 then 1 else 0
 end)
 
+-- where the bots are and how they stand, and how each fight for a sector ends: to compare with tests/front.luau
+local RINGS = { 46, 90, 140, 200, math.huge }
+local where: { [string]: { number } } = { Defenders = { 0, 0, 0, 0, 0 }, Attackers = { 0, 0, 0, 0, 0 } }
+local looks, soldiers, still, covered, won, lost = 0, 0, 0, 0, 0, 0
+local long: { number } = {}
+local active, owner, from = battle:GetAttribute("Active") :: number, "", os.clock()
+local function look()
+	local now = battle:GetAttribute("Active") :: number
+	if now ~= active then
+		local took = battle:GetAttribute("Owner" .. active) ~= owner
+		won, lost = won + (if took then 1 else 0), lost + (if took then 0 else 1)
+		table.insert(long, os.clock() - from)
+		active, from = now, os.clock()
+	end
+	owner = battle:GetAttribute("Owner" .. active) :: string
+	local s = Config.Sectors[active]
+	looks += 1
+	for _, u in Soldiers.Units do
+		if u.Alive and not (u.Player or u.Post or Soldiers.inside(u)) then
+			local p = u.Root.Position
+			local far = math.sqrt((p.X - s.X) ^ 2 + (p.Z - s.Z) ^ 2)
+			for i, ring in RINGS do
+				if far < ring then
+					where[if u.Team == owner then "Defenders" else "Attackers"][i] += 1
+					break
+				end
+			end
+			soldiers += 1
+			if u.Root.AssemblyLinearVelocity.Magnitude < 1 then
+				still += 1
+				covered += if Bots.cover(p - Vector3.new(0, 3.95, 0), Bots.ahead[u.Team], 0.05) then 1 else 0
+			end
+		end
+	end
+end
+
 local minute = 0
 while minute < MINUTES do
 	for _ = 1, 120 do
@@ -118,6 +156,7 @@ while minute < MINUTES do
 				since[u] = os.clock()
 			end
 		end
+		look()
 		task.wait(0.5)
 	end
 	minute += 1
@@ -127,6 +166,15 @@ while minute < MINUTES do
 	worst, slow, steps, sum, rounds = 0, 0, 0, 0, 0
 end
 
+say(("Fights: %d attacks won, %d driven off, half of them over within %.0f s"):format(won, lost, middle(long)))
+say(("Bots stand still %.0f %% of the time, %.0f %% of that behind cover"):format(still / math.max(1, soldiers) * 100, covered / math.max(1, still) * 100))
+for side, rings in where do
+	local list = {}
+	for i, n in rings do
+		list[i] = ("%.1f"):format(n / looks)
+	end
+	say(("%s on average within 46, 90, 140 and 200 studs of the sector and beyond: %s"):format(side, table.concat(list, "  ")))
+end
 for what, of in { Class = classes, Army = sides } :: { [string]: { [string]: Tally } } do
 	for key, t in of do
 		say(("%s %s: %d down, fell %d times, half of them within %.0f s"):format(what, key, t.Kills, t.Deaths, middle(t.Life)))

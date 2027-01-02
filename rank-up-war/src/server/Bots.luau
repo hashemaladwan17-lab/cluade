@@ -168,7 +168,7 @@ function Bots.scout(goal: Goal)
 			end
 			local list: { Hide } = {}
 			for i = 1, 1500 do
-				if i % 50 == 0 then
+				if i % 20 == 0 then
 					task.wait()
 				end
 				local off = CFrame.Angles(0, (math.random() - 0.5) * 2, 0) * -out * (160 + math.random() * 180)
